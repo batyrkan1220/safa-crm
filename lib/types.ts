@@ -10,6 +10,8 @@ export interface Profile {
   role: Role;
   group_id: number | null;
   role_id: number | null;
+  rights: RoleDef['rights'] | null;
+  stage_rights: StageRights | null;
   is_active: boolean;
   is_free: boolean;
   is_away: boolean;
@@ -27,9 +29,10 @@ export interface RoleDef {
   name: string;
   is_admin: boolean;
   rights: Record<string, Record<string, Scope | boolean>>;
-  stage_rights: Record<string, 'all' | 'view' | 'none'>;
+  stage_rights: StageRights;
   sort: number;
 }
+export type StageRights = Record<string, { view: boolean; edit: boolean; delete: boolean }>;
 
 export interface UserGroup { id: number; name: string; color: string; sort: number }
 

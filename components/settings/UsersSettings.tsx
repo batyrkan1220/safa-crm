@@ -5,27 +5,14 @@ import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { d } from '@/lib/format';
-import type { Profile, RoleDef, Scope, UserGroup } from '@/lib/types';
+import type { Profile, RoleDef, StageRights, UserGroup } from '@/lib/types';
+import { RightsEditor, defaultRights, type Rights } from './RightsEditor';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
 import { AdminOnly } from './SettingsShell';
-import { Button, Checkbox, Dropdown, Field, Input, MenuItem, Modal, Select, useToast } from '../ui';
+import { Button, Dropdown, Input, MenuItem, Modal, Select, Toggle, useToast } from '../ui';
 import { IconDots, IconSearch } from '../icons';
 
-const ENTITIES: [string, string][] = [['lead', 'Сделки'], ['contact', 'Контакты'], ['company', 'Компании'], ['task', 'Задачи']];
-const ACTIONS: [string, string][] = [['view', 'Просмотр'], ['add', 'Создание'], ['edit', 'Редактирование'], ['delete', 'Удаление'], ['export', 'Экспорт']];
-const SCOPES: [Scope, string, string][] = [
-  ['all', 'Полный доступ', 'bg-lime-200'],
-  ['group', 'Группа', 'bg-sky-200'],
-  ['own', 'Только свои', 'bg-amber-200'],
-  ['none', 'Запрещено', 'bg-red-200'],
-];
-const EXTRA: [string, string][] = [
-  ['analytics', 'Доступ к аналитике'],
-  ['imbox_all', 'Видит все беседы imBox'],
-  ['files', 'Доступ к файлам'],
-  ['settings', 'Доступ к настройкам'],
-];
 const PRESETS: [string, string][] = [
   ['active', 'Активные пользователи'],
   ['inactive', 'Неактивные пользователи'],
@@ -50,7 +37,6 @@ export function UsersSettings() {
   const [edit, setEdit] = useState<any>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [rolesOpen, setRolesOpen] = useState(false);
-  const [role, setRole] = useState<RoleDef | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const reload = useCallback(async () => {
@@ -82,38 +68,6 @@ export function UsersSettings() {
       (u.full_name + (u.email ?? '')).toLowerCase().includes(q.toLowerCase()),
   );
 
-  async function saveUser() {
-    const r = roles.find((x) => x.id === Number(edit.role_id));
-    const enumRole = r?.is_admin ? 'admin' : r && Object.values(r.rights ?? {}).some((x: any) => x?.view === 'group') ? 'rop' : 'manager';
-    if (!edit.id) {
-      const res = await fetch('/api/admin/users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...edit, role: enumRole }) });
-      const j = await res.json();
-      if (!res.ok) return toast(j.error, true);
-    } else {
-      const { error } = await sb()
-        .from('profiles')
-        .update({
-          full_name: edit.full_name,
-          phone: edit.phone,
-          role: enumRole,
-          role_id: edit.role_id || null,
-          group_id: edit.group_id || null,
-          is_active: edit.is_active,
-          is_free: edit.is_free,
-          deactivated_at: edit.is_active ? null : new Date().toISOString(),
-        })
-        .eq('id', edit.id);
-      if (error) return toast(error.message, true);
-      if (edit.password) {
-        const res = await fetch('/api/admin/users', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: edit.id, password: edit.password }) });
-        if (!res.ok) return toast((await res.json()).error, true);
-      }
-    }
-    setEdit(null);
-    toast('Сохранено');
-    reload();
-  }
-
   return (
     <AdminOnly>
       <div className="sticky top-0 z-30 flex h-16 items-center border-b border-amo-border bg-white">
@@ -143,12 +97,12 @@ export function UsersSettings() {
             {(close) => (
               <>
                 <MenuItem onClick={() => { close(); setGroupsOpen(true); }}>Настройка групп</MenuItem>
-                <MenuItem onClick={() => { close(); setRolesOpen(true); }}>Роли и права доступа</MenuItem>
+                <MenuItem onClick={() => { close(); setRolesOpen(true); }}>Роли</MenuItem>
                 <MenuItem onClick={() => { close(); router.push('/stats/events'); }}>Мониторинг активности</MenuItem>
               </>
             )}
           </Dropdown>
-          <Button variant="primary" className="uppercase" onClick={() => setEdit({ is_active: true, role_id: roles.find((r) => r.name === 'Менеджер')?.id })}>
+          <Button variant="primary" className="uppercase" onClick={() => setEdit({ is_active: true, role_id: roles.find((r) => r.name === 'Менеджер')?.id ?? null })}>
             Добавить
           </Button>
         </div>
@@ -167,12 +121,11 @@ export function UsersSettings() {
               const r = roleOf(u);
               const cell = (ent: string) =>
                 isAdmin(u) ? <span className="text-lime-600">Администратор</span> : (
-                  <button onClick={() => r && setRole(r)} className="hover:underline">
-                    {r?.name ?? '—'}
-                    <span className="ml-1 text-[11px] text-amo-muted">{SCOPES.find(([k]) => k === (r?.rights?.[ent] as any)?.view)?.[1] ?? ''}</span>
+                  <button onClick={() => setEdit({ ...u })} className="hover:underline">
+                    {r ? r.name : <Dots rights={u.rights} ent={ent} />}
                   </button>
                 );
-              const denied = Object.values(r?.stage_rights ?? {}).filter((x) => x !== 'all').length;
+              const denied = Object.keys((r ? r.stage_rights : u.stage_rights) ?? {}).length;
               return (
                 <tr key={u.id}>
                   <td><button className="text-amo-link hover:underline" onClick={() => setEdit({ ...u })}>{u.full_name}</button>{u.is_away && <span className="ml-1 text-xs text-amo-muted">(отсутствует)</span>}</td>
@@ -183,7 +136,7 @@ export function UsersSettings() {
                   <td>{cell('contact')}</td>
                   <td>{cell('company')}</td>
                   <td>{cell('task')}</td>
-                  <td>{isAdmin(u) ? 'Все' : denied ? `Ограничено: ${denied}` : 'Все'}</td>
+                  <td>{isAdmin(u) || !denied ? '' : <span className="text-amo-blue">● {denied}</span>}</td>
                 </tr>
               );
             })}
@@ -191,204 +144,227 @@ export function UsersSettings() {
         </table>
       </div>
 
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? edit.full_name : 'Новый пользователь'} width={620}>
-        {edit && (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Имя"><Input value={edit.full_name ?? ''} onChange={(e) => setEdit({ ...edit, full_name: e.target.value })} /></Field>
-            <Field label="Телефон"><Input value={edit.phone ?? ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></Field>
-            <Field label="Email (логин)"><Input value={edit.email ?? ''} disabled={!!edit.id} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></Field>
-            <Field label={edit.id ? 'Новый пароль (необязательно)' : 'Пароль'}><Input type="password" value={edit.password ?? ''} onChange={(e) => setEdit({ ...edit, password: e.target.value })} /></Field>
-            <Field label="Группа"><Select value={edit.group_id ?? ''} onChange={(e) => setEdit({ ...edit, group_id: e.target.value ? Number(e.target.value) : null })} placeholder="Без группы" options={groups.map((g) => [g.id, g.name])} /></Field>
-            <Field label="Роль (права доступа)"><Select value={edit.role_id ?? ''} onChange={(e) => setEdit({ ...edit, role_id: e.target.value ? Number(e.target.value) : null })} options={roles.map((r) => [r.id, r.name])} /></Field>
-            <Checkbox label="Активен" checked={!!edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} />
-            <Checkbox label="Бесплатный пользователь" checked={!!edit.is_free} onChange={(e) => setEdit({ ...edit, is_free: e.target.checked })} />
-            <div className="col-span-2 flex gap-2 pt-2">
-              <Button variant="primary" onClick={saveUser}>Сохранить</Button>
-              <Button variant="ghost" onClick={() => setEdit(null)}>Отмена</Button>
-              {edit.role_id && <Button variant="link" className="ml-auto" onClick={() => setRole(roles.find((r) => r.id === Number(edit.role_id)) ?? null)}>Права роли →</Button>}
-            </div>
-          </div>
-        )}
-      </Modal>
+      <UserPanel user={edit} onClose={() => setEdit(null)} groups={groups} roles={roles} onSaved={() => { setEdit(null); reload(); }} toast={toast} />
 
       <GroupsModal open={groupsOpen} onClose={() => setGroupsOpen(false)} groups={groups} users={users} onChanged={reload} />
 
-      <Modal open={rolesOpen} onClose={() => setRolesOpen(false)} title="Роли" width={560}>
-        <div className="space-y-1">
-          {roles.map((r) => (
-            <div key={r.id} className="flex items-center justify-between border-b py-2">
-              <button className="text-amo-link hover:underline" onClick={() => setRole(r)}>{r.name}</button>
-              <span className="text-xs text-amo-muted">{users.filter((u) => u.role_id === r.id).length} польз.{r.is_admin ? ' · полный доступ' : ''}</span>
-            </div>
-          ))}
-          <Button
-            className="mt-3"
-            onClick={() => setRole({ id: 0, name: 'Новая роль', is_admin: false, sort: roles.length, stage_rights: {}, rights: Object.fromEntries(ENTITIES.map(([e]) => [e, Object.fromEntries(ACTIONS.map(([a]) => [a, 'own']))])) as any })}
-          >
-            + Добавить роль
-          </Button>
-        </div>
-      </Modal>
-
-      <RoleEditor role={role} onClose={() => setRole(null)} onSaved={() => { setRole(null); reload(); }} usersCount={role ? users.filter((u) => u.role_id === role.id).length : 0} />
+      <RolesModal open={rolesOpen} onClose={() => setRolesOpen(false)} roles={roles} users={users} onChanged={reload} />
       {toastNode}
     </AdminOnly>
   );
 }
 
+/** Рөлсіз пайдаланушы үшін — 5 түсті нүкте (amo кестесіндегідей) */
+function Dots({ rights, ent }: { rights: any; ent: string }) {
+  const color: Record<string, string> = { none: '#f37575', own: '#ffc34d', group: '#4c8bf7', all: '#8bc34a' };
+  if (!rights) return <span className="text-amo-muted">—</span>;
+  return (
+    <span className="inline-flex gap-0.5">
+      {['add', 'view', 'edit', 'delete', 'export'].map((a) => (
+        <span key={a} className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color[rights?.[ent]?.[a] ?? 'all'] }} />
+      ))}
+    </span>
+  );
+}
+
+/** Пайдаланушы карточкасы — оң жақтан шығатын панель (amo-дағыдай) */
+function UserPanel({ user, onClose, groups, roles, onSaved, toast }: { user: any; onClose: () => void; groups: UserGroup[]; roles: RoleDef[]; onSaved: () => void; toast: (t: string, e?: boolean) => void }) {
+  const [u, setU] = useState<any>(null);
+  const [roleId, setRoleId] = useState<number | null>(null);
+  const [rights, setRights] = useState<Rights>(defaultRights());
+  const [stageRights, setStageRights] = useState<StageRights>({});
+  useEffect(() => {
+    if (!user) return setU(null);
+    setU({ ...user });
+    const r = roles.find((x) => x.id === user.role_id);
+    setRoleId(user.role_id ?? null);
+    setRights(JSON.parse(JSON.stringify(r?.rights ?? user.rights ?? defaultRights())));
+    setStageRights(JSON.parse(JSON.stringify(r?.stage_rights ?? user.stage_rights ?? {})));
+  }, [user, roles]);
+  if (!u) return null;
+  const role = roles.find((r) => r.id === roleId);
+
+  function pickRole(r: RoleDef | null) {
+    setRoleId(r?.id ?? null);
+    if (r) {
+      setRights(JSON.parse(JSON.stringify(r.rights ?? {})));
+      setStageRights(JSON.parse(JSON.stringify(r.stage_rights ?? {})));
+    }
+  }
+  // Слайдерді өзгерткенде amo-дағыдай «Свои права» таңдалады
+  const own = (fn: () => void) => {
+    if (roleId) setRoleId(null);
+    fn();
+  };
+
+  async function saveAsRole() {
+    const name = prompt('Название роли');
+    if (!name) return;
+    const { data, error } = await sb().from('roles').insert({ name, rights, stage_rights: stageRights, sort: roles.length }).select('id').single();
+    if (error) return toast(error.message, true);
+    setRoleId(data.id);
+    toast(`Роль «${name}» сохранена`);
+  }
+
+  async function save() {
+    const isAdm = !!role?.is_admin;
+    const enumRole = isAdm ? 'admin' : Object.values(rights ?? {}).some((x: any) => x?.view === 'group') ? 'rop' : 'manager';
+    const body: any = {
+      full_name: u.full_name,
+      phone: u.phone,
+      group_id: u.group_id || null,
+      is_active: u.is_active,
+      role: enumRole,
+      role_id: roleId,
+      rights: roleId ? null : rights,
+      stage_rights: roleId ? null : stageRights,
+      deactivated_at: u.is_active ? null : new Date().toISOString(),
+    };
+    if (!u.id) {
+      const res = await fetch('/api/admin/users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, email: u.email, password: u.password }) });
+      const j = await res.json();
+      if (!res.ok) return toast(j.error, true);
+    } else {
+      const { error } = await sb().from('profiles').update(body).eq('id', u.id);
+      if (error) return toast(error.message, true);
+      if (u.password) {
+        const res = await fetch('/api/admin/users', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: u.id, password: u.password }) });
+        if (!res.ok) return toast((await res.json()).error, true);
+      }
+    }
+    toast('Сохранено');
+    onSaved();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onMouseDown={onClose}>
+      <div className="h-full w-[780px] max-w-[calc(100vw-65px)] overflow-y-auto bg-amo-bg" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 z-20 flex h-16 items-center justify-end gap-3 border-b bg-white px-6">
+          <Button variant="ghost" onClick={onClose}>Отменить</Button>
+          <Button variant="primary" onClick={save}>Сохранить</Button>
+        </div>
+        <div className="space-y-6 p-8">
+          <div className="flex gap-8 rounded border bg-white p-6">
+            <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-100 text-4xl text-sky-700">
+              {u.avatar_url ? <img src={u.avatar_url} alt="" className="h-full w-full object-cover" /> : (u.full_name?.[0] ?? '+')}
+            </div>
+            <div className="grid flex-1 grid-cols-[100px_1fr] items-center gap-3 text-sm">
+              <span>Активность</span>
+              <span><Toggle checked={!!u.is_active} onChange={(v) => setU({ ...u, is_active: v })} /></span>
+              <span>Имя</span>
+              <Input value={u.full_name ?? ''} onChange={(e) => setU({ ...u, full_name: e.target.value })} />
+              <span>Email</span>
+              <Input value={u.email ?? ''} disabled={!!u.id} onChange={(e) => setU({ ...u, email: e.target.value })} />
+              <span>Пароль</span>
+              <Input type="password" placeholder={u.id ? 'Оставьте пустым, чтобы не менять' : ''} value={u.password ?? ''} onChange={(e) => setU({ ...u, password: e.target.value })} />
+              <span>Телефон</span>
+              <Input value={u.phone ?? ''} onChange={(e) => setU({ ...u, phone: e.target.value })} />
+              <span>Группа</span>
+              <Select value={u.group_id ?? ''} onChange={(e) => setU({ ...u, group_id: e.target.value ? Number(e.target.value) : null })} placeholder="Без группы" options={groups.map((g) => [g.id, g.name])} />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-0">
+            {roles.map((r) => (
+              <button key={r.id} onClick={() => pickRole(r)} className={clsx('-ml-px border px-4 py-2 text-sm font-semibold', roleId === r.id ? 'relative z-10 border-amo-blue bg-white text-amo-text' : 'border-amo-border bg-white/60 text-amo-muted hover:text-amo-text')}>
+                {r.is_admin && '♛ '}{r.name}
+              </button>
+            ))}
+            <button onClick={() => pickRole(null)} className={clsx('-ml-px border px-4 py-2 text-sm font-semibold', roleId === null ? 'relative z-10 border-amo-blue bg-white' : 'border-amo-border bg-white/60 text-amo-muted')}>
+              Свои права
+            </button>
+            {roleId === null && <button onClick={saveAsRole} className="ml-4 text-sm text-amo-link underline">Сохранить как роль</button>}
+          </div>
+
+          {role?.is_admin ? (
+            <div className="rounded border bg-white p-6 text-sm text-amo-muted">Администратор имеет полный доступ ко всем разделам, данным и настройкам.</div>
+          ) : (
+            <RightsEditor rights={rights} stageRights={stageRights} onChange={(r) => own(() => setRights(r))} onStageChange={(s) => own(() => setStageRights(s))} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** «Управление группами пользователей» — amo-дағыдай: атаулар, 🗑, бос өріс арқылы қосу */
 function GroupsModal({ open, onClose, groups, users, onChanged }: { open: boolean; onClose: () => void; groups: UserGroup[]; users: Profile[]; onChanged: () => void }) {
   const [draft, setDraft] = useState<UserGroup[]>([]);
   const [removed, setRemoved] = useState<number[]>([]);
+  const [newName, setNewName] = useState('');
+  const [err, setErr] = useState('');
   useEffect(() => {
     if (open) {
       setDraft(groups.map((g) => ({ ...g })));
       setRemoved([]);
+      setNewName('');
+      setErr('');
     }
   }, [open, groups]);
+  function del(g: UserGroup) {
+    const n = users.filter((u) => u.group_id === g.id).length;
+    if (n) return setErr(`В группе «${g.name}» ${n} польз. — сначала перенесите их в другую группу`);
+    setRemoved([...removed, g.id]);
+    setDraft(draft.filter((x) => x.id !== g.id));
+  }
   async function save() {
     const supabase = sb();
     for (const id of removed) await supabase.from('user_groups').delete().eq('id', id);
-    for (const [i, g] of draft.entries()) {
-      if (g.id > 0) await supabase.from('user_groups').update({ name: g.name, color: g.color, sort: i }).eq('id', g.id);
-      else if (g.name.trim()) await supabase.from('user_groups').insert({ name: g.name, color: g.color, sort: i });
-    }
+    for (const [i, g] of draft.entries()) await supabase.from('user_groups').update({ name: g.name, sort: i }).eq('id', g.id);
+    if (newName.trim()) await supabase.from('user_groups').insert({ name: newName.trim(), sort: draft.length });
     onClose();
     onChanged();
   }
-  const move = (i: number, dir: -1 | 1) => {
-    const n = [...draft];
-    const j = i + dir;
-    if (j < 0 || j >= n.length) return;
-    [n[i], n[j]] = [n[j], n[i]];
-    setDraft(n);
-  };
   return (
-    <Modal open={open} onClose={onClose} title="Настройка групп" width={560}>
-      <p className="mb-3 text-sm text-amo-muted">Группы используются в правах «Группа», в распределении заявок, в фильтрах и отчетах.</p>
+    <Modal open={open} onClose={onClose} title="Управление группами пользователей" width={420}>
       <div className="space-y-2">
         {draft.map((g, i) => (
-          <div key={g.id || 'n' + i} className="flex items-center gap-2">
-            <div className="flex flex-col text-[10px] text-amo-muted">
-              <button onClick={() => move(i, -1)}>▲</button>
-              <button onClick={() => move(i, 1)}>▼</button>
-            </div>
-            <input type="color" value={g.color} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)))} />
-            <Input value={g.name} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-            <span className="w-16 text-right text-xs text-amo-muted">{users.filter((u) => u.group_id === g.id).length} польз.</span>
-            <button className="text-red-500" onClick={() => { if (g.id > 0) setRemoved([...removed, g.id]); setDraft(draft.filter((_, j) => j !== i)); }}>🗑</button>
+          <div key={g.id} className="flex items-center gap-2">
+            <Input value={g.name} onChange={(e) => setDraft(draft.map((x) => (x.id === g.id ? { ...x, name: e.target.value } : x)))} />
+            {i > 0 ? <button className="text-red-500" onClick={() => del(g)}>🗑</button> : <span className="w-5" />}
           </div>
         ))}
-        <button className="text-sm text-amo-link" onClick={() => setDraft([...draft, { id: -Date.now(), name: '', color: '#99ccfd', sort: draft.length }])}>+ Добавить группу</button>
+        <div className="flex items-center gap-2">
+          <Input placeholder="Название группы" value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <span className="w-5" />
+        </div>
       </div>
+      {err && <div className="mt-2 text-sm text-red-600">{err}</div>}
       <div className="mt-5 flex gap-2">
-        <Button variant="primary" onClick={save}>Сохранить</Button>
-        <Button variant="ghost" onClick={onClose}>Отмена</Button>
+        <Button onClick={save}>Сохранить</Button>
+        <Button variant="ghost" onClick={onClose}>Отменить</Button>
       </div>
     </Modal>
   );
 }
 
-function RoleEditor({ role, onClose, onSaved, usersCount }: { role: RoleDef | null; onClose: () => void; onSaved: () => void; usersCount: number }) {
-  const refs = useRefs();
-  const [r, setR] = useState<RoleDef | null>(null);
+/** Рөлдер тізімі: атауын өзгерту, жою */
+function RolesModal({ open, onClose, roles, users, onChanged }: { open: boolean; onClose: () => void; roles: RoleDef[]; users: Profile[]; onChanged: () => void }) {
   const [err, setErr] = useState('');
-  useEffect(() => {
-    setR(role ? JSON.parse(JSON.stringify(role)) : null);
-    setErr('');
-  }, [role]);
-  if (!r) return null;
-  const scope = (e: string, a: string) => ((r.rights?.[e] as any)?.[a] ?? 'all') as Scope;
-  const setScope = (e: string, a: string, v: Scope) => setR({ ...r, rights: { ...r.rights, [e]: { ...(r.rights?.[e] ?? {}), [a]: v } } });
-  const setAll = (v: Scope) => setR({ ...r, rights: { ...r.rights, ...Object.fromEntries(ENTITIES.map(([e]) => [e, Object.fromEntries(ACTIONS.map(([a]) => [a, v]))])) } });
-
-  async function save() {
-    const row = { name: r!.name, is_admin: r!.is_admin, rights: r!.rights, stage_rights: r!.stage_rights, sort: r!.sort };
-    const { error } = r!.id ? await sb().from('roles').update(row).eq('id', r!.id) : await sb().from('roles').insert(row);
-    if (error) return setErr(error.message);
-    onSaved();
+  async function rename(r: RoleDef, name: string) {
+    if (name && name !== r.name) await sb().from('roles').update({ name }).eq('id', r.id);
+    onChanged();
   }
-  async function remove() {
-    if (usersCount) return setErr(`Роль назначена ${usersCount} пользователям — сначала смените им роль`);
-    if (!confirm(`Удалить роль «${r!.name}»?`)) return;
-    await sb().from('roles').delete().eq('id', r!.id);
-    onSaved();
+  async function remove(r: RoleDef) {
+    const n = users.filter((u) => u.role_id === r.id).length;
+    if (n) return setErr(`Роль «${r.name}» назначена ${n} польз.`);
+    if (!confirm(`Удалить роль «${r.name}»?`)) return;
+    await sb().from('roles').delete().eq('id', r.id);
+    onChanged();
   }
-
   return (
-    <Modal open onClose={onClose} title="Права доступа" width={860}>
-      <div className="space-y-4">
-        <div className="flex items-center gap-3">
-          <Input className="max-w-xs font-semibold" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} />
-          <Checkbox label="Администратор (полный доступ ко всему, включая настройки)" checked={r.is_admin} onChange={(e) => setR({ ...r, is_admin: e.target.checked })} />
-        </div>
-        {!r.is_admin && (
-          <>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-amo-muted">Установить всем:</span>
-              {SCOPES.map(([k, l, c]) => (
-                <button key={k} onClick={() => setAll(k)} className={clsx('rounded px-2 py-0.5', c)}>{l}</button>
-              ))}
-            </div>
-            <table className="amo-table">
-              <thead>
-                <tr><th />{ACTIONS.map(([k, l]) => <th key={k}>{l}</th>)}</tr>
-              </thead>
-              <tbody>
-                {ENTITIES.map(([e, el]) => (
-                  <tr key={e}>
-                    <td className="font-semibold">{el}</td>
-                    {ACTIONS.map(([a]) => {
-                      const v = scope(e, a);
-                      return (
-                        <td key={a}>
-                          <select value={v} onChange={(ev) => setScope(e, a, ev.target.value as Scope)} className={clsx('w-full rounded px-1 py-1 text-xs', SCOPES.find(([k]) => k === v)?.[2])}>
-                            {SCOPES.filter(([k]) => !(a === 'add' && (k === 'own' || k === 'group'))).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                          </select>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="grid grid-cols-2 gap-2">
-              {EXTRA.map(([k, l]) => (
-                <Checkbox key={k} label={l} checked={!!(r.rights?.extra as any)?.[k]} onChange={(e) => setR({ ...r, rights: { ...r.rights, extra: { ...(r.rights?.extra ?? {}), [k]: e.target.checked } as any } })} />
-              ))}
-            </div>
-            <div>
-              <div className="mb-2 font-semibold">Доступ к этапам сделок</div>
-              <div className="grid gap-4 md:grid-cols-2">
-                {refs.pipelines.map((p) => (
-                  <div key={p.id} className="rounded border p-3">
-                    <div className="mb-2 text-xs font-bold uppercase text-amo-muted">{p.name}</div>
-                    {refs.stagesOf(p.id).map((s) => {
-                      const v = r.stage_rights?.[String(s.id)] ?? 'all';
-                      return (
-                        <div key={s.id} className="flex items-center justify-between gap-2 py-0.5 text-sm">
-                          <span className="truncate rounded px-1.5" style={{ background: s.color }}>{s.name}</span>
-                          <select value={v} onChange={(e) => setR({ ...r, stage_rights: { ...r.stage_rights, [String(s.id)]: e.target.value as any } })} className={clsx('rounded px-1 text-xs', v === 'all' ? 'bg-lime-200' : v === 'view' ? 'bg-amber-200' : 'bg-red-200')}>
-                            <option value="all">Полный доступ</option>
-                            <option value="view">Только просмотр</option>
-                            <option value="none">Запрещено</option>
-                          </select>
-                        </div>
-                      );
-                    })}
-                    {refs.stagesOf(p.id).length === 0 && <div className="text-xs text-amo-muted">Нет этапов</div>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-        {err && <div className="text-sm text-red-600">{err}</div>}
-        <div className="flex gap-2">
-          <Button variant="primary" disabled={!r.name.trim()} onClick={save}>Сохранить</Button>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
-          {r.id > 0 && <Button variant="ghost" className="ml-auto text-red-500" onClick={remove}>Удалить роль</Button>}
-        </div>
+    <Modal open={open} onClose={onClose} title="Роли" width={480}>
+      <p className="mb-3 text-sm text-amo-muted">Новая роль создается в карточке пользователя: «Свои права» → «Сохранить как роль».</p>
+      <div className="space-y-2">
+        {roles.map((r) => (
+          <div key={r.id} className="flex items-center gap-2">
+            <Input defaultValue={r.name} disabled={r.is_admin} onBlur={(e) => rename(r, e.target.value.trim())} />
+            <span className="w-16 text-right text-xs text-amo-muted">{users.filter((u) => u.role_id === r.id).length} польз.</span>
+            {!r.is_admin && <button className="text-red-500" onClick={() => remove(r)}>🗑</button>}
+          </div>
+        ))}
       </div>
+      {err && <div className="mt-2 text-sm text-red-600">{err}</div>}
     </Modal>
   );
 }
