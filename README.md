@@ -26,7 +26,7 @@ amoCRM құрылымындағы өз CRM жүйеміз. Сыртқы видж
 
 ## Іске қосу
 
-1. **Supabase:** SQL Editor-да `supabase/migrations/0001_schema.sql`, кейін `0002_seed.sql` орындаңыз.
+1. **Supabase:** GitHub integration (main) миграцияларды өзі қолданады, немесе SQL Editor-да `supabase/migrations/` ішіндегі файлдарды ретімен орындаңыз.
 2. **Env:** `.env.example` → `.env.local`.
 3. `npm install && npm run dev` → `/login` → тіркеліңіз (бірінші пайдаланушы — әкімші).
 4. **Render:** репозиторийді Blueprint ретінде қосыңыз (`render.yaml`) — web + cron (`/api/cron/automations` әр 2 минут).
