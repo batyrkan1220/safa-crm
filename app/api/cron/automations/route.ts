@@ -3,7 +3,7 @@ import { applyFileRules, dispatchWebhooks, runPendingJobs, scanTimeTriggers } fr
 
 /** Render Cron Job әр 1–5 минут сайын шақырады: Authorization: Bearer CRON_SECRET */
 async function run(req: Request) {
-  if (!cronAllowed(req)) return json({ error: 'forbidden' }, 403);
+  if (!(await cronAllowed(req))) return json({ error: 'forbidden' }, 403);
   const queued = await scanTimeTriggers();
   const done = await runPendingJobs(200);
   const hooks = await dispatchWebhooks();

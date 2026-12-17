@@ -34,9 +34,13 @@ export async function checkApiKey(req: Request) {
   return true;
 }
 
-export function cronAllowed(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
+/** Cron шақыруын тексеру: Render env CRON_SECRET немесе Supabase-тегі system_state.cron_secret */
+export async function cronAllowed(req: Request) {
   const url = new URL(req.url);
-  return req.headers.get('authorization') === `Bearer ${secret}` || url.searchParams.get('secret') === secret;
+  const given = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? url.searchParams.get('secret');
+  if (!given) return false;
+  if (process.env.CRON_SECRET && given === process.env.CRON_SECRET) return true;
+  const { data } = await sbAdmin().from('system_state').select('value').eq('key', 'cron_secret').maybeSingle();
+  const s = (data?.value as { s?: string } | null)?.s;
+  return !!s && s === given;
 }
