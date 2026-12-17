@@ -139,7 +139,7 @@ export function EntityTable<T extends { id: number }>({
             </tr>
             {selected.length > 0 && bulkBar && (
               <tr>
-                <td colSpan={cols.length + 1} className="sticky top-[104px] z-10 bg-blue-50 py-2">
+                <td colSpan={cols.length + 1} className="sticky top-[42px] z-10 bg-blue-50 py-2">
                   {bulkBar}
                 </td>
               </tr>

@@ -7,7 +7,7 @@ import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { applyFilter, isFilterEmpty, type EntityFilter } from '@/lib/filters';
 import { enrich, type Enriched } from '@/lib/enrich';
-import { daysSince, d, dt, money } from '@/lib/format';
+import { amoDate, daysSince, d, dt, money } from '@/lib/format';
 import { createLead, downloadCsv } from '@/lib/crud';
 import type { Lead, Stage } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
@@ -309,7 +309,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                   >
                     <div className="flex justify-between text-xs text-amo-muted">
                       <span className="truncate">{l.x?.contactName ?? ''}</span>
-                      <span>{d(l.created_at)}</span>
+                      <span className="shrink-0">{amoDate(l.created_at)}</span>
                     </div>
                     <Link href={`/leads/${l.id}`} className="block truncate text-amo-link hover:underline">
                       {l.name}

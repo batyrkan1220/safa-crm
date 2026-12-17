@@ -100,3 +100,13 @@ export const PERIOD_OPTIONS: [string, string][] = [
   ['quarter', 'За квартал'],
   ['year', 'За этот год'],
 ];
+
+/** amoCRM-дегідей: «Сегодня 23:49», «Вчера 18:02», әйтпесе 12.12.2026 */
+export const amoDate = (v?: string | null) => {
+  if (!v) return '';
+  const x = new Date(v);
+  const days = differenceInCalendarDays(new Date(), x);
+  if (days === 0) return 'Сегодня ' + format(x, 'HH:mm');
+  if (days === 1) return 'Вчера ' + format(x, 'HH:mm');
+  return format(x, 'dd.MM.yyyy');
+};

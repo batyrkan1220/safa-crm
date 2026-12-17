@@ -205,6 +205,13 @@ export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contac
       {openTasks.map((t) => (
         <OpenTask key={t.id} task={t} onComplete={completeTask} onDelete={deleteTask} />
       ))}
+      {entity === 'lead' && openTasks.length === 0 && (
+        <div className="mx-4 mt-2 inline-flex w-fit items-center gap-2 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs">
+          <span className="text-amber-500">⏱</span>
+          Нет запланированных задач, рекомендуем{' '}
+          <button onClick={() => setMode('task')} className="text-amo-link underline">добавить</button>
+        </div>
+      )}
 
       <div className="m-4 mt-2 rounded border border-amo-border bg-white p-3">
         <div className="mb-2 flex flex-wrap items-center gap-1 text-sm">

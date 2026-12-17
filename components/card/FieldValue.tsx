@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { CustomField } from '@/lib/types';
-import { d, dt } from '@/lib/format';
+import { d, dt, money } from '@/lib/format';
 
 /** Қосымша өрістің мәнін көрсету/өңдеу (amo-дағы «...» басып өзгерту) */
 export function FieldValue({
@@ -30,6 +30,8 @@ export function FieldValue({
     switch (field.type) {
       case 'checkbox':
         return value ? 'Да' : 'Нет';
+      case 'price':
+        return money(Number(value));
       case 'date':
       case 'birthday':
         return d(String(value));

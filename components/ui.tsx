@@ -144,13 +144,24 @@ export function Dropdown({
     return () => document.removeEventListener('mousedown', h);
   }, []);
   const close = () => setOpen(false);
+  const [up, setUp] = useState(false);
   return (
     <div className={clsx('relative', className)} ref={ref}>
-      <div onClick={() => setOpen((o) => !o)}>{trigger}</div>
+      <div
+        onClick={() => {
+          // Экранның төменгі жағында болса — мәзір жоғары ашылады (amo-дағыдай)
+          const r = ref.current?.getBoundingClientRect();
+          setUp(!!r && window.innerHeight - r.bottom < 260 && r.top > 260);
+          setOpen((o) => !o);
+        }}
+      >
+        {trigger}
+      </div>
       {open && (
         <div
           className={clsx(
-            'absolute z-40 mt-1 min-w-[200px] rounded border border-amo-border bg-white py-1 shadow-lg',
+            'absolute z-40 min-w-[200px] rounded border border-amo-border bg-white py-1 shadow-lg',
+            up ? 'bottom-full mb-1' : 'mt-1',
             align === 'right' ? 'right-0' : 'left-0',
           )}
         >
