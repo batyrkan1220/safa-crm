@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   if (error) return json({ error: error.message }, 400);
   await admin
     .from('profiles')
-    .upsert({ id: data.user.id, email: b.email, full_name: b.full_name ?? b.email, phone: b.phone ?? null, role: b.role ?? 'manager', group_id: b.group_id ?? null, is_active: b.is_active ?? true, is_free: !!b.is_free });
+    .upsert({ id: data.user.id, email: b.email, full_name: b.full_name ?? b.email, phone: b.phone ?? null, role: b.role ?? 'manager', role_id: b.role_id ?? null, group_id: b.group_id ?? null, is_active: b.is_active ?? true, is_free: !!b.is_free });
   return json({ ok: true, id: data.user.id });
 }
 

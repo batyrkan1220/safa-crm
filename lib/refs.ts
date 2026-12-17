@@ -1,9 +1,10 @@
-import type { CustomField, FieldGroup, Pipeline, Profile, Stage, TaskType, UserGroup, Tag } from './types';
+import type { CustomField, FieldGroup, Pipeline, Profile, RoleDef, Stage, TaskType, UserGroup, Tag } from './types';
 
 export interface Refs {
   me: Profile;
   profiles: Profile[];
   groups: UserGroup[];
+  roles: RoleDef[];
   pipelines: Pipeline[];
   stages: Stage[];
   fields: CustomField[];
@@ -17,10 +18,11 @@ export interface Refs {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
-  const [profiles, groups, pipelines, stages, fields, fieldGroups, taskTypes, tags, sources, lossReasons, account] =
+  const [profiles, groups, roles, pipelines, stages, fields, fieldGroups, taskTypes, tags, sources, lossReasons, account] =
     await Promise.all([
       supabase.from('profiles').select('*').order('full_name'),
       supabase.from('user_groups').select('*').order('sort'),
+      supabase.from('roles').select('*').order('sort'),
       supabase.from('pipelines').select('*').order('sort'),
       supabase.from('stages').select('*').order('sort'),
       supabase.from('custom_fields').select('*').order('sort'),
@@ -39,6 +41,7 @@ export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
     me,
     profiles: allProfiles,
     groups: groups.data ?? [],
+    roles: roles.data ?? [],
     pipelines: pipelines.data ?? [],
     stages: stages.data ?? [],
     fields: fields.data ?? [],

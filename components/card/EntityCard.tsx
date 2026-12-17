@@ -32,11 +32,34 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   const [linked, setLinked] = useState<{ contacts: Contact[]; company: Company | null; leads: Lead[] }>({ contacts: [], company: null, leads: [] });
   const [stats, setStats] = useState<Record<string, number>>({});
   const [feedKey, setFeedKey] = useState(0);
+  // amoCRM-дегідей: өрістер өзгерген соң төменде «Сохранить / Отмена» шығады
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  const [saved, setSaved] = useState<any>(initial);
+  const dirty = Object.keys(draft).length > 0;
+  const change = (p: Record<string, unknown>) => {
+    setRec((r: any) => ({ ...r, ...p }));
+    setDraft((d) => ({ ...d, ...p }));
+  };
+  async function saveDraft() {
+    const { error } = await sb().from(TABLE[entity]).update(draft).eq('id', rec.id);
+    if (error) return toast(error.message, true);
+    setDraft({});
+    setSaved({ ...rec });
+    setFeedKey((k) => k + 1);
+    toast('Сохранено');
+  }
+  function cancelDraft() {
+    setRec(saved);
+    setDraft({});
+  }
 
   const reload = useCallback(async () => {
     const supabase = sb();
     const { data } = await supabase.from(TABLE[entity]).select('*').eq('id', rec.id).single();
-    if (data) setRec(data);
+    if (data) {
+      setRec(data);
+      setSaved(data);
+    }
   }, [entity, rec.id]);
 
   const loadLinked = useCallback(async () => {
@@ -97,7 +120,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
         /* формула қате болса — өткізіп жібереміз */
       }
     }
-    return patch({ custom });
+    return change({ custom });
   };
 
   async function saveTags() {
@@ -151,7 +174,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
               <input
                 autoFocus
                 defaultValue={rec.name}
-                onBlur={(e) => { setNameEdit(false); if (e.target.value !== rec.name) patch({ name: e.target.value }); }}
+                onBlur={(e) => { setNameEdit(false); if (e.target.value !== rec.name) change({ name: e.target.value }); }}
                 onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
                 className="flex-1 bg-transparent text-xl font-bold outline-none"
               />
@@ -198,6 +221,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
               <div className="mt-2 h-1 rounded bg-white/20">
                 <div className="h-1 rounded" style={{ width: `${progress * 100}%`, background: stage.color }} />
               </div>
+              {stage.hint && <div className="mt-2 whitespace-pre-wrap rounded bg-white/10 p-2 text-xs text-white/80">💡 {stage.hint}</div>}
               {stageOpen && (
                 <div className="absolute left-0 right-0 top-12 z-30 max-h-[60vh] overflow-y-auto rounded bg-white text-sm text-amo-text shadow-xl">
                   {refs.pipelines.filter((p) => !p.is_archive).map((p) => (
@@ -228,38 +252,38 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
           {tab === 'main' && (
             <div className="space-y-2.5 text-sm">
               <Row label="Отв-ный">
-                <select value={rec.responsible_id ?? ''} onChange={(e) => patch({ responsible_id: e.target.value || null })} className="w-full bg-transparent outline-none">
+                <select value={rec.responsible_id ?? ''} onChange={(e) => change({ responsible_id: e.target.value || null })} className="w-full bg-transparent outline-none">
                   <option value="">—</option>
                   {refs.profiles.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
                 </select>
               </Row>
               {entity === 'lead' && (
                 <Row label="Бюджет">
-                  <FieldValue field={{ id: -1, type: 'price', name: 'Бюджет' } as any} value={rec.price} onSave={(v) => patch({ price: Number(v) || 0 })} />
+                  <FieldValue field={{ id: -1, type: 'price', name: 'Бюджет' } as any} value={rec.price} onSave={(v) => change({ price: Number(v) || 0 })} />
                 </Row>
               )}
               {entity !== 'lead' && (
                 <>
                   <Row label="Телефон">
-                    <ArrayEditor values={rec.phones ?? []} onSave={(v) => patch({ phones: v.map(normalizePhone) })} render={(p) => <a href={`tel:+${p}`} className="link">{phoneFmt(p)}</a>} />
+                    <ArrayEditor values={rec.phones ?? []} onSave={(v) => change({ phones: v.map(normalizePhone) })} render={(p) => <a href={`tel:+${p}`} className="link">{phoneFmt(p)}</a>} />
                   </Row>
                   <Row label="Email">
-                    <ArrayEditor values={rec.emails ?? []} onSave={(v) => patch({ emails: v })} render={(p) => <a href={`mailto:${p}`} className="link">{p}</a>} />
+                    <ArrayEditor values={rec.emails ?? []} onSave={(v) => change({ emails: v })} render={(p) => <a href={`mailto:${p}`} className="link">{p}</a>} />
                   </Row>
                 </>
               )}
               {entity === 'contact' && (
                 <Row label="Должность">
-                  <FieldValue field={{ id: -2, type: 'text', name: 'Должность' } as any} value={rec.position} onSave={(v) => patch({ position: v })} />
+                  <FieldValue field={{ id: -2, type: 'text', name: 'Должность' } as any} value={rec.position} onSave={(v) => change({ position: v })} />
                 </Row>
               )}
               {entity === 'company' && (
                 <>
                   <Row label="Web">
-                    <FieldValue field={{ id: -3, type: 'url', name: 'Web' } as any} value={rec.web} onSave={(v) => patch({ web: v })} />
+                    <FieldValue field={{ id: -3, type: 'url', name: 'Web' } as any} value={rec.web} onSave={(v) => change({ web: v })} />
                   </Row>
                   <Row label="Адрес">
-                    <FieldValue field={{ id: -4, type: 'textarea', name: 'Адрес' } as any} value={rec.address} onSave={(v) => patch({ address: v })} />
+                    <FieldValue field={{ id: -4, type: 'textarea', name: 'Адрес' } as any} value={rec.address} onSave={(v) => change({ address: v })} />
                   </Row>
                 </>
               )}
@@ -271,14 +295,14 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
               {entity === 'lead' && (
                 <>
                   <Row label="Источник">
-                    <select value={rec.source_id ?? ''} onChange={(e) => patch({ source_id: e.target.value ? Number(e.target.value) : null })} className="w-full bg-transparent outline-none">
+                    <select value={rec.source_id ?? ''} onChange={(e) => change({ source_id: e.target.value ? Number(e.target.value) : null })} className="w-full bg-transparent outline-none">
                       <option value="">—</option>
                       {refs.sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </select>
                   </Row>
                   {stage?.kind === 'lost' && (
                     <Row label="Причина отказа">
-                      <select value={rec.loss_reason_id ?? ''} onChange={(e) => patch({ loss_reason_id: e.target.value ? Number(e.target.value) : null })} className="w-full bg-transparent outline-none">
+                      <select value={rec.loss_reason_id ?? ''} onChange={(e) => change({ loss_reason_id: e.target.value ? Number(e.target.value) : null })} className="w-full bg-transparent outline-none">
                         <option value="">—</option>
                         {refs.lossReasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </select>
@@ -343,6 +367,12 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
           )}
           {tab === 'files' && <FilesTab entity={entity} entityId={rec.id} />}
         </div>
+        {dirty && (
+          <div className="sticky bottom-0 flex items-center gap-2 border-t border-amo-border bg-white px-6 py-3 shadow-[0_-4px_10px_rgba(0,0,0,0.05)]">
+            <Button variant="primary" onClick={saveDraft}>Сохранить</Button>
+            <Button variant="ghost" onClick={cancelDraft}>Отмена</Button>
+          </div>
+        )}
       </div>
 
       <div className="flex-1">

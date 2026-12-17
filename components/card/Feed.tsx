@@ -184,9 +184,13 @@ export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contac
             <div className="my-3 text-center">
               <span className="rounded-full border border-amo-border bg-white px-3 py-0.5 text-xs text-amo-muted">{g.day}</span>
             </div>
-            {g.items.map((it) => (
-              <FeedItem key={it.kind + (it.data as any).id} item={it} />
-            ))}
+            {collapse(g.items).map((x) =>
+              Array.isArray(x) ? (
+                <Collapsed key={'c' + (x[0].data as any).id} items={x} />
+              ) : (
+                <FeedItem key={x.kind + (x.data as any).id} item={x} />
+              ),
+            )}
           </div>
         ))}
         {convs.filter((c) => !c.is_closed).map((c) => (
@@ -285,6 +289,38 @@ export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contac
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** amoCRM-дегідей: қатар келген бірдей оқиғалар (бір автор, бір түр) «N событий · Развернуть» болып жиналады */
+function collapse(items: Item[]): (Item | Item[])[] {
+  const out: (Item | Item[])[] = [];
+  for (const it of items) {
+    const last = out[out.length - 1];
+    const prev = Array.isArray(last) ? last[last.length - 1] : last;
+    const same =
+      prev && prev.kind === 'event' && it.kind === 'event' &&
+      (prev.data as CrmEvent).type === (it.data as CrmEvent).type &&
+      (prev.data as CrmEvent).author_id === (it.data as CrmEvent).author_id &&
+      ['field_changed', 'responsible_changed', 'tag_added', 'tag_removed', 'automation_run'].includes((it.data as CrmEvent).type);
+    if (same) {
+      if (Array.isArray(last)) last.push(it);
+      else out[out.length - 1] = [prev as Item, it];
+    } else out.push(it);
+  }
+  return out;
+}
+
+function Collapsed({ items }: { items: Item[] }) {
+  const refs = useRefs();
+  const [open, setOpen] = useState(false);
+  if (open) return <>{items.map((it) => <FeedItem key={it.kind + (it.data as any).id} item={it} />)}</>;
+  const e = items[items.length - 1].data as CrmEvent;
+  return (
+    <div className="my-1 pl-12 text-xs text-amo-muted">
+      {dt(e.created_at)} {e.author_id ? refs.userName(e.author_id) : 'Robot'}: {EVENT_LABELS[e.type] ?? e.type}: {items.length} событий{' '}
+      <button onClick={() => setOpen(true)} className="text-amo-text underline">Развернуть</button>
     </div>
   );
 }

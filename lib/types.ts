@@ -9,6 +9,7 @@ export interface Profile {
   avatar_url: string | null;
   role: Role;
   group_id: number | null;
+  role_id: number | null;
   is_active: boolean;
   is_free: boolean;
   is_away: boolean;
@@ -18,6 +19,16 @@ export interface Profile {
   notify_unsorted: boolean;
   created_at: string;
   deactivated_at: string | null;
+}
+
+export type Scope = 'all' | 'group' | 'own' | 'none';
+export interface RoleDef {
+  id: number;
+  name: string;
+  is_admin: boolean;
+  rights: Record<string, Record<string, Scope | boolean>>;
+  stage_rights: Record<string, 'all' | 'view' | 'none'>;
+  sort: number;
 }
 
 export interface UserGroup { id: number; name: string; color: string; sort: number }

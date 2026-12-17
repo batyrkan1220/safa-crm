@@ -11,7 +11,6 @@ import { AdminOnly } from './SettingsShell';
 import { Button, Checkbox, Input, Modal, Select, Textarea, Toggle, useToast } from '../ui';
 import { IconRobot } from '../icons';
 
-const COLORS = ['#99ccff', '#c1c1ff', '#ff8f92', '#ffff00', '#ffcc66', '#d6eaff', '#87f2c0', '#ccff66', '#98cbff', '#deff81', '#ebebeb', '#fffeb2', '#f9deff', '#ffc8c8', '#c1e0ff'];
 
 export const TRIGGERS: { group: string; items: [string, string][] }[] = [
   { group: 'Триггеры воронки', items: [['on_create', 'Сразу после создания в этапе'], ['on_enter', 'Сразу после перехода в этап'], ['on_enter_or_create', 'Сразу после перехода или создания в этапе'], ['on_responsible_change', 'При смене ответственного в сделке'], ['on_invoice_added', 'При добавлении счета/покупки'], ['on_invoice_paid', 'При оплате счета/покупки']] },
@@ -32,18 +31,30 @@ const ACTIONS: [Automation['action'], string, string][] = [
 ];
 const actionLabel = (a: string) => ACTIONS.find(([k]) => k === a)?.[1] ?? a;
 
+const AMO_COLORS = ['#fffeb2', '#fffd7f', '#fff000', '#ffeab2', '#ffdc7f', '#ffce5a', '#ffdbdb', '#ffc8c8', '#ff8f92', '#d6eaff', '#c1e0ff', '#98cbff', '#ebffb1', '#deff81', '#87f2c0', '#f9deff', '#f3beff', '#ccc8f9', '#eb93ff', '#f2f3f4', '#e6e8ea'];
+
+type DraftStage = Stage & { _new?: boolean; _deleted?: boolean };
+
 export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
   const refs = useRefs();
   const router = useRouter();
   const { toast, toastNode } = useToast();
   const [pipe, setPipe] = useState<any>(refs.pipeline(pipelineId));
-  const [stages, setStages] = useState<Stage[]>([]);
+  const [stages, setStages] = useState<DraftStage[]>([]);
+  const [dirty, setDirty] = useState(false);
   const [autos, setAutos] = useState<Automation[]>([]);
   const [salesbots, setSalesbots] = useState<{ id: number; name: string }[]>([]);
   const [editAuto, setEditAuto] = useState<Partial<Automation> | null>(null);
   const [pick, setPick] = useState<number | null | undefined>(undefined);
   const [dupOpen, setDupOpen] = useState(false);
-  const [stageEdit, setStageEdit] = useState<Stage | null>(null);
+  const [hintEdit, setHintEdit] = useState<DraftStage | null>(null);
+  const [active, setActive] = useState<number | null>(null);
+  const [colorFor, setColorFor] = useState<number | null>(null);
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [moveDeals, setMoveDeals] = useState<{ stage: DraftStage; count: number } | null>(null);
+  const [moveTarget, setMoveTarget] = useState<number | null>(null);
+  const [pipesOpen, setPipesOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     const supabase = sb();
@@ -57,142 +68,214 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
     setStages(s.data ?? []);
     setAutos(a.data ?? []);
     setSalesbots(b.data ?? []);
+    setDirty(false);
   }, [pipelineId]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  async function savePipe(patch: any) {
-    setPipe({ ...pipe, ...patch });
-    await sb().from('pipelines').update(patch).eq('id', pipelineId);
-    router.refresh();
+  // Сақталмаған өзгеріспен шығуды ескерту
+  useEffect(() => {
+    const h = (e: BeforeUnloadEvent) => {
+      if (dirty) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
+
+  const patchStage = (id: number, p: Partial<DraftStage>) => {
+    setStages((list) => list.map((s) => (s.id === id ? { ...s, ...p } : s)));
+    setDirty(true);
+  };
+
+  function addStageAfter(idx: number) {
+    const open = visible();
+    const after = open[idx];
+    const id = -Date.now();
+    const used = new Set(stages.map((s) => s.color));
+    const color = AMO_COLORS.find((c) => !used.has(c)) ?? AMO_COLORS[stages.length % AMO_COLORS.length];
+    const ns: DraftStage = { id, pipeline_id: pipelineId, name: '', color, sort: (after?.sort ?? 0) + 0.5, kind: 'open', hint: null, _new: true };
+    setStages((list) => [...list, ns].sort((a, b) => a.sort - b.sort));
+    setActive(id);
+    setDirty(true);
   }
-  async function addStage(afterSort: number) {
-    const supabase = sb();
-    const later = stages.filter((s) => s.sort > afterSort && s.kind === 'open');
-    for (const s of later) await supabase.from('stages').update({ sort: s.sort + 1 }).eq('id', s.id);
-    await supabase.from('stages').insert({ pipeline_id: pipelineId, name: 'Новый этап', color: COLORS[stages.length % COLORS.length], sort: afterSort + 1, kind: 'open' });
-    load();
-    router.refresh();
-  }
-  async function saveStage(s: Stage) {
-    await sb().from('stages').update({ name: s.name, color: s.color, hint: s.hint }).eq('id', s.id);
-    setStageEdit(null);
-    load();
-    router.refresh();
-  }
-  async function deleteStage(s: Stage) {
+
+  async function removeStage(s: DraftStage) {
+    if (s._new) {
+      setStages((l) => l.filter((x) => x.id !== s.id));
+      return;
+    }
     const { count } = await sb().from('leads').select('id', { count: 'exact', head: true }).eq('stage_id', s.id).is('deleted_at', null);
-    if (count) return toast(`В этапе ${count} сделок — сначала перенесите их`, true);
-    if (!confirm(`Удалить этап «${s.name}»?`)) return;
-    await sb().from('stages').delete().eq('id', s.id);
-    setStageEdit(null);
-    load();
-    router.refresh();
+    if (count) {
+      setMoveTarget(visible().find((x) => x.id !== s.id)?.id ?? null);
+      setMoveDeals({ stage: s, count });
+      return;
+    }
+    patchStage(s.id, { _deleted: true });
   }
-  async function move(s: Stage, dir: -1 | 1) {
-    const open = stages.filter((x) => x.kind === 'open');
-    const i = open.findIndex((x) => x.id === s.id);
-    const other = open[i + dir];
-    if (!other) return;
-    await sb().from('stages').update({ sort: other.sort }).eq('id', s.id);
-    await sb().from('stages').update({ sort: s.sort }).eq('id', other.id);
-    load();
-    router.refresh();
+
+  function onDrop(target: DraftStage) {
+    if (!dragId || dragId === target.id) return;
+    const open = visible().filter((s) => s.kind === 'open');
+    const from = open.findIndex((s) => s.id === dragId);
+    const to = open.findIndex((s) => s.id === target.id);
+    if (from < 0 || to < 0) return;
+    const moved = [...open];
+    const [x] = moved.splice(from, 1);
+    moved.splice(to, 0, x);
+    const sorts = new Map(moved.map((s, i) => [s.id, i + 1]));
+    setStages((l) => l.map((s) => (sorts.has(s.id) ? { ...s, sort: sorts.get(s.id)! } : s)).sort((a, b) => a.sort - b.sort));
+    setDirty(true);
+    setDragId(null);
   }
+
+  async function saveAll() {
+    setSaving(true);
+    const supabase = sb();
+    try {
+      await supabase.from('pipelines').update({ name: pipe.name, unsorted_enabled: pipe.unsorted_enabled }).eq('id', pipelineId);
+      const open = stages.filter((s) => !s._deleted && s.kind === 'open').sort((a, b) => a.sort - b.sort);
+      for (const [i, s] of open.entries()) {
+        const row = { name: s.name.trim() || 'Новый этап', color: s.color, hint: s.hint, sort: i + 1 };
+        if (s._new) await supabase.from('stages').insert({ ...row, pipeline_id: pipelineId, kind: 'open' });
+        else await supabase.from('stages').update(row).eq('id', s.id);
+      }
+      for (const s of stages.filter((x) => x.kind !== 'open' && !x._new)) await supabase.from('stages').update({ name: s.name, color: s.color }).eq('id', s.id);
+      for (const s of stages.filter((x) => x._deleted && !x._new)) {
+        const { error } = await supabase.from('stages').delete().eq('id', s.id);
+        if (error) throw error;
+      }
+      toast('Сохранено');
+      await load();
+      router.refresh();
+    } catch (e: any) {
+      toast(e.message, true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmMoveDeals() {
+    if (!moveDeals || !moveTarget) return;
+    const { error } = await sb().from('leads').update({ stage_id: moveTarget }).eq('stage_id', moveDeals.stage.id);
+    if (error) return toast(error.message, true);
+    patchStage(moveDeals.stage.id, { _deleted: true });
+    setMoveDeals(null);
+  }
+
   async function saveAuto() {
     if (!editAuto) return;
+    if (editAuto.stage_id && editAuto.stage_id < 0) return toast('Сначала сохраните новый этап', true);
     const row = { ...editAuto, pipeline_id: pipelineId };
     const { error } = row.id ? await sb().from('automations').update(row).eq('id', row.id) : await sb().from('automations').insert(row);
     if (error) return toast(error.message, true);
     setEditAuto(null);
-    load();
+    const { data } = await sb().from('automations').select('*').eq('pipeline_id', pipelineId).order('sort');
+    setAutos(data ?? []);
   }
   async function deleteAuto(id: number) {
     await sb().from('automations').delete().eq('id', id);
     setEditAuto(null);
-    load();
-  }
-  async function deletePipeline() {
-    const { count } = await sb().from('leads').select('id', { count: 'exact', head: true }).eq('pipeline_id', pipelineId).is('deleted_at', null);
-    if (count) return toast(`В воронке ${count} сделок. Перенесите их или архивируйте воронку.`, true);
-    if (!confirm('Удалить воронку?')) return;
-    await sb().from('pipelines').delete().eq('id', pipelineId);
-    router.push('/settings/pipelines');
-    router.refresh();
+    setAutos((a) => a.filter((x) => x.id !== id));
   }
 
-  const cols = stages.filter((s) => s.kind !== 'won' && s.kind !== 'lost' && (s.kind !== 'unsorted' || pipe?.unsorted_enabled));
+  function visible() {
+    return stages.filter((s) => !s._deleted && s.kind !== 'won' && s.kind !== 'lost' && (s.kind !== 'unsorted' || pipe?.unsorted_enabled));
+  }
+  const cols = visible();
   const closed = stages.filter((s) => s.kind === 'won' || s.kind === 'lost');
+
+  const header = (s: DraftStage, i: number) => {
+    const editable = s.kind !== 'unsorted';
+    const isActive = active === s.id;
+    return (
+      <div
+        className={clsx('group relative border-b px-3 pb-2 pt-3 text-center', dragId === s.id && 'opacity-40')}
+        onDragOver={(e) => s.kind === 'open' && e.preventDefault()}
+        onDrop={() => onDrop(s)}
+      >
+        <div className="flex items-center gap-1">
+          {editable ? (
+            <input
+              autoFocus={isActive && s._new}
+              value={s.name}
+              placeholder="Название этапа"
+              onFocus={() => setActive(s.id)}
+              onChange={(e) => patchStage(s.id, { name: e.target.value })}
+              className="min-w-0 flex-1 truncate rounded bg-transparent text-center text-xs font-bold uppercase tracking-wide outline-none focus:bg-gray-50"
+            />
+          ) : (
+            <div className="flex-1 truncate text-xs font-bold uppercase tracking-wide">{s.name}</div>
+          )}
+          {s.kind === 'open' && (
+            <span className={clsx('flex items-center gap-1.5', isActive ? 'flex' : 'hidden group-hover:flex')}>
+              <button title="Удалить этап" onClick={() => removeStage(s)} className="text-red-500">🗑</button>
+              <button title="Цвет" onClick={() => setColorFor(colorFor === s.id ? null : s.id)} className="h-3.5 w-3.5 rounded-full border border-black/10" style={{ background: s.color }} />
+              <span draggable onDragStart={() => setDragId(s.id)} onDragEnd={() => setDragId(null)} title="Перетащите, чтобы изменить порядок" className="cursor-grab text-amo-muted">⠿</span>
+            </span>
+          )}
+        </div>
+        <div className="mt-2 h-[3px]" style={{ background: s.color }} />
+        {colorFor === s.id && (
+          <div className="absolute right-0 top-9 z-40 grid w-[176px] grid-cols-7 gap-1 rounded border bg-white p-2 shadow-lg">
+            {AMO_COLORS.map((c) => (
+              <button key={c} onClick={() => { patchStage(s.id, { color: c }); setColorFor(null); }} className={clsx('h-5 w-5 rounded-full border border-black/10', s.color === c && 'ring-2 ring-amo-blue')} style={{ background: c }} />
+            ))}
+          </div>
+        )}
+        {(s.kind === 'open' || s.kind === 'unsorted') && (
+          <button onClick={() => addStageAfter(i)} title="Добавить этап" className="absolute -right-3 top-[22px] z-10 flex h-6 w-6 items-center justify-center rounded-full border bg-white text-amo-muted hover:text-amo-blue">
+            +
+          </button>
+        )}
+        {s.kind === 'open' && (
+          <button onClick={() => setHintEdit(s)} className="mt-1 text-xs text-amo-link underline">
+            {s.hint ? 'Подсказки' : 'Добавить подсказки'}
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <AdminOnly>
-      <div className="flex h-screen flex-col">
+      <div className="flex h-screen flex-col" onClick={(e) => (e.target as HTMLElement).closest('.group') || (setActive(null), setColorFor(null))}>
         <div className="flex h-16 shrink-0 items-center border-b bg-white">
-          <div className="flex w-[300px] items-center gap-2 border-r px-6">
-            <select className="flex-1 bg-transparent font-bold uppercase outline-none" value={pipelineId} onChange={(e) => router.push(`/settings/pipelines/${e.target.value}`)}>
-              {refs.pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+          <div className="relative flex w-[300px] items-center border-r px-6">
+            <button onClick={() => setPipesOpen((o) => !o)} className="flex flex-1 items-center justify-between font-bold uppercase">
+              {pipe?.name} <span className="text-amo-muted">▾</span>
+            </button>
+            {pipesOpen && <PipelinesMenu currentId={pipelineId} onClose={() => setPipesOpen(false)} />}
           </div>
-          <div className="flex flex-1 items-center gap-3 px-6">
-            <Input className="w-64" value={pipe?.name ?? ''} onChange={(e) => setPipe({ ...pipe, name: e.target.value })} onBlur={(e) => savePipe({ name: e.target.value })} />
-            <Checkbox label="Основная" checked={!!pipe?.is_main} onChange={(e) => savePipe({ is_main: e.target.checked })} />
-            <Checkbox label="Архив" checked={!!pipe?.is_archive} onChange={(e) => savePipe({ is_archive: e.target.checked })} />
-          </div>
-          <Link href={`/leads/pipeline/${pipelineId}`} className="px-4 text-sm text-amo-muted">Выйти</Link>
-          <Button variant="ghost" className="mr-4 text-red-500" onClick={deletePipeline}>Удалить воронку</Button>
+          <div className="flex-1" />
+          {dirty && <span className="mr-4 text-xs text-amber-600">Есть несохраненные изменения</span>}
+          <button onClick={() => { if (!dirty || confirm('Выйти без сохранения?')) router.push(`/leads/pipeline/${pipelineId}`); }} className="px-4 text-sm text-amo-muted hover:text-amo-text">Выйти</button>
+          <Button className="mr-4" variant={dirty ? 'primary' : 'default'} disabled={saving} onClick={saveAll}>Сохранить</Button>
         </div>
         <div className="flex flex-1 overflow-hidden">
-          <div className="w-[300px] shrink-0 space-y-3 overflow-y-auto border-r bg-amo-bg p-6">
+          <div className="w-[300px] shrink-0 space-y-3 overflow-y-auto border-r bg-white p-6">
             <div className="text-xs font-bold uppercase">Источники сделок</div>
-            <div className="rounded border bg-white p-4">
+            <div className="rounded border p-4">
               <div className="flex items-center justify-between font-semibold">
-                Неразобранное <Toggle checked={!!pipe?.unsorted_enabled} onChange={(v) => savePipe({ unsorted_enabled: v })} />
+                Неразобранное <Toggle checked={!!pipe?.unsorted_enabled} onChange={(v) => { setPipe({ ...pipe, unsorted_enabled: v }); setDirty(true); }} />
               </div>
               <p className="text-xs text-amo-muted">Поступившие запросы в виде заявок в статусе «Неразобранное»</p>
             </div>
-            <div className="rounded border bg-white p-4">
+            <div className="rounded border p-4">
               <div className="font-semibold">Контроль дублей</div>
               <p className="text-xs text-amo-muted">Установите способ проверки и обработки входящих заявок на дубли</p>
               <button onClick={() => setDupOpen(true)} className="link mt-1 text-sm">Настроить правила</button>
             </div>
-            <Link href="/settings/communications" className="block rounded border bg-white p-4 text-sm hover:bg-gray-50">
-              + Добавить источник (WhatsApp, Telegram, форма, API)
-            </Link>
+            <Link href="/settings/communications" className="inline-flex items-center gap-1 rounded border px-3 py-1.5 text-sm hover:bg-gray-50">+ Добавить</Link>
           </div>
           <div className="scroll-x flex flex-1">
             {cols.map((s, i) => {
               const list = autos.filter((a) => a.stage_id === s.id);
               return (
                 <div key={s.id} className="flex w-[300px] shrink-0 flex-col border-r bg-white">
-                  <div className="relative border-b px-3 pb-2 pt-3 text-center">
-                    {s.kind === 'open' ? (
-                      <input
-                        key={s.id + s.name}
-                        defaultValue={s.name}
-                        onBlur={(e) => e.target.value.trim() && e.target.value !== s.name && saveStage({ ...s, name: e.target.value.trim() })}
-                        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                        className="w-full truncate rounded bg-transparent text-center text-xs font-bold uppercase tracking-wide outline-none hover:bg-gray-50 focus:bg-gray-50"
-                      />
-                    ) : (
-                      <div className="w-full truncate text-xs font-bold uppercase tracking-wide">{s.name}</div>
-                    )}
-                    <div className="mt-2 h-[3px]" style={{ background: s.color }} />
-                    {s.kind === 'open' && (
-                      <button onClick={() => addStage(s.sort)} title="Добавить этап" className="absolute -right-3 top-6 z-10 h-6 w-6 rounded-full border bg-white text-amo-muted hover:text-amo-blue">
-                        +
-                      </button>
-                    )}
-                    {s.kind === 'open' && (
-                      <div className="mt-1 flex justify-center gap-3 text-xs text-amo-muted">
-                        <button onClick={() => move(s, -1)} disabled={i <= 1}>◀</button>
-                        <button onClick={() => setStageEdit({ ...s })} className="link">{s.hint ? 'Цвет, подсказки' : 'Добавить подсказки'}</button>
-                        <button onClick={() => move(s, 1)}>▶</button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex-1 space-y-1 overflow-y-auto bg-amo-bg/50 p-1">
+                  {header(s, i)}
+                  <div className="flex-1 space-y-1 overflow-y-auto p-1">
                     {list.map((a) => (
                       <button key={a.id} onClick={() => setEditAuto(a)} className={clsx('flex w-full items-start gap-2 rounded p-2 text-left text-xs', a.is_active ? 'bg-sky-100' : 'bg-gray-100 opacity-60')}>
                         <IconRobot size={20} className="shrink-0 text-sky-600" />
@@ -207,8 +290,8 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
                         </span>
                       </button>
                     ))}
-                    <button onClick={() => setPick(s.id)} className="w-full rounded border border-dashed py-3 text-sm text-amo-muted hover:bg-white">
-                      ⊕ Добавить триггер
+                    <button onClick={() => setPick(s.id)} className="flex w-full items-center justify-center gap-2 py-4 text-sm text-amo-muted hover:text-amo-text">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full border">+</span> Добавить триггер
                     </button>
                   </div>
                 </div>
@@ -217,7 +300,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
             {closed.map((s) => (
               <div key={s.id} className="flex w-[260px] shrink-0 flex-col border-r bg-white">
                 <div className="border-b px-3 pb-2 pt-3 text-center">
-                  <div className="text-xs font-bold uppercase">{s.name}</div>
+                  <input value={s.name} onChange={(e) => patchStage(s.id, { name: e.target.value })} className="w-full bg-transparent text-center text-xs font-bold uppercase outline-none focus:bg-gray-50" />
                   <div className="mt-2 h-[3px]" style={{ background: s.color }} />
                 </div>
                 <div className="flex-1 space-y-1 p-1">
@@ -226,7 +309,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
                       {triggerLabel(a.trigger)}<br /><b>{actionLabel(a.action)}</b>
                     </button>
                   ))}
-                  <button onClick={() => setPick(s.id)} className="w-full rounded border border-dashed py-3 text-sm text-amo-muted">⊕ Добавить триггер</button>
+                  <button onClick={() => setPick(s.id)} className="w-full py-4 text-sm text-amo-muted">+ Добавить триггер</button>
                 </div>
               </div>
             ))}
@@ -245,21 +328,26 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
         </div>
       </Modal>
 
-      <AutomationModal auto={editAuto} setAuto={setEditAuto} onSave={saveAuto} onDelete={deleteAuto} stages={stages} salesbots={salesbots} />
+      <AutomationModal auto={editAuto} setAuto={setEditAuto} onSave={saveAuto} onDelete={deleteAuto} stages={stages.filter((s) => !s._new && !s._deleted)} salesbots={salesbots} />
 
-      <Modal open={!!stageEdit} onClose={() => setStageEdit(null)} title="Этап">
-        {stageEdit && (
+      <Modal open={!!hintEdit} onClose={() => setHintEdit(null)} title={`Подсказки: ${hintEdit?.name ?? ''}`}>
+        {hintEdit && (
           <div className="space-y-3">
-            <Input value={stageEdit.name} onChange={(e) => setStageEdit({ ...stageEdit, name: e.target.value })} />
-            <div className="flex flex-wrap gap-2">
-              {COLORS.map((c) => (
-                <button key={c} onClick={() => setStageEdit({ ...stageEdit, color: c })} className={clsx('h-7 w-7 rounded', stageEdit.color === c && 'ring-2 ring-amo-blue')} style={{ background: c }} />
-              ))}
-            </div>
-            <Textarea rows={4} placeholder="Подсказки для менеджера на этом этапе" value={stageEdit.hint ?? ''} onChange={(e) => setStageEdit({ ...stageEdit, hint: e.target.value })} />
+            <p className="text-sm text-amo-muted">Подсказка показывается менеджеру в карточке сделки на этом этапе (скрипт, что сделать).</p>
+            <Textarea rows={6} value={stages.find((s) => s.id === hintEdit.id)?.hint ?? ''} onChange={(e) => patchStage(hintEdit.id, { hint: e.target.value })} />
+            <Button variant="primary" onClick={() => setHintEdit(null)}>Готово</Button>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!moveDeals} onClose={() => setMoveDeals(null)} title="Удаление этапа">
+        {moveDeals && (
+          <div className="space-y-3 text-sm">
+            <p>В этапе «{moveDeals.stage.name}» находится {moveDeals.count} сделок. Куда их перенести перед удалением?</p>
+            <Select value={moveTarget ?? ''} onChange={(e) => setMoveTarget(Number(e.target.value))} options={stages.filter((s) => s.id !== moveDeals.stage.id && !s._deleted && !s._new).map((s) => [s.id, s.name])} />
             <div className="flex gap-2">
-              <Button variant="primary" onClick={() => saveStage(stageEdit)}>Сохранить</Button>
-              <Button variant="ghost" className="text-red-500" onClick={() => deleteStage(stageEdit)}>Удалить этап</Button>
+              <Button variant="danger" disabled={!moveTarget} onClick={confirmMoveDeals}>Перенести и удалить</Button>
+              <Button variant="ghost" onClick={() => setMoveDeals(null)}>Отмена</Button>
             </div>
           </div>
         )}
@@ -268,6 +356,62 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
       <DuplicatesModal open={dupOpen} onClose={() => setDupOpen(false)} />
       {toastNode}
     </AdminOnly>
+  );
+}
+
+/** Воронкалар тізімі: қарындаш → атауын өзгерту, архив, жою, ✓; «Добавить воронку» */
+function PipelinesMenu({ currentId, onClose }: { currentId: number; onClose: () => void }) {
+  const refs = useRefs();
+  const router = useRouter();
+  const [editing, setEditing] = useState<number | null>(null);
+  const [name, setName] = useState('');
+  async function rename(id: number) {
+    await sb().from('pipelines').update({ name }).eq('id', id);
+    setEditing(null);
+    router.refresh();
+  }
+  async function archive(id: number, v: boolean) {
+    await sb().from('pipelines').update({ is_archive: v }).eq('id', id);
+    setEditing(null);
+    router.refresh();
+  }
+  async function remove(id: number) {
+    const { count } = await sb().from('leads').select('id', { count: 'exact', head: true }).eq('pipeline_id', id).is('deleted_at', null);
+    if (count) return alert(`В воронке ${count} сделок. Перенесите их или отправьте воронку в архив.`);
+    if (!confirm('Удалить воронку?')) return;
+    await sb().from('pipelines').delete().eq('id', id);
+    setEditing(null);
+    if (id === currentId) router.push('/settings/pipelines');
+    router.refresh();
+  }
+  return (
+    <div className="absolute left-0 top-16 z-50 w-[300px] border bg-white py-2 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center justify-between px-5 py-2 text-xs font-bold uppercase text-amo-muted">
+        Сделки <button onClick={onClose}>×</button>
+      </div>
+      {refs.pipelines.map((p) => (
+        <div key={p.id} className="group flex items-center gap-2 border-b px-5 py-2.5">
+          {editing === p.id ? (
+            <>
+              <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && rename(p.id)} className="min-w-0 flex-1 border-b border-amo-blue outline-none" />
+              <button title={p.is_archive ? 'Из архива' : 'В архив'} onClick={() => archive(p.id, !p.is_archive)}>🗄</button>
+              <button title="Удалить" onClick={() => remove(p.id)} className="text-red-500">🗑</button>
+              <button title="Сохранить" onClick={() => rename(p.id)} className="text-lime-600">✓</button>
+            </>
+          ) : (
+            <>
+              <Link href={`/settings/pipelines/${p.id}`} onClick={onClose} className={clsx('flex-1 truncate', p.id === currentId && 'font-semibold text-amo-blue', p.is_archive && 'text-amo-muted line-through')}>
+                {p.name}
+              </Link>
+              <button onClick={() => { setEditing(p.id); setName(p.name); }} className="text-amo-muted opacity-60 hover:opacity-100">✎</button>
+            </>
+          )}
+        </div>
+      ))}
+      <Link href="/settings/pipelines/new" onClick={onClose} className="flex items-center justify-between px-5 py-2.5 text-amo-muted hover:bg-gray-50">
+        Добавить воронку <span className="rounded border px-1.5">+</span>
+      </Link>
+    </div>
   );
 }
 
