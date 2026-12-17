@@ -1,9 +1,11 @@
-# Render Blueprint: веб-сервис + cron (автоматтандыру, salesbot, вебхуктар)
+# Render Blueprint: тегін веб-сервис (Франкфурт).
+# Автоматтандыру (salesbot, триггерлер, вебхуктар) — Supabase pg_cron әр 2 минут сайын
+# /api/cron/automations шақырады (supabase/migrations/*_cron.sql). Бұл серверді ұйықтатпайды да.
 services:
   - type: web
     name: safa-crm
     runtime: node
-    plan: starter
+    plan: free
     region: frankfurt
     buildCommand: npm ci && npm run build
     startCommand: npm start
@@ -18,26 +20,8 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: NEXT_PUBLIC_APP_URL
-        sync: false
+        value: https://safa-crm.onrender.com
       - key: CRM_TIMEZONE
         value: Asia/Almaty
       - key: CRON_SECRET
         generateValue: true
-
-  - type: cron
-    name: safa-crm-automations
-    runtime: node
-    plan: starter
-    region: frankfurt
-    schedule: "*/2 * * * *"
-    buildCommand: echo "no build"
-    startCommand: >-
-      curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" "$NEXT_PUBLIC_APP_URL/api/cron/automations"
-    envVars:
-      - key: NEXT_PUBLIC_APP_URL
-        sync: false
-      - key: CRON_SECRET
-        fromService:
-          type: web
-          name: safa-crm
-          envVarKey: CRON_SECRET
