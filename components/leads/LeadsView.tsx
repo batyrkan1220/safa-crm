@@ -254,7 +254,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
               Настроить
             </Link>
           )}
-          <Button variant="primary" onClick={() => setNewOpen(true)} className="uppercase">
+          <Button variant="primary" onClick={() => router.push(`/leads/add?pipeline=${pipelineId}`)} className="uppercase">
             + Сделка
           </Button>
         </div>

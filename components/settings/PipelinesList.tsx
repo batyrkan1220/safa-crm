@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import { useRefs } from '../RefsProvider';
 import { AdminOnly, SettingsShell } from './SettingsShell';
@@ -21,6 +21,7 @@ export function PipelinesList({ autoCreate }: { autoCreate?: boolean }) {
   const refs = useRefs();
   const router = useRouter();
   const [name, setName] = useState('');
+  const started = useRef(false);
 
   async function create(n: string) {
     const supabase = sb();
@@ -32,10 +33,10 @@ export function PipelinesList({ autoCreate }: { autoCreate?: boolean }) {
   }
 
   useEffect(() => {
-    if (autoCreate) {
-      const n = prompt('Название новой воронки', 'Новая воронка');
-      if (n) create(n);
-      else router.push('/settings/pipelines');
+    // amoCRM-дегідей: бірден «Новая воронка» жасалып, баптау бетіне өтеді
+    if (autoCreate && !started.current) {
+      started.current = true;
+      create('Новая воронка');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCreate]);

@@ -167,9 +167,17 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
               return (
                 <div key={s.id} className="flex w-[300px] shrink-0 flex-col border-r bg-white">
                   <div className="relative border-b px-3 pb-2 pt-3 text-center">
-                    <button onClick={() => s.kind === 'open' && setStageEdit({ ...s })} className="w-full truncate text-xs font-bold uppercase tracking-wide">
-                      {s.name}
-                    </button>
+                    {s.kind === 'open' ? (
+                      <input
+                        key={s.id + s.name}
+                        defaultValue={s.name}
+                        onBlur={(e) => e.target.value.trim() && e.target.value !== s.name && saveStage({ ...s, name: e.target.value.trim() })}
+                        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                        className="w-full truncate rounded bg-transparent text-center text-xs font-bold uppercase tracking-wide outline-none hover:bg-gray-50 focus:bg-gray-50"
+                      />
+                    ) : (
+                      <div className="w-full truncate text-xs font-bold uppercase tracking-wide">{s.name}</div>
+                    )}
                     <div className="mt-2 h-[3px]" style={{ background: s.color }} />
                     {s.kind === 'open' && (
                       <button onClick={() => addStage(s.sort)} title="Добавить этап" className="absolute -right-3 top-6 z-10 h-6 w-6 rounded-full border bg-white text-amo-muted hover:text-amo-blue">
@@ -179,7 +187,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
                     {s.kind === 'open' && (
                       <div className="mt-1 flex justify-center gap-3 text-xs text-amo-muted">
                         <button onClick={() => move(s, -1)} disabled={i <= 1}>◀</button>
-                        <button onClick={() => setStageEdit({ ...s })} className="link">{s.hint ? 'Подсказки' : 'Добавить подсказки'}</button>
+                        <button onClick={() => setStageEdit({ ...s })} className="link">{s.hint ? 'Цвет, подсказки' : 'Добавить подсказки'}</button>
                         <button onClick={() => move(s, 1)}>▶</button>
                       </div>
                     )}
