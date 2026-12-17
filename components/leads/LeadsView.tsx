@@ -143,6 +143,21 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     loadKanban();
   }
 
+  // Неразобранное: «Принять» — бірінші ашық этапқа, жауапты — мен (егер бос болса); «Отклонить» — «Закрыто и не реализовано»
+  async function acceptUnsorted(leadId: number) {
+    const first = stages.find((x) => x.kind === 'open');
+    if (!first) return;
+    const lead = Object.values(cols).flat().find((x) => x.id === leadId);
+    await sb().from('leads').update({ stage_id: first.id, unsorted_category: null, ...(lead?.responsible_id ? {} : { responsible_id: refs.me.id }) }).eq('id', leadId);
+    loadKanban();
+  }
+  async function declineUnsorted(leadId: number) {
+    const lost = stages.find((x) => x.kind === 'lost');
+    if (!lost) return;
+    await sb().from('leads').update({ stage_id: lost.id }).eq('id', leadId);
+    loadKanban();
+  }
+
   async function deleteLead(leadId: number) {
     await sb().from('leads').update({ deleted_at: new Date().toISOString() }).eq('id', leadId);
     loadKanban();
@@ -300,6 +315,12 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       {l.name}
                     </Link>
                     {Number(l.price) > 0 && <div className="text-xs">{money(l.price, refs.account.currency)}</div>}
+                    {s.kind === 'unsorted' && (
+                      <div className="mt-2 flex gap-2">
+                        <button onClick={() => acceptUnsorted(l.id)} className="flex-1 rounded bg-lime-500 py-1 text-xs font-semibold text-white hover:bg-lime-600">Принять</button>
+                        <button onClick={() => declineUnsorted(l.id)} className="flex-1 rounded border border-amo-border py-1 text-xs text-amo-muted hover:bg-gray-50">Отклонить</button>
+                      </div>
+                    )}
                     <div className="mt-1 flex items-center justify-between">
                       <div className="flex flex-wrap gap-1">
                         {l.x?.tags.slice(0, 3).map((t) => (

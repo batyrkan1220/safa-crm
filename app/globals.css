@@ -13,3 +13,8 @@ table.amo-table th { @apply sticky top-16 z-10 border-b border-amo-border bg-whi
 table.amo-table td { @apply border-b border-amo-border px-3 py-2.5 align-middle; }
 table.amo-table tr:hover td { @apply bg-gray-50; }
 @media print { aside, .no-print { display: none !important; } main { margin-left: 0 !important; } }
+
+/* Қараңғы тақырып (amoCRM-дегі «Темная тема» сияқты) — профильден қосылады */
+html.theme-dark main { filter: invert(0.92) hue-rotate(180deg); background: #f5f5f5; }
+html.theme-dark main img, html.theme-dark main video, html.theme-dark main audio { filter: invert(1) hue-rotate(180deg); }
+html.theme-dark body { background: #0e1a24; }

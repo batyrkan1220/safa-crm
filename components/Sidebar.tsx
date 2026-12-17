@@ -95,11 +95,12 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
           </div>
         )}
       </div>
-      <button onClick={toggleAway} className="flex flex-col items-center bg-white/5 py-2 text-[11px]">
-        <span className={clsx('relative mb-1 h-4 w-8 rounded-full border border-white/60', away && 'bg-amo-blue')}>
-          <span className={clsx('absolute top-0.5 h-2.5 w-2.5 rounded-full bg-white transition', away ? 'left-4' : 'left-0.5')} />
+      {/* amoCRM-дегідей: қосулы (көк) — «Работаю», өшік — «Отсутствую» */}
+      <button onClick={toggleAway} className={clsx('flex flex-col items-center py-2 text-[11px]', away ? 'bg-white/5' : 'bg-amo-blue text-white')}>
+        <span className={clsx('relative mb-1 h-4 w-8 rounded-full border border-white/70', !away && 'bg-white/30')}>
+          <span className={clsx('absolute top-0.5 h-2.5 w-2.5 rounded-full bg-white transition', away ? 'left-0.5' : 'left-4')} />
         </span>
-        Отсутствую
+        {away ? 'Отсутствую' : 'Работаю'}
       </button>
       <nav className="flex-1 overflow-y-auto">
         {NAV.filter((n) => menu.includes(n.key)).map(({ key, href, label, Icon, match }) => {

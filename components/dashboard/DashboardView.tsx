@@ -172,8 +172,14 @@ export function DashboardView() {
           <div>
             <div className="mb-2 text-sm font-semibold">Виджеты</div>
             <div className="grid grid-cols-4 gap-2">
-              {WIDGETS.map(([k, l]) => (
+              {[...draft.widgets.map((k) => WIDGETS.find(([x]) => x === k)!).filter(Boolean), ...WIDGETS.filter(([k]) => !draft.widgets.includes(k))].map(([k, l]) => (
                 <label key={k} className="flex items-center gap-2 rounded bg-black/30 px-3 py-2 text-sm">
+                  {draft.widgets.includes(k) && (
+                    <span className="flex flex-col text-[10px] leading-none">
+                      <button type="button" onClick={(e) => { e.preventDefault(); const i = draft.widgets.indexOf(k); if (i > 0) { const w = [...draft.widgets]; [w[i - 1], w[i]] = [w[i], w[i - 1]]; setDraft({ ...draft, widgets: w }); } }}>▲</button>
+                      <button type="button" onClick={(e) => { e.preventDefault(); const i = draft.widgets.indexOf(k); if (i < draft.widgets.length - 1) { const w = [...draft.widgets]; [w[i + 1], w[i]] = [w[i], w[i + 1]]; setDraft({ ...draft, widgets: w }); } }}>▼</button>
+                    </span>
+                  )}
                   <input type="checkbox" checked={draft.widgets.includes(k)} onChange={() => setDraft({ ...draft, widgets: draft.widgets.includes(k) ? draft.widgets.filter((x) => x !== k) : [...draft.widgets, k] })} />
                   {l}
                 </label>
@@ -207,59 +213,59 @@ export function DashboardView() {
 
       <div className="grid grid-cols-1 gap-3 px-8 pb-10 md:grid-cols-2 xl:grid-cols-4">
         {has('overdue_tasks') && (
-          <Link href="/tasks" className={tile}>
+          <Link style={{ order: c.widgets.indexOf('overdue_tasks') }} href="/tasks" className={tile}>
             <div className="text-xs font-bold uppercase">Просроченные задачи</div>
             {num(stats?.overdue_tasks)}
             <div className="text-xs opacity-60">всего</div>
           </Link>
         )}
         {has('done_tasks') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('done_tasks') }} className={tile}>
             <div className="text-xs font-bold uppercase">Выполненные задачи</div>
             {num(stats?.done_tasks, 'text-green-400')}
             <div className="text-xs opacity-60">за период</div>
           </div>
         )}
         {has('todo_tasks') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('todo_tasks') }} className={tile}>
             <div className="text-xs font-bold uppercase">Задачи к выполнению</div>
             {num(stats?.todo_tasks)}
           </div>
         )}
         {has('leads_without_tasks') && (
-          <Link href="/leads" className={tile}>
+          <Link style={{ order: c.widgets.indexOf('leads_without_tasks') }} href="/leads" className={tile}>
             <div className="text-xs font-bold uppercase">Сделок без задач</div>
             {num(stats?.leads_without_tasks)}
             <div className="text-sm">{money(stats?.leads_without_tasks_sum ?? 0, refs.account.currency)}</div>
           </Link>
         )}
         {has('won_leads') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('won_leads') }} className={tile}>
             <div className="text-xs font-bold uppercase">Успешные сделки</div>
             {num(stats?.won_leads, 'text-lime-300')}
             <div className="text-sm">{money(stats?.won_sum ?? 0, refs.account.currency)}</div>
           </div>
         )}
         {has('new_leads') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('new_leads') }} className={tile}>
             <div className="text-xs font-bold uppercase">Новые сделки</div>
             {num(stats?.new_leads)}
           </div>
         )}
         {has('sources') && (
-          <div className={clsx(tile, 'row-span-2')}>
+          <div style={{ order: c.widgets.indexOf('sources') }} className={clsx(tile, 'row-span-2')}>
             <div className="text-xs font-bold uppercase">Источники сделок</div>
             {list(stats?.sources)}
           </div>
         )}
         {has('by_managers') && (
-          <div className={clsx(tile, 'row-span-2')}>
+          <div style={{ order: c.widgets.indexOf('by_managers') }} className={clsx(tile, 'row-span-2')}>
             <div className="text-xs font-bold uppercase">Сделки по менеджерам</div>
             {list(stats?.by_managers)}
           </div>
         )}
         {has('goals') && (
-          <Link href="/stats/goals" className={tile}>
+          <Link style={{ order: c.widgets.indexOf('goals') }} href="/stats/goals" className={tile}>
             <div className="text-xs font-bold uppercase">Цели (месяц)</div>
             {goal && goal.target > 0 ? (
               <>
@@ -274,44 +280,44 @@ export function DashboardView() {
           </Link>
         )}
         {has('incoming_calls') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('incoming_calls') }} className={tile}>
             <div className="text-xs font-bold uppercase">Входящие звонки</div>
             {num(stats?.incoming_calls)}
           </div>
         )}
         {has('outgoing_calls') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('outgoing_calls') }} className={tile}>
             <div className="text-xs font-bold uppercase">Исходящие звонки</div>
             {num(stats?.outgoing_calls)}
           </div>
         )}
         {has('notes') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('notes') }} className={tile}>
             <div className="text-xs font-bold uppercase">Примечаний</div>
             {num(stats?.notes)}
           </div>
         )}
         {has('closed_conversations') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('closed_conversations') }} className={tile}>
             <div className="text-xs font-bold uppercase">Обработанные беседы</div>
             {num(stats?.closed_conversations, 'text-green-400')}
           </div>
         )}
         {has('incoming_messages') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('incoming_messages') }} className={tile}>
             <div className="text-xs font-bold uppercase">Входящие сообщения</div>
             {num(stats?.incoming_messages, 'text-green-400')}
           </div>
         )}
         {has('out_messages_by_manager') && (
-          <div className={clsx(tile, 'row-span-2')}>
+          <div style={{ order: c.widgets.indexOf('out_messages_by_manager') }} className={clsx(tile, 'row-span-2')}>
             <div className="text-xs font-bold uppercase">Исходящие сообщения по менеджерам</div>
             <div className="text-right text-2xl text-green-400">{stats?.outgoing_messages ?? 0}</div>
             {list(stats?.out_messages_by_manager)}
           </div>
         )}
         {has('avg_response') && (
-          <div className={tile}>
+          <div style={{ order: c.widgets.indexOf('avg_response') }} className={tile}>
             <div className="text-xs font-bold uppercase">Среднее время ответа</div>
             <div className="mt-2 text-2xl font-light">{fmtSec(Number(stats?.avg_response_sec ?? 0))}</div>
           </div>

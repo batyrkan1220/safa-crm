@@ -238,6 +238,16 @@ export function ProfileSettings() {
           </label>
           <div className="grid max-w-md flex-1 gap-3">
             <Field label="ID пользователя"><code className="text-xs">{refs.me.id}</code></Field>
+            <Field label="Тема оформления">
+              <Select
+                value={typeof window !== 'undefined' && localStorage.getItem('crm-theme') === 'dark' ? 'dark' : 'light'}
+                onChange={(e) => {
+                  try { localStorage.setItem('crm-theme', e.target.value); } catch {}
+                  document.documentElement.classList.toggle('theme-dark', e.target.value === 'dark');
+                }}
+                options={[['light', 'Светлая'], ['dark', 'Темная']]}
+              />
+            </Field>
             <Field label="Language / Язык"><Select value={p.language} onChange={(e) => setP({ ...p, language: e.target.value })} options={[['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']]} /></Field>
             <Field label="Имя"><Input value={p.full_name} onChange={(e) => setP({ ...p, full_name: e.target.value })} /></Field>
             <Field label="Телефон"><Input value={p.phone ?? ''} onChange={(e) => setP({ ...p, phone: e.target.value })} /></Field>

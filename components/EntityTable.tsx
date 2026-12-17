@@ -43,6 +43,7 @@ export function EntityTable<T extends { id: number }>({
   const [visible, setVisible] = useState<string[]>(defaultColumns);
   const [draft, setDraft] = useState<string[]>(defaultColumns);
   const [forAll, setForAll] = useState(false);
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
 
   useEffect(() => {
     sb()
@@ -73,6 +74,24 @@ export function EntityTable<T extends { id: number }>({
 
   const cols = visible.map((k) => columns.find((c) => c.key === k)).filter(Boolean) as Column<T>[];
   const allSel = rows.length > 0 && selected.length === rows.length;
+  // Баған тақырыбын басып сұрыптау (amo-дағыдай ▲▼)
+  const sortVal = (r: T, key: string) => {
+    const c = columns.find((x) => x.key === key);
+    const v = c?.csv ? c.csv(r) : (r as Record<string, unknown>)[key];
+    if (v !== undefined && v !== null && typeof v !== 'object') return v as string | number;
+    const node = c?.render(r);
+    return typeof node === 'string' || typeof node === 'number' ? node : String((r as Record<string, unknown>)[key] ?? '');
+  };
+  const sorted = sort
+    ? [...rows].sort((a, b) => {
+        const x = sortVal(a, sort.key);
+        const y = sortVal(b, sort.key);
+        const nx = Number(x);
+        const ny = Number(y);
+        const cmp = !isNaN(nx) && !isNaN(ny) && x !== '' && y !== '' ? nx - ny : String(x).localeCompare(String(y), 'ru');
+        return cmp * sort.dir;
+      })
+    : rows;
 
   return (
     <div>
@@ -109,7 +128,12 @@ export function EntityTable<T extends { id: number }>({
               </th>
               {cols.map((c) => (
                 <th key={c.key} style={{ minWidth: c.width ?? 140 }}>
-                  {c.label}
+                  <button
+                    onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))}
+                    className="uppercase hover:text-amo-text"
+                  >
+                    {c.label} {sort?.key === c.key ? (sort.dir === 1 ? '▲' : '▼') : ''}
+                  </button>
                 </th>
               ))}
             </tr>
@@ -122,7 +146,7 @@ export function EntityTable<T extends { id: number }>({
             )}
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {sorted.map((r) => (
               <tr key={r.id}>
                 <td>
                   <input
