@@ -160,7 +160,7 @@ export function Dropdown({
       {open && (
         <div
           className={clsx(
-            'absolute z-40 min-w-[200px] rounded border border-amo-border bg-white py-1 shadow-lg',
+            'absolute z-40 min-w-[200px] rounded border border-amo-border bg-white py-1 text-amo-text shadow-lg',
             up ? 'bottom-full mb-1' : 'mt-1',
             align === 'right' ? 'right-0' : 'left-0',
           )}
@@ -176,7 +176,7 @@ export function MenuItem({ onClick, children, danger }: { onClick?: () => void; 
   return (
     <button
       onClick={onClick}
-      className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-100', danger && 'text-red-600')}
+      className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-100', danger ? 'text-red-600' : 'text-amo-text')}
     >
       {children}
     </button>
