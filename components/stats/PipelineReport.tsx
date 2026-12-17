@@ -14,7 +14,7 @@ export function PipelineReport() {
   const [pipelineId, setPipelineId] = useState(refs.pipelines.find((p) => p.is_main)?.id ?? refs.pipelines[0]?.id);
   const [period, setPeriod] = useState('week');
   const [users, setUsers] = useState<string[]>([]);
-  const [data, setData] = useState<Record<number, { now: number; nowSum: number; entered: number; enteredSum: number; lost: number }>>({});
+  const [data, setData] = useState<Record<number, { now: number; nowSum: number; entered: number; enteredSum: number; lost: number; lostSum: number }>>({});
   const [summary, setSummary] = useState({ created: 0, won: 0, wonSum: 0, lost: 0, lostSum: 0 });
 
   const stages = refs.stagesOf(pipelineId ?? 0);
@@ -28,7 +28,7 @@ export function PipelineReport() {
     if (users.length) lq = lq.in('responsible_id', users);
     const { data: leads } = await lq;
     const byId = new Map<number, any>((leads ?? []).map((l: any) => [l.id, l]));
-    stages.forEach((s) => (out[s.id] = { now: 0, nowSum: 0, entered: 0, enteredSum: 0, lost: 0 }));
+    stages.forEach((s) => (out[s.id] = { now: 0, nowSum: 0, entered: 0, enteredSum: 0, lost: 0, lostSum: 0 }));
     for (const l of leads ?? []) {
       const o = out[l.stage_id];
       if (o) {
@@ -53,7 +53,10 @@ export function PipelineReport() {
         out[to].entered++;
         out[to].enteredSum += Number(l.price);
       }
-      if (e.type === 'stage_changed' && lostIds.includes(to) && out[Number(e.value_before)]) out[Number(e.value_before)].lost++;
+      if (e.type === 'stage_changed' && lostIds.includes(to) && out[Number(e.value_before)]) {
+        out[Number(e.value_before)].lost++;
+        out[Number(e.value_before)].lostSum += Number(l.price);
+      }
     }
     setData(out);
     const won = (leads ?? []).filter((l: any) => stages.find((s) => s.id === l.stage_id)?.kind === 'won' && l.closed_at && new Date(l.closed_at) >= a && new Date(l.closed_at) <= b);
@@ -103,11 +106,12 @@ export function PipelineReport() {
                 <div className="text-xs text-amo-muted">{money(d?.enteredSum ?? 0, cur)}</div>
                 {prev ? <div className="text-[11px] text-amo-blue">{Math.round(((d?.entered ?? 0) / prev) * 100)}% конверсия</div> : null}
               </div>
-              <div className="mt-3 text-xs text-red-500">{d?.lost ?? 0}</div>
+              <div className="mt-3 text-xs text-red-500">{d?.lost ?? 0} , {money(d?.lostSum ?? 0, cur)}</div>
             </div>
           );
         })}
       </div>
+      <Funnel stages={openStages} data={data} cur={cur} />
       <div className="mt-4 grid max-w-3xl grid-cols-2 gap-4">
         <div className="rounded border bg-white p-4">
           <div className="text-xs font-bold uppercase text-lime-600">Успешно реализовано</div>
@@ -121,5 +125,31 @@ export function PipelineReport() {
         </div>
       </div>
     </StatsShell>
+  );
+}
+
+function Funnel({ stages, data, cur }: { stages: { id: number; name: string; color: string }[]; data: Record<number, { entered: number; enteredSum: number }>; cur: string }) {
+  const [mode, setMode] = useState<'count' | 'sum'>('count');
+  const val = (id: number) => (mode === 'count' ? data[id]?.entered ?? 0 : data[id]?.enteredSum ?? 0);
+  const first = Math.max(1, val(stages[0]?.id ?? 0));
+  return (
+    <div className="mt-4 rounded border bg-white p-4">
+      <div className="mb-3 flex justify-end gap-4 text-xs font-bold uppercase">
+        <button onClick={() => setMode('sum')} className={mode === 'sum' ? 'border-b-2 border-amo-blue' : 'text-amo-muted'}>По бюджету</button>
+        <button onClick={() => setMode('count')} className={mode === 'count' ? 'border-b-2 border-amo-blue' : 'text-amo-muted'}>По количеству</button>
+      </div>
+      {stages.map((s) => {
+        const pct = Math.round((val(s.id) / first) * 100);
+        return (
+          <div key={s.id} className="mb-1.5 flex items-center gap-3 text-sm">
+            <span className="w-14 text-right text-lg font-light">{pct}%</span>
+            <div className="flex-1">
+              <div className="h-6 rounded-r" style={{ width: `${Math.min(100, pct)}%`, background: s.color, minWidth: 4 }} />
+            </div>
+            <span className="w-56 truncate">{s.name}<br /><span className="text-xs text-amo-muted">{data[s.id]?.entered ?? 0} сделок {money(data[s.id]?.enteredSum ?? 0, cur)}</span></span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
