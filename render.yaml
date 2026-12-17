@@ -1,0 +1,43 @@
+# Render Blueprint: веб-сервис + cron (автоматтандыру, salesbot, вебхуктар)
+services:
+  - type: web
+    name: safa-crm
+    runtime: node
+    plan: starter
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: CRM_TIMEZONE
+        value: Asia/Almaty
+      - key: CRON_SECRET
+        generateValue: true
+
+  - type: cron
+    name: safa-crm-automations
+    runtime: node
+    plan: starter
+    region: frankfurt
+    schedule: "*/2 * * * *"
+    buildCommand: echo "no build"
+    startCommand: >-
+      curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" "$NEXT_PUBLIC_APP_URL/api/cron/automations"
+    envVars:
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: CRON_SECRET
+        fromService:
+          type: web
+          name: safa-crm
+          envVarKey: CRON_SECRET

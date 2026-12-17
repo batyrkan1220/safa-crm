@@ -1,0 +1,463 @@
+'use client';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import clsx from 'clsx';
+import { sb } from '@/lib/supabase/client';
+import { applyFilter, isFilterEmpty, type EntityFilter } from '@/lib/filters';
+import { enrich, type Enriched } from '@/lib/enrich';
+import { daysSince, d, dt, money } from '@/lib/format';
+import { createLead, downloadCsv } from '@/lib/crud';
+import type { Lead, Stage } from '@/lib/types';
+import { useRefs } from '../RefsProvider';
+import { FilterPanel } from '../FilterPanel';
+import { EntityTable, type Column } from '../EntityTable';
+import { BulkActions } from '../BulkActions';
+import { Button, Dropdown, Input, MenuItem, Modal, Select, StagePill, useToast } from '../ui';
+import { IconDots, IconKanban, IconList } from '../icons';
+
+const PAGE = 50;
+
+type Row = Lead & { x?: Enriched };
+
+export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kanban' | 'list' }) {
+  const refs = useRefs();
+  const router = useRouter();
+  const { toast, toastNode } = useToast();
+  const stages = useMemo(() => refs.stagesOf(pipelineId), [refs, pipelineId]);
+  const pipeline = refs.pipeline(pipelineId);
+  const [filter, setFilter] = useState<EntityFilter>({ preset: 'open', pipelineId });
+  const [cols, setCols] = useState<Record<number, Row[]>>({});
+  const [stats, setStats] = useState<Record<number, { cnt: number; total: number }>>({});
+  const [listRows, setListRows] = useState<Row[]>([]);
+  const [listTotal, setListTotal] = useState(0);
+  const [listPage, setListPage] = useState(0);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [lossFor, setLossFor] = useState<{ lead: number; stage: number } | null>(null);
+  const [quick, setQuick] = useState<number | null>(null);
+  const [tableSettings, setTableSettings] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
+  const [pipeMenu, setPipeMenu] = useState(false);
+
+  const visibleStages = stages.filter((s) => s.kind === 'open' || (s.kind === 'unsorted' && (stats[s.id]?.cnt ?? 0) > 0));
+  const ctx = { meId: refs.me.id, stages: refs.stages };
+
+  const loadStage = useCallback(
+    async (stage: Stage, offset = 0) => {
+      const supabase = sb();
+      if (filter.stageIds?.length && !filter.stageIds.includes(stage.id)) return { rows: [] as Row[], cnt: 0 };
+      let q = supabase.from('leads').select('*', { count: 'exact' });
+      // stageIds пресеттің этап шектеуін алмастырады; mine/no_tasks/overdue/deleted сақталады
+      q = await applyFilter(supabase, q, 'lead', { ...filter, stageIds: [stage.id] }, ctx);
+      const { data, count } = await q.order('created_at', { ascending: false }).range(offset, offset + PAGE - 1);
+      const rows: Row[] = data ?? [];
+      const x = await enrich(supabase, 'lead', rows.map((r) => r.id));
+      rows.forEach((r) => (r.x = x[r.id]));
+      return { rows, cnt: count ?? 0 };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filter, pipelineId],
+  );
+
+  const loadKanban = useCallback(async () => {
+    const supabase = sb();
+    const empty = isFilterEmpty(filter) && (filter.preset === 'open' || !filter.preset);
+    if (empty) {
+      const { data } = await supabase.rpc('stage_stats', { p_pipeline: pipelineId });
+      const st: Record<number, { cnt: number; total: number }> = {};
+      (data ?? []).forEach((r: any) => (st[r.stage_id] = { cnt: Number(r.cnt), total: Number(r.total) }));
+      setStats(st);
+    }
+    const targets = stages.filter((s) => s.kind === 'open' || s.kind === 'unsorted');
+    const res = await Promise.all(targets.map((s) => loadStage(s)));
+    const next: Record<number, Row[]> = {};
+    const st2: Record<number, { cnt: number; total: number }> = {};
+    targets.forEach((s, i) => {
+      next[s.id] = res[i].rows;
+      st2[s.id] = { cnt: res[i].cnt, total: res[i].rows.reduce((a, r) => a + Number(r.price), 0) };
+    });
+    setCols(next);
+    if (!empty) setStats(st2);
+  }, [filter, pipelineId, stages, loadStage]);
+
+  const loadList = useCallback(
+    async (page = 0) => {
+      const supabase = sb();
+      let q = supabase.from('leads').select('*', { count: 'exact' });
+      q = await applyFilter(supabase, q, 'lead', filter, ctx);
+      const { data, count } = await q.order('created_at', { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
+      const rows: Row[] = data ?? [];
+      const x = await enrich(supabase, 'lead', rows.map((r) => r.id));
+      rows.forEach((r) => (r.x = x[r.id]));
+      setListRows((prev) => (page === 0 ? rows : [...prev, ...rows]));
+      setListTotal(count ?? 0);
+      setListPage(page);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filter],
+  );
+
+  useEffect(() => {
+    if (mode === 'kanban') loadKanban();
+    else loadList(0);
+  }, [mode, loadKanban, loadList]);
+
+  // Realtime: басқа менеджер сделканы жылжытса — жаңарту
+  useEffect(() => {
+    const supabase = sb();
+    let t: ReturnType<typeof setTimeout>;
+    const ch = supabase
+      .channel('leads-' + pipelineId)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads', filter: `pipeline_id=eq.${pipelineId}` }, () => {
+        clearTimeout(t);
+        t = setTimeout(() => (mode === 'kanban' ? loadKanban() : loadList(0)), 1500);
+      })
+      .subscribe();
+    return () => {
+      clearTimeout(t);
+      supabase.removeChannel(ch);
+    };
+  }, [pipelineId, mode, loadKanban, loadList]);
+
+  async function moveLead(leadId: number, stageId: number, lossReason?: number) {
+    const target = refs.stage(stageId);
+    if (target?.kind === 'lost' && lossReason === undefined && refs.lossReasons.length) {
+      setLossFor({ lead: leadId, stage: stageId });
+      return;
+    }
+    const patch: Record<string, unknown> = { stage_id: stageId };
+    if (lossReason) patch.loss_reason_id = lossReason;
+    // оптимистік жаңарту
+    setCols((c) => {
+      const all = Object.values(c).flat();
+      const lead = all.find((l) => l.id === leadId);
+      const next: Record<number, Row[]> = {};
+      for (const [k, v] of Object.entries(c)) next[Number(k)] = v.filter((l) => l.id !== leadId);
+      if (lead && next[stageId]) next[stageId] = [{ ...lead, stage_id: stageId }, ...next[stageId]];
+      return next;
+    });
+    const { error } = await sb().from('leads').update(patch).eq('id', leadId);
+    if (error) toast(error.message, true);
+    loadKanban();
+  }
+
+  async function deleteLead(leadId: number) {
+    await sb().from('leads').update({ deleted_at: new Date().toISOString() }).eq('id', leadId);
+    loadKanban();
+  }
+
+  async function loadMore(stage: Stage) {
+    const res = await loadStage(stage, cols[stage.id]?.length ?? 0);
+    setCols((c) => ({ ...c, [stage.id]: [...(c[stage.id] ?? []), ...res.rows] }));
+  }
+
+  async function exportCsv() {
+    const supabase = sb();
+    let q = supabase.from('leads').select('*');
+    q = await applyFilter(supabase, q, 'lead', filter, ctx);
+    const { data } = await q.limit(10000);
+    const rows: Lead[] = data ?? [];
+    const fields = refs.fieldsOf('lead');
+    downloadCsv(`leads_${new Date().toISOString().slice(0, 10)}.csv`, [
+      ['ID', 'Название', 'Бюджет', 'Воронка', 'Этап', 'Ответственный', 'Создана', 'Закрыта', ...fields.map((f) => f.name)],
+      ...rows.map((r) => [
+        r.id, r.name, r.price, refs.pipeline(r.pipeline_id)?.name, refs.stage(r.stage_id)?.name, refs.userName(r.responsible_id),
+        dt(r.created_at), dt(r.closed_at), ...fields.map((f) => String(r.custom?.[f.code ?? f.id] ?? r.utm?.[f.code ?? ''] ?? '')),
+      ]),
+    ]);
+  }
+
+  const totalCount = mode === 'kanban' ? Object.entries(stats).filter(([k]) => visibleStages.some((s) => s.id === Number(k))).reduce((a, [, v]) => a + v.cnt, 0) : listTotal;
+  const totalSum = Object.entries(stats).filter(([k]) => visibleStages.some((s) => s.id === Number(k))).reduce((a, [, v]) => a + v.total, 0);
+
+  const columns: Column<Row>[] = [
+    { key: 'stage', label: 'Этап сделки', render: (r) => { const s = refs.stage(r.stage_id); return s ? <StagePill name={s.name} color={s.color} /> : null; } },
+    { key: 'responsible', label: 'Ответственный', render: (r) => refs.userName(r.responsible_id) },
+    {
+      key: 'name', label: 'Название сделки', width: 220,
+      render: (r) => (
+        <span>
+          <TaskDot x={r.x} />{' '}
+          <Link href={`/leads/${r.id}`} className="link">{r.name}</Link>
+        </span>
+      ),
+    },
+    { key: 'contact', label: 'Основной контакт', render: (r) => r.x?.contactName ?? '' },
+    { key: 'phone', label: 'Телефон (контакт)', render: (r) => r.x?.contactPhone ?? '' },
+    { key: 'price', label: 'Бюджет', render: (r) => money(r.price, refs.account.currency) },
+    { key: 'created_at', label: 'Дата создания', render: (r) => dt(r.created_at) },
+    { key: 'updated_at', label: 'Дата изменения', render: (r) => dt(r.updated_at) },
+    { key: 'closed_at', label: 'Дата закрытия', render: (r) => dt(r.closed_at) },
+    { key: 'created_by', label: 'Кем создана', render: (r) => refs.userName(r.created_by) },
+    { key: 'updated_by', label: 'Кем изменена', render: (r) => refs.userName(r.updated_by) },
+    { key: 'next_task', label: 'Ближайшая задача', render: (r) => dt(r.x?.nextTaskAt) },
+    { key: 'tags', label: 'Теги', render: (r) => r.x?.tags.join(', ') },
+    { key: 'source', label: 'Источник', render: (r) => refs.sources.find((s) => s.id === r.source_id)?.name ?? '' },
+    ...refs.fieldsOf('lead').map((f) => ({
+      key: 'cf_' + f.id,
+      label: f.name,
+      render: (r: Row) => String(f.is_stats ? r.utm?.[f.code ?? ''] ?? '' : r.custom?.[f.code ?? f.id] ?? ''),
+    })),
+  ];
+
+  return (
+    <div className="flex h-screen flex-col">
+      <div className="flex h-16 shrink-0 items-center border-b border-amo-border bg-white">
+        <div className="relative flex items-center gap-3 px-6">
+          <button onClick={() => setPipeMenu((o) => !o)} className="text-base font-bold uppercase tracking-wide">
+            {pipeline?.name}
+          </button>
+          {pipeMenu && (
+            <div className="absolute left-0 top-12 z-50 w-72 rounded border border-amo-border bg-white py-2 shadow-xl">
+              <div className="px-5 py-2 text-xs font-bold uppercase text-amo-muted">Сделки</div>
+              {refs.pipelines.filter((p) => !p.is_archive).map((p) => (
+                <Link key={p.id} href={`/leads/${mode === 'kanban' ? 'pipeline' : 'list'}/${p.id}`} onClick={() => setPipeMenu(false)} className={clsx('block px-5 py-2.5 hover:bg-gray-50', p.id === pipelineId && 'font-semibold text-amo-blue')}>
+                  {p.name}
+                </Link>
+              ))}
+              {refs.me.role === 'admin' && (
+                <Link href="/settings/pipelines/new" className="block border-t px-5 py-2.5 text-amo-muted hover:bg-gray-50">
+                  + Добавить воронку
+                </Link>
+              )}
+            </div>
+          )}
+          <Link href={`/leads/pipeline/${pipelineId}`} className={clsx(mode === 'kanban' ? 'text-amo-blue' : 'text-amo-muted')} title="Воронка">
+            <IconKanban />
+          </Link>
+          <Link href={`/leads/list/${pipelineId}`} className={clsx(mode === 'list' ? 'text-amo-blue' : 'text-amo-muted')} title="Список">
+            <IconList />
+          </Link>
+        </div>
+        <FilterPanel
+          entity="lead"
+          value={filter}
+          onChange={(f) => setFilter({ ...f, pipelineId })}
+          total={`${totalCount} сделок${mode === 'kanban' ? ': ' + money(totalSum, refs.account.currency) : ''}`}
+        />
+        <div className="flex items-center gap-2 px-4">
+          <Dropdown trigger={<button className="p-2 text-amo-muted"><IconDots /></button>}>
+            {(close) => (
+              <>
+                <MenuItem onClick={() => { close(); exportCsv(); }}>Экспорт</MenuItem>
+                <MenuItem onClick={() => { close(); window.print(); }}>Печать</MenuItem>
+                {mode === 'list' && <MenuItem onClick={() => { close(); setTableSettings(true); }}>Настройки таблицы</MenuItem>}
+                <MenuItem onClick={() => { close(); router.push('/leads/duplicates'); }}>Поиск дублей</MenuItem>
+                <MenuItem onClick={() => { close(); router.push('/import'); }}>Импорт</MenuItem>
+              </>
+            )}
+          </Dropdown>
+          {refs.me.role === 'admin' && (
+            <Link href={`/settings/pipelines/${pipelineId}`} className="rounded border border-amo-border px-3 py-1.5 text-xs font-bold uppercase">
+              Настроить
+            </Link>
+          )}
+          <Button variant="primary" onClick={() => setNewOpen(true)} className="uppercase">
+            + Сделка
+          </Button>
+        </div>
+      </div>
+
+      {mode === 'kanban' ? (
+        <div className="scroll-x flex flex-1 gap-3 overflow-y-hidden px-4 pt-3">
+          {visibleStages.map((s) => (
+            <div
+              key={s.id}
+              className="kanban-col flex flex-col"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => dragId && moveLead(dragId, s.id)}
+            >
+              <div className="pb-2 text-center">
+                <div className="truncate text-xs font-bold uppercase tracking-wide">{s.name}</div>
+                <div className="text-xs text-amo-muted">
+                  {stats[s.id]?.cnt ?? 0} сделок: {money(stats[s.id]?.total ?? 0, refs.account.currency)}
+                </div>
+                <div className="mt-2 h-[3px]" style={{ background: s.color }} />
+              </div>
+              <div className="flex-1 space-y-1.5 overflow-y-auto pb-24">
+                {quick === s.id ? (
+                  <QuickAdd stage={s} onClose={() => setQuick(null)} onCreated={() => { setQuick(null); loadKanban(); }} />
+                ) : (
+                  <button onClick={() => setQuick(s.id)} className="w-full rounded border border-dashed border-amo-border py-1 text-xs text-amo-muted opacity-0 hover:opacity-100">
+                    Быстрое добавление
+                  </button>
+                )}
+                {(cols[s.id] ?? []).map((l) => (
+                  <div
+                    key={l.id}
+                    draggable
+                    onDragStart={() => setDragId(l.id)}
+                    onDragEnd={() => setDragId(null)}
+                    className={clsx('cursor-grab rounded border border-amo-border bg-white p-2.5 text-sm shadow-sm hover:shadow', dragId === l.id && 'opacity-50')}
+                  >
+                    <div className="flex justify-between text-xs text-amo-muted">
+                      <span className="truncate">{l.x?.contactName ?? ''}</span>
+                      <span>{d(l.created_at)}</span>
+                    </div>
+                    <Link href={`/leads/${l.id}`} className="block truncate text-amo-link hover:underline">
+                      {l.name}
+                    </Link>
+                    {Number(l.price) > 0 && <div className="text-xs">{money(l.price, refs.account.currency)}</div>}
+                    <div className="mt-1 flex items-center justify-between">
+                      <div className="flex flex-wrap gap-1">
+                        {l.x?.tags.slice(0, 3).map((t) => (
+                          <span key={t} className="rounded border border-amo-border px-1 text-[11px] text-amo-muted">
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                      <TaskDot x={l.x} stageChanged={l.stage_changed_at} />
+                    </div>
+                  </div>
+                ))}
+                {(cols[s.id]?.length ?? 0) < (stats[s.id]?.cnt ?? 0) && (
+                  <button onClick={() => loadMore(s)} className="w-full py-2 text-xs text-amo-link">
+                    Показать ещё
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+          {dragId && (
+            <div className="fixed bottom-0 left-[65px] right-0 z-40 flex h-20 text-sm font-bold uppercase text-white">
+              <div className="flex flex-1 items-center justify-center bg-gray-500" onDragOver={(e) => e.preventDefault()} onDrop={() => deleteLead(dragId)}>
+                Удалить
+              </div>
+              {stages.filter((s) => s.kind === 'lost').map((s) => (
+                <div key={s.id} className="flex flex-1 items-center justify-center bg-red-400" onDragOver={(e) => e.preventDefault()} onDrop={() => moveLead(dragId, s.id)}>
+                  {s.name}
+                </div>
+              ))}
+              {stages.filter((s) => s.kind === 'won').map((s) => (
+                <div key={s.id} className="flex flex-1 items-center justify-center bg-lime-500" onDragOver={(e) => e.preventDefault()} onDrop={() => moveLead(dragId, s.id)}>
+                  {s.name}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto">
+          <EntityTable
+            entity="lead"
+            columns={columns}
+            defaultColumns={['stage', 'responsible', 'name', 'contact', 'price', 'created_at']}
+            rows={listRows}
+            selected={selected}
+            onSelect={setSelected}
+            showSettings={tableSettings}
+            onCloseSettings={() => setTableSettings(false)}
+            hasMore={listRows.length < listTotal}
+            onLoadMore={() => loadList(listPage + 1)}
+            bulkBar={
+              <BulkActions entity="lead" ids={selected} pipelineId={pipelineId} onExport={exportCsv} onDone={() => { setSelected([]); loadList(0); }} />
+            }
+          />
+        </div>
+      )}
+
+      <Modal open={!!lossFor} onClose={() => setLossFor(null)} title="Причина отказа">
+        <div className="space-y-2">
+          {refs.lossReasons.map((r) => (
+            <button key={r.id} onClick={() => { moveLead(lossFor!.lead, lossFor!.stage, r.id); setLossFor(null); }} className="block w-full rounded border px-3 py-2 text-left hover:bg-gray-50">
+              {r.name}
+            </button>
+          ))}
+          <button onClick={() => { moveLead(lossFor!.lead, lossFor!.stage, 0); setLossFor(null); }} className="text-sm text-amo-muted">
+            Без причины
+          </button>
+        </div>
+      </Modal>
+
+      <NewLeadModal open={newOpen} onClose={() => setNewOpen(false)} stages={stages} onCreated={(id) => router.push(`/leads/${id}`)} />
+      {toastNode}
+    </div>
+  );
+}
+
+function TaskDot({ x, stageChanged }: { x?: Enriched; stageChanged?: string }) {
+  if (!x) return null;
+  if (x.overdue && x.nextTaskAt)
+    return <span className="whitespace-nowrap text-[11px] text-red-500">{daysSince(x.nextTaskAt)}дн ●</span>;
+  if (x.nextTaskAt) return <span className="text-[11px] text-green-500">●</span>;
+  return (
+    <span className="whitespace-nowrap text-[11px] text-amber-500" title="Нет задач">
+      {stageChanged ? `${daysSince(stageChanged)}дн ` : ''}●
+    </span>
+  );
+}
+
+function QuickAdd({ stage, onClose, onCreated }: { stage: Stage; onClose: () => void; onCreated: () => void }) {
+  const { me } = useRefs();
+  const [v, setV] = useState({ name: '', price: '', contact: '', phone: '', company: '' });
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try {
+      await createLead({ name: v.name, price: Number(v.price) || 0, stage_id: stage.id, responsible_id: me.id, contactName: v.contact, phone: v.phone, companyName: v.company });
+      onCreated();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="space-y-1.5 rounded border border-amo-blue bg-white p-2">
+      <Input placeholder="Название" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} autoFocus />
+      <Input placeholder="Бюджет" value={v.price} onChange={(e) => setV({ ...v, price: e.target.value })} />
+      <Input placeholder="Контакт: Имя" value={v.contact} onChange={(e) => setV({ ...v, contact: e.target.value })} />
+      <Input placeholder="Контакт: Телефон" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />
+      <Input placeholder="Компания" value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} />
+      <div className="flex gap-2">
+        <Button variant="primary" disabled={busy} onClick={save}>Добавить</Button>
+        <Button variant="ghost" onClick={onClose}>Отменить</Button>
+      </div>
+    </div>
+  );
+}
+
+export function NewLeadModal({ open, onClose, stages, onCreated }: { open: boolean; onClose: () => void; stages: Stage[]; onCreated: (id: number) => void }) {
+  const refs = useRefs();
+  const firstOpen = stages.find((s) => s.kind === 'open');
+  const [v, setV] = useState<Record<string, string>>({});
+  const [err, setErr] = useState('');
+  async function save() {
+    try {
+      const lead = await createLead({
+        name: v.name,
+        price: Number(v.price) || 0,
+        stage_id: Number(v.stage || firstOpen?.id),
+        responsible_id: v.resp || refs.me.id,
+        contactName: v.contact,
+        phone: v.phone,
+        email: v.email,
+        companyName: v.company,
+        source_id: v.source ? Number(v.source) : null,
+      });
+      onCreated(lead.id);
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="Новая сделка">
+      <div className="grid grid-cols-2 gap-3">
+        <Input className="col-span-2" placeholder="Название сделки" value={v.name ?? ''} onChange={(e) => setV({ ...v, name: e.target.value })} />
+        <Input placeholder="Бюджет" value={v.price ?? ''} onChange={(e) => setV({ ...v, price: e.target.value })} />
+        <Select value={v.stage ?? String(firstOpen?.id ?? '')} onChange={(e) => setV({ ...v, stage: e.target.value })} options={stages.filter((s) => s.kind !== 'unsorted').map((s) => [s.id, s.name])} />
+        <Select value={v.resp ?? refs.me.id} onChange={(e) => setV({ ...v, resp: e.target.value })} options={refs.profiles.filter((p) => p.is_active).map((p) => [p.id, p.full_name])} />
+        <Select value={v.source ?? ''} onChange={(e) => setV({ ...v, source: e.target.value })} placeholder="Источник" options={refs.sources.map((s) => [s.id, s.name])} />
+        <Input placeholder="Контакт: Имя" value={v.contact ?? ''} onChange={(e) => setV({ ...v, contact: e.target.value })} />
+        <Input placeholder="Телефон" value={v.phone ?? ''} onChange={(e) => setV({ ...v, phone: e.target.value })} />
+        <Input placeholder="Email" value={v.email ?? ''} onChange={(e) => setV({ ...v, email: e.target.value })} />
+        <Input placeholder="Компания" value={v.company ?? ''} onChange={(e) => setV({ ...v, company: e.target.value })} />
+      </div>
+      {err && <div className="mt-2 text-sm text-red-600">{err}</div>}
+      <div className="mt-4 flex gap-2">
+        <Button variant="primary" onClick={save}>Создать</Button>
+        <Button variant="ghost" onClick={onClose}>Отменить</Button>
+      </div>
+    </Modal>
+  );
+}

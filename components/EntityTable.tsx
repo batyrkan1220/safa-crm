@@ -1,0 +1,151 @@
+'use client';
+import { useEffect, useState } from 'react';
+import clsx from 'clsx';
+import { sb } from '@/lib/supabase/client';
+import { useRefs } from './RefsProvider';
+import { Button, Checkbox } from './ui';
+
+export interface Column<T> {
+  key: string;
+  label: string;
+  render: (row: T) => React.ReactNode;
+  csv?: (row: T) => string | number | null | undefined;
+  width?: number;
+}
+
+/** Кесте: баптауға болатын бағандар (Настройки таблицы), таңдау, массалық әрекеттер */
+export function EntityTable<T extends { id: number }>({
+  entity,
+  columns,
+  defaultColumns,
+  rows,
+  selected,
+  onSelect,
+  bulkBar,
+  showSettings,
+  onCloseSettings,
+  onLoadMore,
+  hasMore,
+}: {
+  entity: string;
+  columns: Column<T>[];
+  defaultColumns: string[];
+  rows: T[];
+  selected: number[];
+  onSelect: (ids: number[]) => void;
+  bulkBar?: React.ReactNode;
+  showSettings?: boolean;
+  onCloseSettings?: () => void;
+  onLoadMore?: () => void;
+  hasMore?: boolean;
+}) {
+  const { me } = useRefs();
+  const [visible, setVisible] = useState<string[]>(defaultColumns);
+  const [draft, setDraft] = useState<string[]>(defaultColumns);
+  const [forAll, setForAll] = useState(false);
+
+  useEffect(() => {
+    sb()
+      .from('table_settings')
+      .select('*')
+      .eq('entity', entity)
+      .then(({ data }: { data: { user_id: string | null; columns: string[] }[] | null }) => {
+        const mine = data?.find((r) => r.user_id === me.id) ?? data?.find((r) => r.user_id === null);
+        if (mine?.columns?.length) {
+          setVisible(mine.columns);
+          setDraft(mine.columns);
+        }
+      });
+  }, [entity, me.id]);
+
+  async function saveSettings() {
+    setVisible(draft);
+    const user_id = forAll ? null : me.id;
+    const supabase = sb();
+    if (user_id === null) {
+      await supabase.from('table_settings').delete().is('user_id', null).eq('entity', entity);
+      await supabase.from('table_settings').insert({ user_id: null, entity, columns: draft });
+    } else {
+      await supabase.from('table_settings').upsert({ user_id, entity, columns: draft }, { onConflict: 'user_id,entity' });
+    }
+    onCloseSettings?.();
+  }
+
+  const cols = visible.map((k) => columns.find((c) => c.key === k)).filter(Boolean) as Column<T>[];
+  const allSel = rows.length > 0 && selected.length === rows.length;
+
+  return (
+    <div>
+      {showSettings && (
+        <div className="border-b border-amo-border bg-amo-bg p-6">
+          <div className="mb-3 text-lg">Дополнительные поля</div>
+          <div className="grid max-w-4xl grid-cols-3 gap-2">
+            {columns.map((c) => (
+              <label key={c.key} className={clsx('flex cursor-pointer items-center gap-2 rounded border bg-white px-3 py-2 text-sm', draft.includes(c.key) && 'border-amo-blue')}>
+                <input
+                  type="checkbox"
+                  checked={draft.includes(c.key)}
+                  onChange={() => setDraft((d) => (d.includes(c.key) ? d.filter((x) => x !== c.key) : [...d, c.key]))}
+                />
+                {c.label}
+              </label>
+            ))}
+          </div>
+          <div className="mt-4 flex items-center gap-4">
+            <Button onClick={saveSettings}>Готово</Button>
+            <Button variant="ghost" onClick={() => { setDraft(visible); onCloseSettings?.(); }}>
+              Отменить
+            </Button>
+            {me.role === 'admin' && <Checkbox label="Для всех пользователей аккаунта" checked={forAll} onChange={(e) => setForAll(e.target.checked)} />}
+          </div>
+        </div>
+      )}
+      <div className="scroll-x px-4 pb-8">
+        <table className="amo-table">
+          <thead>
+            <tr>
+              <th className="w-10">
+                <input type="checkbox" checked={allSel} onChange={() => onSelect(allSel ? [] : rows.map((r) => r.id))} />
+              </th>
+              {cols.map((c) => (
+                <th key={c.key} style={{ minWidth: c.width ?? 140 }}>
+                  {c.label}
+                </th>
+              ))}
+            </tr>
+            {selected.length > 0 && bulkBar && (
+              <tr>
+                <td colSpan={cols.length + 1} className="sticky top-[104px] z-10 bg-blue-50 py-2">
+                  {bulkBar}
+                </td>
+              </tr>
+            )}
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(r.id)}
+                    onChange={() => onSelect(selected.includes(r.id) ? selected.filter((x) => x !== r.id) : [...selected, r.id])}
+                  />
+                </td>
+                {cols.map((c) => (
+                  <td key={c.key} className="max-w-[320px] truncate">
+                    {c.render(r)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {hasMore && (
+          <div className="py-4 text-center">
+            <Button onClick={onLoadMore}>Показать ещё</Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

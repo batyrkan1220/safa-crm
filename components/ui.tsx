@@ -1,0 +1,277 @@
+'use client';
+import clsx from 'clsx';
+import { useEffect, useRef, useState } from 'react';
+
+export function Button({
+  variant = 'default',
+  className,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'danger' | 'link' | 'ghost' }) {
+  return (
+    <button
+      {...props}
+      className={clsx(
+        'inline-flex items-center justify-center gap-1 rounded px-3 py-1.5 text-sm font-semibold transition disabled:opacity-50',
+        variant === 'primary' && 'bg-amo-blue text-white hover:bg-blue-600',
+        variant === 'default' && 'border border-amo-border bg-white text-amo-text hover:bg-gray-50',
+        variant === 'danger' && 'bg-red-500 text-white hover:bg-red-600',
+        variant === 'link' && 'px-0 py-0 font-normal text-amo-link hover:underline',
+        variant === 'ghost' && 'text-amo-muted hover:text-amo-text',
+        className,
+      )}
+    />
+  );
+}
+
+export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input
+      {...props}
+      className={clsx(
+        'w-full rounded border border-amo-border bg-white px-2 py-1.5 text-sm outline-none focus:border-amo-blue',
+        props.className,
+      )}
+    />
+  );
+}
+
+export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      {...props}
+      className={clsx(
+        'w-full rounded border border-amo-border bg-white px-2 py-1.5 text-sm outline-none focus:border-amo-blue',
+        props.className,
+      )}
+    />
+  );
+}
+
+export function Select({
+  options,
+  placeholder,
+  ...props
+}: React.SelectHTMLAttributes<HTMLSelectElement> & { options: [string | number, string][]; placeholder?: string }) {
+  return (
+    <select
+      {...props}
+      className={clsx(
+        'w-full rounded border border-amo-border bg-white px-2 py-1.5 text-sm outline-none focus:border-amo-blue',
+        props.className,
+      )}
+    >
+      {placeholder !== undefined && <option value="">{placeholder}</option>}
+      {options.map(([v, l]) => (
+        <option key={String(v)} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function Checkbox({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: React.ReactNode }) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+      <input type="checkbox" {...props} className="h-4 w-4 accent-amo-blue" />
+      {label}
+    </label>
+  );
+}
+
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
+  return (
+    <button type="button" onClick={() => onChange(!checked)} className="inline-flex items-center gap-2 text-sm">
+      <span className={clsx('relative h-5 w-9 rounded-full transition', checked ? 'bg-amo-blue' : 'bg-gray-300')}>
+        <span className={clsx('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition', checked ? 'left-4' : 'left-0.5')} />
+      </span>
+      {label}
+    </button>
+  );
+}
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  width = 560,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title?: React.ReactNode;
+  children: React.ReactNode;
+  width?: number;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-6" onMouseDown={onClose}>
+      <div className="mt-10 rounded bg-white p-6 shadow-xl" style={{ width }} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-lg font-semibold">{title}</h3>
+          <button onClick={onClose} className="text-2xl leading-none text-amo-muted hover:text-amo-text">
+            ×
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Dropdown({
+  trigger,
+  children,
+  align = 'right',
+  className,
+}: {
+  trigger: React.ReactNode;
+  children: React.ReactNode | ((close: () => void) => React.ReactNode);
+  align?: 'left' | 'right';
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, []);
+  const close = () => setOpen(false);
+  return (
+    <div className={clsx('relative', className)} ref={ref}>
+      <div onClick={() => setOpen((o) => !o)}>{trigger}</div>
+      {open && (
+        <div
+          className={clsx(
+            'absolute z-40 mt-1 min-w-[200px] rounded border border-amo-border bg-white py-1 shadow-lg',
+            align === 'right' ? 'right-0' : 'left-0',
+          )}
+        >
+          {typeof children === 'function' ? children(close) : children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function MenuItem({ onClick, children, danger }: { onClick?: () => void; children: React.ReactNode; danger?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-100', danger && 'text-red-600')}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function StagePill({ name, color }: { name: string; color: string }) {
+  return (
+    <span className="inline-block truncate rounded px-1.5 py-0.5 text-xs text-amo-text" style={{ background: color }}>
+      {name}
+    </span>
+  );
+}
+
+export function Avatar({ name, size = 32, url }: { name: string; size?: number; url?: string | null }) {
+  const initials = name
+    .split(' ')
+    .map((s) => s[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+  if (url) return <img src={url} alt="" className="rounded-full object-cover" style={{ width: size, height: size }} />;
+  return (
+    <span
+      className="inline-flex items-center justify-center rounded-full bg-sky-200 text-xs font-bold text-sky-900"
+      style={{ width: size, height: size }}
+    >
+      {initials || '?'}
+    </span>
+  );
+}
+
+export function Tabs({ tabs, value, onChange, dark }: { tabs: [string, string][]; value: string; onChange: (v: string) => void; dark?: boolean }) {
+  return (
+    <div className="flex gap-5">
+      {tabs.map(([k, l]) => (
+        <button
+          key={k}
+          onClick={() => onChange(k)}
+          className={clsx(
+            'border-b-2 pb-1 text-sm font-semibold',
+            value === k
+              ? dark
+                ? 'border-white text-white'
+                : 'border-amo-blue text-amo-text'
+              : dark
+                ? 'border-transparent text-white/50 hover:text-white'
+                : 'border-transparent text-amo-muted hover:text-amo-text',
+          )}
+        >
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TopBar({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-amo-border bg-white px-6">{children}</div>
+  );
+}
+
+export function Empty({ children }: { children: React.ReactNode }) {
+  return <div className="py-16 text-center text-sm text-amo-muted">{children}</div>;
+}
+
+export function Card({ title, children, className, actions }: { title?: React.ReactNode; children: React.ReactNode; className?: string; actions?: React.ReactNode }) {
+  return (
+    <div className={clsx('rounded border border-amo-border bg-white p-5', className)}>
+      {(title || actions) && (
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-base font-semibold">{title}</h3>
+          {actions}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+export function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs text-amo-muted">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+export function useToast() {
+  const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(null), 3500);
+    return () => clearTimeout(t);
+  }, [msg]);
+  const node = msg ? (
+    <div
+      className={clsx(
+        'fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded px-4 py-2 text-sm text-white shadow-lg',
+        msg.error ? 'bg-red-600' : 'bg-gray-800',
+      )}
+    >
+      {msg.text}
+    </div>
+  ) : null;
+  return { toast: (text: string, error?: boolean) => setMsg({ text, error }), toastNode: node };
+}

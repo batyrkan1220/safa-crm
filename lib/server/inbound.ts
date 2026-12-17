@@ -1,0 +1,214 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { sbAdmin } from '../supabase/admin';
+import { normalizePhone } from '../format';
+
+export interface InboundMessage {
+  channel: any;
+  chatId: string;
+  userName?: string;
+  phone?: string;
+  email?: string;
+  text: string;
+  attachments?: any[];
+  externalId?: string;
+  messengerKey?: string;     // whatsapp / telegram / web
+  messengerId?: string;
+}
+
+/** Бірінші ашық этап (немесе «Неразобранное») */
+async function entryStage(pipelineId: number | null) {
+  const admin = sbAdmin();
+  let pid = pipelineId;
+  if (!pid) {
+    const { data } = await admin.from('pipelines').select('id').eq('is_archive', false).order('is_main', { ascending: false }).order('sort').limit(1).single();
+    pid = data?.id;
+  }
+  const { data: pipe } = await admin.from('pipelines').select('unsorted_enabled').eq('id', pid).single();
+  const { data: stages } = await admin.from('stages').select('id,kind,sort').eq('pipeline_id', pid).order('sort');
+  const unsorted = stages?.find((s: any) => s.kind === 'unsorted');
+  const firstOpen = stages?.find((s: any) => s.kind === 'open');
+  return (pipe?.unsorted_enabled && unsorted ? unsorted : firstOpen)?.id as number;
+}
+
+/** Контакт табу/құру (телефон, email, мессенджер id бойынша) */
+export async function findOrCreateContact(opts: { name?: string; phone?: string; email?: string; messengerKey?: string; messengerId?: string; companyName?: string }) {
+  const admin = sbAdmin();
+  const phone = opts.phone ? normalizePhone(opts.phone) : '';
+  let contact: any = null;
+  if (phone) contact = (await admin.from('contacts').select('*').contains('phones', [phone]).is('deleted_at', null).limit(1).maybeSingle()).data;
+  if (!contact && opts.email) contact = (await admin.from('contacts').select('*').contains('emails', [opts.email]).is('deleted_at', null).limit(1).maybeSingle()).data;
+  if (!contact && opts.messengerKey && opts.messengerId)
+    contact = (await admin.from('contacts').select('*').contains('messenger_ids', { [opts.messengerKey]: opts.messengerId }).is('deleted_at', null).limit(1).maybeSingle()).data;
+  if (contact) {
+    const patch: any = {};
+    if (phone && !contact.phones.includes(phone)) patch.phones = [...contact.phones, phone];
+    if (opts.messengerKey && opts.messengerId && contact.messenger_ids?.[opts.messengerKey] !== opts.messengerId)
+      patch.messenger_ids = { ...contact.messenger_ids, [opts.messengerKey]: opts.messengerId };
+    if (Object.keys(patch).length) await admin.from('contacts').update(patch).eq('id', contact.id);
+    return contact;
+  }
+  let company_id: number | null = null;
+  if (opts.companyName) {
+    const { data } = await admin.from('companies').insert({ name: opts.companyName }).select('id').single();
+    company_id = data?.id ?? null;
+  }
+  const { data } = await admin
+    .from('contacts')
+    .insert({
+      name: opts.name || (phone ? `Контакт ${phone}` : opts.email || 'Без имени'),
+      phones: phone ? [phone] : [],
+      emails: opts.email ? [opts.email] : [],
+      messenger_ids: opts.messengerKey && opts.messengerId ? { [opts.messengerKey]: opts.messengerId } : {},
+      company_id,
+    })
+    .select()
+    .single();
+  return data;
+}
+
+/** Дубль бақылауымен сделка табу немесе жасау */
+export async function findOrCreateLead(opts: {
+  contactId: number;
+  pipelineId: number | null;
+  name: string;
+  channelId?: number | null;
+  sourceKind?: string;
+  unsortedCategory?: 'phone' | 'chat' | 'form' | 'email';
+  price?: number;
+  custom?: Record<string, unknown>;
+  utm?: Record<string, string>;
+  responsibleId?: string | null;
+  forceNew?: boolean;
+}) {
+  const admin = sbAdmin();
+  const { data: dup } = await admin.from('duplicate_settings').select('*').eq('id', 1).single();
+  const openStages = (await admin.from('stages').select('id,pipeline_id').in('kind', ['open', 'unsorted'])).data ?? [];
+  const useDup = !opts.forceNew && (!dup?.enabled || !opts.channelId || dup.channel_ids.includes(opts.channelId));
+  if (useDup) {
+    const { data: links } = await admin.from('lead_contacts').select('lead_id').eq('contact_id', opts.contactId);
+    const ids = (links ?? []).map((l: any) => l.lead_id);
+    if (ids.length) {
+      let q = admin.from('leads').select('*').in('id', ids).is('deleted_at', null).in('stage_id', openStages.map((s: any) => s.id));
+      if (dup?.pipeline_ids?.length) q = q.in('pipeline_id', dup.pipeline_ids);
+      const { data: open } = await q.order('created_at', { ascending: dup?.multi_dupes === 'update_oldest' });
+      if (open?.length && dup?.multi_dupes !== 'create_new') {
+        const lead = open[0];
+        if (dup?.enabled && dup.on_conflict === 'update_from_incoming' && (opts.custom || opts.utm || opts.price)) {
+          await admin
+            .from('leads')
+            .update({ custom: { ...lead.custom, ...(opts.custom ?? {}) }, utm: { ...lead.utm, ...(opts.utm ?? {}) }, ...(opts.price ? { price: opts.price } : {}) })
+            .eq('id', lead.id);
+        }
+        if (dup?.enabled && dup.create_task) {
+          await admin.from('tasks').insert({ entity: 'lead', entity_id: lead.id, text: 'Повторная заявка (дубль)', responsible_id: lead.responsible_id, due_at: new Date(Date.now() + 3600e3).toISOString(), type_id: 1 });
+        }
+        return { lead, created: false };
+      }
+    }
+  }
+  const stageId = await entryStage(opts.pipelineId);
+  const { data: src } = opts.sourceKind ? await admin.from('lead_sources').select('id').eq('kind', opts.sourceKind).limit(1).maybeSingle() : { data: null };
+  const responsible = opts.responsibleId ?? (await pickResponsible());
+  const { data: lead } = await admin
+    .from('leads')
+    .insert({
+      name: opts.name,
+      price: opts.price ?? 0,
+      stage_id: stageId,
+      pipeline_id: 0,
+      source_id: src?.id ?? null,
+      unsorted_category: opts.unsortedCategory ?? null,
+      responsible_id: responsible,
+      custom: opts.custom ?? {},
+      utm: opts.utm ?? {},
+    })
+    .select()
+    .single();
+  if (lead) await admin.from('lead_contacts').insert({ lead_id: lead.id, contact_id: opts.contactId, is_main: true });
+  if (lead && responsible) {
+    await admin.from('notifications').insert({ user_id: responsible, title: 'Новая заявка', body: opts.name, link: `/leads/${lead.id}` });
+  }
+  return { lead, created: true };
+}
+
+/** Жауаптыны кезекпен таңдау (round-robin) — тек белсенді, «Отсутствую» емес менеджерлер */
+export async function pickResponsible(): Promise<string | null> {
+  const admin = sbAdmin();
+  const { data: users } = await admin.from('profiles').select('id').eq('is_active', true).eq('is_away', false).in('role', ['manager', 'rop']).order('created_at');
+  if (!users?.length) {
+    const { data: a } = await admin.from('profiles').select('id').eq('role', 'admin').limit(1).maybeSingle();
+    return a?.id ?? null;
+  }
+  const { data: st } = await admin.from('system_state').select('value').eq('key', 'rr_index').maybeSingle();
+  const idx = ((st?.value as any)?.i ?? -1) + 1;
+  await admin.from('system_state').upsert({ key: 'rr_index', value: { i: idx } });
+  return users[idx % users.length].id;
+}
+
+/** Кіріс хабарды өңдеу: контакт → беседа → сделка → хабар */
+export async function handleInbound(m: InboundMessage) {
+  const admin = sbAdmin();
+  let { data: conv } = await admin.from('conversations').select('*').eq('channel_id', m.channel.id).eq('external_chat_id', m.chatId).maybeSingle();
+  let isNew = false;
+  if (!conv) {
+    const contact = await findOrCreateContact({ name: m.userName, phone: m.phone, email: m.email, messengerKey: m.messengerKey, messengerId: m.messengerId ?? m.chatId });
+    const { lead } = await findOrCreateLead({
+      contactId: contact.id,
+      pipelineId: m.channel.pipeline_id,
+      name: `Заявка от (${m.userName || m.phone || m.chatId})`,
+      channelId: m.channel.id,
+      sourceKind: 'chat',
+      unsortedCategory: 'chat',
+    });
+    const { data } = await admin
+      .from('conversations')
+      .insert({ channel_id: m.channel.id, external_chat_id: m.chatId, external_user_name: m.userName, contact_id: contact.id, lead_id: lead?.id ?? null })
+      .select()
+      .single();
+    conv = data;
+    isNew = true;
+  } else if (conv.is_closed) {
+    // Жабық беседаға жаңа хабар: сделка жабық болса — жаңа сделка
+    const { data: lead } = conv.lead_id ? await admin.from('leads').select('stage_id, deleted_at').eq('id', conv.lead_id).single() : { data: null };
+    const { data: st } = lead ? await admin.from('stages').select('kind').eq('id', lead.stage_id).single() : { data: null };
+    if (!lead || lead.deleted_at || st?.kind === 'won' || st?.kind === 'lost') {
+      const { lead: nl } = await findOrCreateLead({ contactId: conv.contact_id, pipelineId: m.channel.pipeline_id, name: `Заявка от (${m.userName || m.chatId})`, channelId: m.channel.id, sourceKind: 'chat', unsortedCategory: 'chat' });
+      if (nl) await admin.from('conversations').update({ lead_id: nl.id }).eq('id', conv.id);
+      conv.lead_id = nl?.id;
+    }
+  }
+  if (m.externalId) {
+    const { data: ex } = await admin.from('messages').select('id').eq('conversation_id', conv.id).eq('external_id', m.externalId).maybeSingle();
+    if (ex) return { conversation: conv, duplicate: true };
+  }
+  await admin.from('messages').insert({
+    conversation_id: conv.id,
+    direction: 'in',
+    author_name: m.userName ?? null,
+    body: m.text,
+    attachments: m.attachments ?? [],
+    external_id: m.externalId ?? null,
+  });
+  await triggerConversationAutomations(conv, isNew);
+  return { conversation: conv, created: isNew };
+}
+
+/** Беседа триггерлері: conversation_created, first_incoming */
+async function triggerConversationAutomations(conv: any, isNew: boolean) {
+  if (!conv.lead_id) return;
+  const admin = sbAdmin();
+  const { data: lead } = await admin.from('leads').select('pipeline_id, stage_id').eq('id', conv.lead_id).single();
+  if (!lead) return;
+  const triggers = isNew ? ['conversation_created', 'first_incoming'] : [];
+  if (!triggers.length) return;
+  const { data: autos } = await admin
+    .from('automations')
+    .select('*')
+    .eq('is_active', true)
+    .eq('pipeline_id', lead.pipeline_id)
+    .in('trigger', triggers);
+  for (const a of autos ?? []) {
+    if (a.stage_id && a.stage_id !== lead.stage_id) continue;
+    await admin.from('automation_jobs').insert({ automation_id: a.id, lead_id: conv.lead_id, run_at: new Date(Date.now() + a.delay_minutes * 60e3).toISOString() });
+  }
+}

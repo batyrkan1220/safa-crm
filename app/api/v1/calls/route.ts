@@ -1,0 +1,54 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { checkApiKey, json } from '@/lib/server/auth';
+import { findOrCreateContact, findOrCreateLead } from '@/lib/server/inbound';
+import { sbAdmin } from '@/lib/supabase/admin';
+import { normalizePhone } from '@/lib/format';
+
+/**
+ * Телефония: кез келген АТС (Сипуни, Asterisk, UIS…) қоңырауды осында жібереді.
+ * POST /api/v1/calls { direction, phone, duration, status, recording_url, user_email, external_id, create_lead }
+ */
+export async function POST(req: Request) {
+  if (!(await checkApiKey(req))) return json({ error: 'Неверный API ключ' }, 401);
+  const b: any = await req.json();
+  if (!b.phone) return json({ error: 'phone обязателен' }, 400);
+  const admin = sbAdmin();
+  const phone = normalizePhone(String(b.phone));
+  const contact = await findOrCreateContact({ phone });
+  let user_id: string | null = null;
+  if (b.user_email) user_id = (await admin.from('profiles').select('id').eq('email', b.user_email).maybeSingle()).data?.id ?? null;
+  if (!user_id && b.user_phone) user_id = (await admin.from('profiles').select('id').eq('phone', b.user_phone).maybeSingle()).data?.id ?? null;
+
+  let lead_id: number | null = null;
+  const { data: links } = await admin.from('lead_contacts').select('lead_id, leads(deleted_at, stage_id, created_at)').eq('contact_id', contact.id);
+  const open = (links ?? []).filter((l: any) => l.leads && !l.leads.deleted_at).sort((a: any, z: any) => z.leads.created_at.localeCompare(a.leads.created_at));
+  lead_id = open[0]?.lead_id ?? null;
+  if (!lead_id && b.direction === 'in' && b.create_lead !== false) {
+    const { lead } = await findOrCreateLead({ contactId: contact.id, pipelineId: b.pipeline_id ?? null, name: `Звонок от ${phone}`, sourceKind: 'phone', unsortedCategory: 'phone', responsibleId: user_id });
+    lead_id = lead?.id ?? null;
+  }
+  const { data, error } = await admin
+    .from('calls')
+    .upsert(
+      {
+        direction: b.direction === 'out' ? 'out' : 'in',
+        phone,
+        duration_sec: Number(b.duration) || 0,
+        status: b.status ?? (Number(b.duration) > 0 ? 'answered' : 'missed'),
+        recording_url: b.recording_url ?? null,
+        user_id,
+        contact_id: contact.id,
+        lead_id,
+        external_id: b.external_id ?? null,
+      },
+      { onConflict: 'external_id' },
+    )
+    .select()
+    .single();
+  if (error) return json({ error: error.message }, 400);
+  if (b.status === 'missed' && lead_id) {
+    const { data: lead } = await admin.from('leads').select('responsible_id').eq('id', lead_id).single();
+    await admin.from('tasks').insert({ entity: 'lead', entity_id: lead_id, text: `Пропущенный звонок ${phone}`, type_id: 1, responsible_id: lead?.responsible_id ?? user_id, due_at: new Date(Date.now() + 15 * 60e3).toISOString() });
+  }
+  return json({ ok: true, call_id: data.id, lead_id, contact_id: contact.id });
+}

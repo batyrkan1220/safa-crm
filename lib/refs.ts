@@ -1,0 +1,56 @@
+import type { CustomField, FieldGroup, Pipeline, Profile, Stage, TaskType, UserGroup, Tag } from './types';
+
+export interface Refs {
+  me: Profile;
+  profiles: Profile[];
+  groups: UserGroup[];
+  pipelines: Pipeline[];
+  stages: Stage[];
+  fields: CustomField[];
+  fieldGroups: FieldGroup[];
+  taskTypes: TaskType[];
+  tags: Tag[];
+  sources: { id: number; name: string; kind: string }[];
+  lossReasons: { id: number; name: string }[];
+  account: { name: string; currency: string; timezone: string };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
+  const [profiles, groups, pipelines, stages, fields, fieldGroups, taskTypes, tags, sources, lossReasons, account] =
+    await Promise.all([
+      supabase.from('profiles').select('*').order('full_name'),
+      supabase.from('user_groups').select('*').order('sort'),
+      supabase.from('pipelines').select('*').order('sort'),
+      supabase.from('stages').select('*').order('sort'),
+      supabase.from('custom_fields').select('*').order('sort'),
+      supabase.from('field_groups').select('*').order('sort'),
+      supabase.from('task_types').select('*').order('sort'),
+      supabase.from('tags').select('*').order('name'),
+      supabase.from('lead_sources').select('*').order('id'),
+      supabase.from('loss_reasons').select('*').order('sort'),
+      supabase.from('account_settings').select('*').eq('id', 1).maybeSingle(),
+    ]);
+  const allProfiles: Profile[] = profiles.data ?? [];
+  const me =
+    allProfiles.find((p) => p.id === userId) ??
+    ({ id: userId, full_name: 'Пользователь', role: 'manager', is_active: true } as Profile);
+  return {
+    me,
+    profiles: allProfiles,
+    groups: groups.data ?? [],
+    pipelines: pipelines.data ?? [],
+    stages: stages.data ?? [],
+    fields: fields.data ?? [],
+    fieldGroups: fieldGroups.data ?? [],
+    taskTypes: taskTypes.data ?? [],
+    tags: tags.data ?? [],
+    sources: sources.data ?? [],
+    lossReasons: lossReasons.data ?? [],
+    account: {
+      name: account.data?.name ?? 'SAFA CRM',
+      currency: account.data?.currency === 'KZT' || !account.data ? '₸' : account.data.currency,
+      timezone: account.data?.timezone ?? 'Asia/Almaty',
+    },
+  };
+}

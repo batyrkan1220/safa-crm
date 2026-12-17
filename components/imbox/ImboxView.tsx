@@ -1,0 +1,261 @@
+'use client';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import clsx from 'clsx';
+import { sb } from '@/lib/supabase/client';
+import { createLead } from '@/lib/crud';
+import { dt, periodRange, PERIOD_OPTIONS } from '@/lib/format';
+import type { Channel, Conversation, Message } from '@/lib/types';
+import { useRefs } from '../RefsProvider';
+import { MultiSelect } from '../MultiSelect';
+import { Avatar, Button, Dropdown, Input, MenuItem, Select } from '../ui';
+import { IconFilter, IconDots } from '../icons';
+import { Feed } from '../card/Feed';
+
+interface F {
+  preset: 'open' | 'needs_reply' | 'mine' | 'subscribed' | 'favorites';
+  number?: string;
+  period?: string;
+  stageIds?: number[];
+  status?: 'open' | 'closed' | 'all';
+  reply?: string[];
+  channels?: number[];
+  responsible?: string[];
+  participants?: string[];
+  lastAuthor?: string;
+  sort?: 'new' | 'unanswered' | 'favorites';
+}
+const PRESETS: [F['preset'], string][] = [
+  ['open', 'Открытые беседы'],
+  ['needs_reply', 'Требует ответа'],
+  ['mine', 'Где я ответственный'],
+  ['subscribed', 'Где я подписан'],
+  ['favorites', 'Избранные'],
+];
+
+type Conv = Conversation & { lead?: any; contact?: any };
+
+export function ImboxView() {
+  const refs = useRefs();
+  const [filter, setFilter] = useState<F>({ preset: 'open', status: 'open', sort: 'new' });
+  const [list, setList] = useState<Conv[]>([]);
+  const [total, setTotal] = useState(0);
+  const [sel, setSel] = useState<Conv | null>(null);
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [fOpen, setFOpen] = useState(false);
+  const [mute, setMute] = useState(false);
+  const [bulk, setBulk] = useState(false);
+  const [checked, setChecked] = useState<number[]>([]);
+  const [favs, setFavs] = useState<number[]>([]);
+  const fRef = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(async () => {
+    const supabase = sb();
+    let q = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id), contact:contacts(id,name)', { count: 'exact' });
+    const st = filter.preset === 'open' ? 'open' : filter.status ?? 'all';
+    if (st === 'open') q = q.eq('is_closed', false);
+    if (st === 'closed') q = q.eq('is_closed', true);
+    if (filter.preset === 'needs_reply' || filter.reply?.includes('needs')) q = q.eq('needs_reply', true);
+    if (filter.reply?.length === 1 && filter.reply[0] === 'no') q = q.eq('needs_reply', false);
+    if (filter.number) q = q.eq('id', Number(filter.number.replace(/\D/g, '')) || 0);
+    if (filter.channels?.length) q = q.in('channel_id', filter.channels);
+    if (filter.lastAuthor) q = q.ilike('last_message_author', `%${filter.lastAuthor}%`);
+    if (filter.period) {
+      const [a, b] = periodRange(filter.period);
+      q = q.gte('last_message_at', a.toISOString()).lte('last_message_at', b.toISOString());
+    }
+    const resp = filter.preset === 'mine' ? [refs.me.id] : filter.responsible;
+    if (resp?.length || filter.stageIds?.length) {
+      let lq = supabase.from('leads').select('id').is('deleted_at', null);
+      if (resp?.length) lq = lq.in('responsible_id', resp);
+      if (filter.stageIds?.length) lq = lq.in('stage_id', filter.stageIds);
+      const { data } = await lq.limit(10000);
+      q = q.in('lead_id', (data ?? []).map((r: any) => r.id).concat(0));
+    }
+    const part = filter.preset === 'subscribed' ? [refs.me.id] : filter.participants;
+    if (part?.length) {
+      const { data } = await supabase.from('conversation_participants').select('conversation_id').in('user_id', part);
+      q = q.in('id', (data ?? []).map((r: any) => r.conversation_id).concat(0));
+    }
+    const { data: fv } = await supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id);
+    const favIds = (fv ?? []).map((r: any) => r.conversation_id);
+    setFavs(favIds);
+    if (filter.preset === 'favorites') q = q.in('id', favIds.concat(0));
+    q = filter.sort === 'unanswered' ? q.order('needs_reply', { ascending: false }).order('last_message_at', { ascending: false }) : q.order('last_message_at', { ascending: false, nullsFirst: false });
+    const { data, count } = await q.limit(200);
+    let rows: Conv[] = data ?? [];
+    if (filter.sort === 'favorites') rows = [...rows].sort((a, b) => Number(favIds.includes(b.id)) - Number(favIds.includes(a.id)));
+    setList(rows);
+    setTotal(count ?? 0);
+    setSel((s) => (s ? rows.find((r) => r.id === s.id) ?? s : rows[0] ?? null));
+  }, [filter, refs.me.id]);
+
+  useEffect(() => {
+    load();
+    sb().from('channels').select('*').then(({ data }: any) => setChannels(data ?? []));
+  }, [load]);
+
+  // Жаңа хабар келгенде тізімді жаңарту + дыбыс
+  useEffect(() => {
+    const supabase = sb();
+    const ch = supabase
+      .channel('imbox')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p: { new: Message }) => {
+        if (p.new.direction === 'in' && !mute) {
+          try {
+            new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=').play();
+          } catch {}
+        }
+        load();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [load, mute]);
+
+  useEffect(() => {
+    const h = (e: MouseEvent) => fRef.current && !fRef.current.contains(e.target as Node) && setFOpen(false);
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, []);
+
+  async function toggleFav(id: number) {
+    const supabase = sb();
+    if (favs.includes(id)) await supabase.from('conversation_favorites').delete().eq('conversation_id', id).eq('user_id', refs.me.id);
+    else await supabase.from('conversation_favorites').insert({ conversation_id: id, user_id: refs.me.id });
+    load();
+  }
+  async function bulkClose() {
+    await sb().from('conversations').update({ is_closed: true, closed_at: new Date().toISOString(), needs_reply: false }).in('id', checked);
+    setChecked([]);
+    load();
+  }
+  async function createLeadFor(c: Conv) {
+    const pipe = channels.find((x) => x.id === c.channel_id)?.pipeline_id ?? refs.pipelines.find((p) => p.is_main)?.id;
+    const stage = refs.stagesOf(pipe ?? 0).find((s) => s.kind === 'open');
+    if (!stage) return;
+    const lead = await createLead({ name: `Заявка от (${c.external_user_name ?? c.number})`, stage_id: stage.id, responsible_id: refs.me.id });
+    await sb().from('conversations').update({ lead_id: lead.id }).eq('id', c.id);
+    if (c.contact_id) await sb().from('lead_contacts').upsert({ lead_id: lead.id, contact_id: c.contact_id, is_main: true });
+    load();
+  }
+
+  const stage = sel?.lead ? refs.stage(sel.lead.stage_id) : undefined;
+
+  return (
+    <div className="flex h-screen">
+      <div className="flex w-[365px] shrink-0 flex-col border-r border-amo-border bg-white">
+        <div className="relative flex h-16 items-center gap-2 border-b px-4" ref={fRef}>
+          <button onClick={() => setFOpen((o) => !o)} className="flex flex-1 items-center gap-2 text-amo-muted">
+            <IconFilter size={18} /> Фильтр
+          </button>
+          <span className="text-sm text-amo-muted">Всего: {total}</span>
+          <Dropdown trigger={<button className="p-1 text-amo-muted"><IconDots size={20} /></button>}>
+            {(close) => (
+              <>
+                <MenuItem onClick={() => { setMute(!mute); close(); }}>{mute ? 'Включить звук' : 'Отключить звук'}</MenuItem>
+                <MenuItem onClick={() => { setBulk(!bulk); close(); }}>{bulk ? '✓ ' : ''}Массовые действия</MenuItem>
+                <div className="px-4 py-1 text-xs text-amo-muted">Сортировка</div>
+                {([['new', 'Сначала новые'], ['unanswered', 'Неотвеченные'], ['favorites', 'Избранные']] as [F['sort'], string][]).map(([k, l]) => (
+                  <MenuItem key={k} onClick={() => { setFilter({ ...filter, sort: k }); close(); }}>{filter.sort === k ? '✓ ' : ''}{l}</MenuItem>
+                ))}
+              </>
+            )}
+          </Dropdown>
+          {fOpen && (
+            <div className="absolute left-0 top-16 z-40 flex w-[560px] rounded-b border bg-white shadow-xl">
+              <div className="w-48 border-r py-2">
+                {PRESETS.map(([k, l]) => (
+                  <button key={k} onClick={() => { setFilter({ preset: k, status: k === 'open' ? 'open' : 'all', sort: filter.sort }); setFOpen(false); }} className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-50', filter.preset === k && 'font-semibold text-amo-blue')}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+              <div className="flex-1 space-y-2 p-3">
+                <Input placeholder="Номер беседы" value={filter.number ?? ''} onChange={(e) => setFilter({ ...filter, number: e.target.value })} />
+                <Select value={filter.period ?? ''} onChange={(e) => setFilter({ ...filter, period: e.target.value || undefined })} placeholder="За все время" options={PERIOD_OPTIONS} />
+                <MultiSelect placeholder="Воронки, этапы" options={refs.stages.map((s) => [s.id, `${refs.pipeline(s.pipeline_id)?.name}: ${s.name}`])} value={filter.stageIds ?? []} onChange={(v) => setFilter({ ...filter, stageIds: v })} />
+                <Select value={filter.status ?? 'all'} onChange={(e) => setFilter({ ...filter, status: e.target.value as F['status'] })} options={[['all', 'Все беседы'], ['open', 'Открытые'], ['closed', 'Закрытые']]} />
+                <MultiSelect placeholder="Статус отвеченности" options={[['no', 'Не требует ответа'], ['needs', 'Требует ответа']]} value={filter.reply ?? []} onChange={(v) => setFilter({ ...filter, reply: v })} />
+                <MultiSelect placeholder="Каналы" options={channels.map((c) => [c.id, c.name])} value={filter.channels ?? []} onChange={(v) => setFilter({ ...filter, channels: v })} />
+                <MultiSelect placeholder="Ответственный за сделку" options={refs.profiles.map((p) => [p.id, p.full_name])} value={filter.responsible ?? []} onChange={(v) => setFilter({ ...filter, responsible: v })} />
+                <MultiSelect placeholder="Участники" options={refs.profiles.map((p) => [p.id, p.full_name])} value={filter.participants ?? []} onChange={(v) => setFilter({ ...filter, participants: v })} />
+                <Input placeholder="Автор последнего сообщения" value={filter.lastAuthor ?? ''} onChange={(e) => setFilter({ ...filter, lastAuthor: e.target.value })} />
+                <div className="text-xs text-amo-muted">Поиск по сообщениям — через фильтр «Номер беседы» или карточку сделки.</div>
+              </div>
+            </div>
+          )}
+        </div>
+        {bulk && checked.length > 0 && (
+          <div className="flex items-center gap-3 border-b bg-blue-50 px-4 py-2 text-sm">
+            Выбрано {checked.length}
+            <button className="link" onClick={bulkClose}>Закрыть беседы</button>
+          </div>
+        )}
+        <div className="flex-1 overflow-y-auto">
+          {list.map((c) => (
+            <div key={c.id} onClick={() => setSel(c)} className={clsx('flex cursor-pointer gap-3 border-b px-4 py-3', sel?.id === c.id ? 'bg-amo-blue text-white' : 'hover:bg-gray-50')}>
+              {bulk && (
+                <input type="checkbox" checked={checked.includes(c.id)} onClick={(e) => e.stopPropagation()} onChange={() => setChecked((x) => (x.includes(c.id) ? x.filter((y) => y !== c.id) : [...x, c.id]))} />
+              )}
+              <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={40} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between">
+                  <span className={clsx('rounded px-1 text-[11px] font-bold', sel?.id === c.id ? 'bg-white/20' : c.needs_reply ? 'bg-green-500 text-white' : 'bg-gray-200')}>{c.number}</span>
+                  <span className={clsx('text-xs', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>{dt(c.last_message_at)}</span>
+                </div>
+                <div className="truncate font-semibold">{c.lead?.name ?? c.contact?.name ?? c.external_user_name}</div>
+                <div className={clsx('truncate text-sm', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>
+                  {c.last_message_author ? c.last_message_author + ': ' : ''}
+                  {c.last_message_text}
+                </div>
+              </div>
+              <button onClick={(e) => { e.stopPropagation(); toggleFav(c.id); }} className={favs.includes(c.id) ? 'text-amber-400' : 'opacity-30'}>★</button>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col">
+        {sel ? (
+          <>
+            <div className="flex h-16 items-center gap-4 bg-[#2b3e50] px-6 text-white">
+              {sel.lead ? (
+                <Link href={`/leads/${sel.lead.id}`} className="text-xl font-bold hover:underline">{sel.lead.name}</Link>
+              ) : (
+                <span className="text-xl font-bold">{sel.contact?.name ?? sel.external_user_name}</span>
+              )}
+              <div className="flex-1" />
+              {stage && (
+                <div className="w-64">
+                  <div className="text-xs text-white/50">{refs.pipeline(stage.pipeline_id)?.name}</div>
+                  <select
+                    className="w-full bg-transparent font-semibold outline-none"
+                    value={stage.id}
+                    onChange={async (e) => { await sb().from('leads').update({ stage_id: Number(e.target.value) }).eq('id', sel.lead.id); load(); }}
+                  >
+                    {refs.stagesOf(stage.pipeline_id).map((s) => <option key={s.id} value={s.id} className="text-black">{s.name}</option>)}
+                  </select>
+                  <div className="mt-1 h-1 rounded" style={{ background: stage.color }} />
+                </div>
+              )}
+              {!sel.lead && <Button variant="primary" onClick={() => createLeadFor(sel)}>Создать сделку</Button>}
+            </div>
+            <div className="flex-1 overflow-hidden">
+              {sel.lead ? (
+                <Feed key={'l' + sel.lead.id} entity="lead" entityId={sel.lead.id} />
+              ) : sel.contact_id ? (
+                <Feed key={'c' + sel.contact_id} entity="contact" entityId={sel.contact_id} />
+              ) : (
+                <div className="p-8 text-amo-muted">Беседа без контакта</div>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-1 items-center justify-center text-amo-muted">Выберите беседу</div>
+        )}
+      </div>
+    </div>
+  );
+}

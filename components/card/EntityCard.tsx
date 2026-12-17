@@ -1,0 +1,538 @@
+'use client';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { sb } from '@/lib/supabase/client';
+import { setTags, downloadCsv } from '@/lib/crud';
+import { daysSince, dt, money, phoneFmt, normalizePhone } from '@/lib/format';
+import type { Company, Contact, Lead } from '@/lib/types';
+import { useRefs } from '../RefsProvider';
+import { Avatar, Dropdown, Input, MenuItem, Modal, Button, Tabs, useToast } from '../ui';
+import { IconBack, IconDots } from '../icons';
+import { FieldValue } from './FieldValue';
+import { Feed } from './Feed';
+import { FilesTab } from './FilesTab';
+
+type Entity = 'lead' | 'contact' | 'company';
+type Rec = Lead | Contact | Company;
+const TABLE: Record<Entity, string> = { lead: 'leads', contact: 'contacts', company: 'companies' };
+
+export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }) {
+  const refs = useRefs();
+  const router = useRouter();
+  const { toast, toastNode } = useToast();
+  const [rec, setRec] = useState<any>(initial);
+  const [tab, setTab] = useState('main');
+  const [tags, setTagList] = useState<string[]>([]);
+  const [tagEdit, setTagEdit] = useState(false);
+  const [tagDraft, setTagDraft] = useState('');
+  const [nameEdit, setNameEdit] = useState(false);
+  const [stageOpen, setStageOpen] = useState(false);
+  const [linked, setLinked] = useState<{ contacts: Contact[]; company: Company | null; leads: Lead[] }>({ contacts: [], company: null, leads: [] });
+  const [stats, setStats] = useState<Record<string, number>>({});
+  const [feedKey, setFeedKey] = useState(0);
+
+  const reload = useCallback(async () => {
+    const supabase = sb();
+    const { data } = await supabase.from(TABLE[entity]).select('*').eq('id', rec.id).single();
+    if (data) setRec(data);
+  }, [entity, rec.id]);
+
+  const loadLinked = useCallback(async () => {
+    const supabase = sb();
+    const { data: et } = await supabase.from('entity_tags').select('tags(name)').eq('entity', entity).eq('entity_id', rec.id);
+    setTagList((et ?? []).map((r: any) => r.tags?.name).filter(Boolean));
+    if (entity === 'lead') {
+      const { data: lc } = await supabase.from('lead_contacts').select('is_main, contacts(*)').eq('lead_id', rec.id);
+      const company = rec.company_id ? (await supabase.from('companies').select('*').eq('id', rec.company_id).maybeSingle()).data : null;
+      setLinked({ contacts: (lc ?? []).sort((a: any, b: any) => Number(b.is_main) - Number(a.is_main)).map((r: any) => r.contacts).filter(Boolean), company, leads: [] });
+    } else if (entity === 'contact') {
+      const { data: lc } = await supabase.from('lead_contacts').select('leads(*)').eq('contact_id', rec.id);
+      const company = rec.company_id ? (await supabase.from('companies').select('*').eq('id', rec.company_id).maybeSingle()).data : null;
+      setLinked({ contacts: [], company, leads: (lc ?? []).map((r: any) => r.leads).filter((l: Lead | null) => l && !l.deleted_at) });
+    } else {
+      const [{ data: cs }, { data: ls }] = await Promise.all([
+        supabase.from('contacts').select('*').eq('company_id', rec.id).is('deleted_at', null),
+        supabase.from('leads').select('*').eq('company_id', rec.id).is('deleted_at', null),
+      ]);
+      setLinked({ contacts: cs ?? [], company: null, leads: ls ?? [] });
+    }
+  }, [entity, rec.id, rec.company_id]);
+
+  useEffect(() => {
+    loadLinked();
+  }, [loadLinked]);
+
+  useEffect(() => {
+    if (tab !== 'stats') return;
+    const supabase = sb();
+    (async () => {
+      const col = entity === 'lead' ? 'lead_id' : 'contact_id';
+      const [calls, notes, tasks, overdue, convs] = await Promise.all([
+        entity === 'company' ? { count: 0 } : supabase.from('calls').select('id', { count: 'exact', head: true }).eq(col, rec.id),
+        supabase.from('notes').select('id', { count: 'exact', head: true }).eq('entity', entity).eq('entity_id', rec.id),
+        supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('entity', entity).eq('entity_id', rec.id).eq('is_completed', true),
+        supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('entity', entity).eq('entity_id', rec.id).eq('is_completed', false).lt('due_at', new Date().toISOString()),
+        entity === 'company' ? { count: 0 } : supabase.from('conversations').select('id', { count: 'exact', head: true }).eq(col, rec.id),
+      ]);
+      setStats({ calls: calls.count ?? 0, notes: notes.count ?? 0, tasks: tasks.count ?? 0, overdue: overdue.count ?? 0, convs: convs.count ?? 0 });
+    })();
+  }, [tab, entity, rec.id]);
+
+  async function patch(p: Record<string, unknown>) {
+    setRec((r: any) => ({ ...r, ...p }));
+    const { error } = await sb().from(TABLE[entity]).update(p).eq('id', rec.id);
+    if (error) toast(error.message, true);
+    else setFeedKey((k) => k + 1);
+  }
+  const setCustom = (key: string, v: unknown) => {
+    const custom: Record<string, unknown> = { ...(rec.custom ?? {}), [key]: v };
+    // «Вычислять значение по формуле»: {code} орнына мән қойып есептейміз
+    for (const f of refs.fieldsOf(entity).filter((x) => x.formula)) {
+      try {
+        const expr = f.formula!.replace(/\{([^}]+)\}/g, (_, c) => String(Number(custom[c] ?? (c === 'price' ? rec.price : 0)) || 0));
+        if (/^[\d\s+\-*/().]+$/.test(expr)) custom[f.code ?? String(f.id)] = Number(Function(`"use strict";return (${expr})`)());
+      } catch {
+        /* формула қате болса — өткізіп жібереміз */
+      }
+    }
+    return patch({ custom });
+  };
+
+  async function saveTags() {
+    const names = tagDraft.split(',').map((s) => s.trim()).filter(Boolean);
+    await setTags(entity, rec.id, names);
+    setTagList(names);
+    setTagEdit(false);
+    setFeedKey((k) => k + 1);
+  }
+
+  async function remove() {
+    if (!confirm('Удалить запись? Её можно будет восстановить из «Удаленные».')) return;
+    await sb().from(TABLE[entity]).update({ deleted_at: new Date().toISOString() }).eq('id', rec.id);
+    router.back();
+  }
+  async function restore() {
+    await patch({ deleted_at: null });
+  }
+
+  function exportOne() {
+    const fields = refs.fieldsOf(entity);
+    downloadCsv(`${entity}_${rec.id}.csv`, [
+      ['ID', 'Название', ...fields.map((f) => f.name)],
+      [rec.id, rec.name, ...fields.map((f) => String(rec.custom?.[f.code ?? f.id] ?? ''))],
+    ]);
+  }
+
+  const stage = entity === 'lead' ? refs.stage(rec.stage_id) : undefined;
+  const pipeStages = entity === 'lead' ? refs.stagesOf(rec.pipeline_id).filter((s) => s.kind !== 'unsorted') : [];
+  const progress = stage ? (pipeStages.findIndex((s) => s.id === stage.id) + 1) / Math.max(pipeStages.length, 1) : 0;
+  const fields = refs.fieldsOf(entity).filter((f) => !f.is_stats);
+  const statsFields = refs.fieldsOf(entity).filter((f) => f.is_stats);
+  const groups = refs.fieldGroups.filter((g) => g.entity === entity);
+  const tabs: [string, string][] = [
+    ['main', 'Основное'],
+    ...(entity !== 'lead' ? [['leads', 'Сделки'] as [string, string]] : []),
+    ['stats', 'Статистика'],
+    ...groups.map((g) => ['g' + g.id, g.name] as [string, string]),
+    ['files', 'Файлы'],
+  ];
+
+  return (
+    <div className="flex h-screen">
+      <div className="flex w-[400px] shrink-0 flex-col overflow-y-auto border-r border-amo-border bg-white">
+        <div className="bg-[#2b3e50] px-6 pb-4 pt-4 text-white">
+          <div className="flex items-center gap-2">
+            <button onClick={() => router.back()} className="text-white/60 hover:text-white">
+              <IconBack />
+            </button>
+            {nameEdit ? (
+              <input
+                autoFocus
+                defaultValue={rec.name}
+                onBlur={(e) => { setNameEdit(false); if (e.target.value !== rec.name) patch({ name: e.target.value }); }}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                className="flex-1 bg-transparent text-xl font-bold outline-none"
+              />
+            ) : (
+              <h1 onClick={() => setNameEdit(true)} className="flex-1 cursor-text truncate text-xl font-bold">
+                {rec.name || '—'}
+              </h1>
+            )}
+            <Dropdown trigger={<button className="text-white/70"><IconDots /></button>}>
+              {(close) => (
+                <>
+                  {entity === 'contact' && <MenuItem onClick={() => { navigator.clipboard.writeText(rec.name); close(); }}>Скопировать имя</MenuItem>}
+                  <MenuItem onClick={() => { close(); window.print(); }}>Печать</MenuItem>
+                  <MenuItem onClick={() => { close(); setTagDraft(tags.join(', ')); setTagEdit(true); }}>Управление тегами</MenuItem>
+                  <MenuItem onClick={() => { close(); exportOne(); }}>Экспорт</MenuItem>
+                  {rec.deleted_at ? (
+                    <MenuItem onClick={() => { close(); restore(); }}>Восстановить</MenuItem>
+                  ) : (
+                    <MenuItem danger onClick={() => { close(); remove(); }}>Удалить</MenuItem>
+                  )}
+                </>
+              )}
+            </Dropdown>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-white/60">
+            #{rec.id}
+            {tags.map((t) => (
+              <span key={t} className="rounded bg-white/10 px-1.5 text-xs text-white">{t}</span>
+            ))}
+            <button onClick={() => { setTagDraft(tags.join(', ')); setTagEdit(true); }} className="rounded border border-white/20 px-1.5 text-xs">
+              #тегировать
+            </button>
+          </div>
+          {rec.deleted_at && <div className="mt-2 rounded bg-red-500/30 px-2 py-1 text-xs">Удалено {dt(rec.deleted_at)}</div>}
+          {entity === 'lead' && stage && (
+            <div className="relative mt-4">
+              <div className="text-xs text-white/50">{refs.pipeline(rec.pipeline_id)?.name}</div>
+              <button onClick={() => setStageOpen((o) => !o)} className="flex w-full items-center justify-between text-left font-semibold">
+                <span>
+                  {stage.name} <span className="font-normal text-white/50">({daysSince(rec.stage_changed_at)} дней)</span>
+                </span>
+                ▾
+              </button>
+              <div className="mt-2 h-1 rounded bg-white/20">
+                <div className="h-1 rounded" style={{ width: `${progress * 100}%`, background: stage.color }} />
+              </div>
+              {stageOpen && (
+                <div className="absolute left-0 right-0 top-12 z-30 max-h-[60vh] overflow-y-auto rounded bg-white text-sm text-amo-text shadow-xl">
+                  {refs.pipelines.filter((p) => !p.is_archive).map((p) => (
+                    <div key={p.id}>
+                      <div className="bg-gray-100 px-3 py-1 text-xs text-amo-muted">{p.name}</div>
+                      {refs.stagesOf(p.id).filter((s) => s.kind !== 'unsorted').map((s) => (
+                        <button
+                          key={s.id}
+                          onClick={() => { setStageOpen(false); patch({ stage_id: s.id }).then(reload); }}
+                          className="block w-full px-3 py-1.5 text-left hover:brightness-95"
+                          style={{ background: s.color }}
+                        >
+                          {s.id === rec.stage_id ? '✓ ' : ''}{s.name}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          <div className="mt-4">
+            <Tabs dark tabs={tabs} value={tab} onChange={setTab} />
+          </div>
+        </div>
+
+        <div className="flex-1 px-6 py-4">
+          {tab === 'main' && (
+            <div className="space-y-2.5 text-sm">
+              <Row label="Отв-ный">
+                <select value={rec.responsible_id ?? ''} onChange={(e) => patch({ responsible_id: e.target.value || null })} className="w-full bg-transparent outline-none">
+                  <option value="">—</option>
+                  {refs.profiles.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+                </select>
+              </Row>
+              {entity === 'lead' && (
+                <Row label="Бюджет">
+                  <FieldValue field={{ id: -1, type: 'price', name: 'Бюджет' } as any} value={rec.price} onSave={(v) => patch({ price: Number(v) || 0 })} />
+                </Row>
+              )}
+              {entity !== 'lead' && (
+                <>
+                  <Row label="Телефон">
+                    <ArrayEditor values={rec.phones ?? []} onSave={(v) => patch({ phones: v.map(normalizePhone) })} render={(p) => <a href={`tel:+${p}`} className="link">{phoneFmt(p)}</a>} />
+                  </Row>
+                  <Row label="Email">
+                    <ArrayEditor values={rec.emails ?? []} onSave={(v) => patch({ emails: v })} render={(p) => <a href={`mailto:${p}`} className="link">{p}</a>} />
+                  </Row>
+                </>
+              )}
+              {entity === 'contact' && (
+                <Row label="Должность">
+                  <FieldValue field={{ id: -2, type: 'text', name: 'Должность' } as any} value={rec.position} onSave={(v) => patch({ position: v })} />
+                </Row>
+              )}
+              {entity === 'company' && (
+                <>
+                  <Row label="Web">
+                    <FieldValue field={{ id: -3, type: 'url', name: 'Web' } as any} value={rec.web} onSave={(v) => patch({ web: v })} />
+                  </Row>
+                  <Row label="Адрес">
+                    <FieldValue field={{ id: -4, type: 'textarea', name: 'Адрес' } as any} value={rec.address} onSave={(v) => patch({ address: v })} />
+                  </Row>
+                </>
+              )}
+              {fields.filter((f) => !f.group_id).map((f) => (
+                <Row key={f.id} label={f.name} muted={f.is_api_only}>
+                  <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
+                </Row>
+              ))}
+              {entity === 'lead' && (
+                <>
+                  <Row label="Источник">
+                    <select value={rec.source_id ?? ''} onChange={(e) => patch({ source_id: e.target.value ? Number(e.target.value) : null })} className="w-full bg-transparent outline-none">
+                      <option value="">—</option>
+                      {refs.sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </Row>
+                  {stage?.kind === 'lost' && (
+                    <Row label="Причина отказа">
+                      <select value={rec.loss_reason_id ?? ''} onChange={(e) => patch({ loss_reason_id: e.target.value ? Number(e.target.value) : null })} className="w-full bg-transparent outline-none">
+                        <option value="">—</option>
+                        {refs.lossReasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                    </Row>
+                  )}
+                </>
+              )}
+              <LinkedBlock entity={entity} rec={rec} linked={linked} reload={() => { loadLinked(); reload(); setFeedKey((k) => k + 1); }} />
+            </div>
+          )}
+          {tab.startsWith('g') && (
+            <div className="space-y-2.5 text-sm">
+              {fields.filter((f) => 'g' + f.group_id === tab).map((f) => (
+                <Row key={f.id} label={f.name}>
+                  <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
+                </Row>
+              ))}
+            </div>
+          )}
+          {tab === 'leads' && (
+            <div className="space-y-2">
+              {linked.leads.map((l) => {
+                const s = refs.stage(l.stage_id);
+                return (
+                  <Link key={l.id} href={`/leads/${l.id}`} className="block rounded border p-3 hover:bg-gray-50">
+                    <div className="flex justify-between">
+                      <b className="text-amo-link">{l.name}</b>
+                      <span>{money(l.price, refs.account.currency)}</span>
+                    </div>
+                    <div className="mt-1 text-xs">
+                      {refs.pipeline(l.pipeline_id)?.name} · <span className="rounded px-1" style={{ background: s?.color }}>{s?.name}</span>
+                    </div>
+                  </Link>
+                );
+              })}
+              {linked.leads.length === 0 && <div className="text-sm text-amo-muted">Нет сделок</div>}
+            </div>
+          )}
+          {tab === 'stats' && (
+            <div className="space-y-3 text-sm">
+              {entity === 'lead' && (
+                <>
+                  <div>
+                    <div className="text-xs text-amo-muted">Источник:</div>
+                    {refs.sources.find((s) => s.id === rec.source_id)?.name ?? '—'} / {dt(rec.created_at)}
+                  </div>
+                  <div className="text-5xl font-light text-amo-blue">{daysSince(rec.created_at)}</div>
+                  <div className="text-amo-link">Дней в работе</div>
+                </>
+              )}
+              <StatRow label="Звонки" value={stats.calls} />
+              <StatRow label="Задачи закрыт. / были просроч." value={`${stats.tasks ?? 0} / ${stats.overdue ?? 0}`} />
+              <StatRow label="Примечаний" value={stats.notes} />
+              <StatRow label="Чатов с клиентами" value={stats.convs} />
+              <div className="pt-3 text-xs font-bold uppercase text-amo-muted">Метки систем статистики</div>
+              {statsFields.map((f) => (
+                <Row key={f.id} label={f.name} muted>
+                  {String(rec.utm?.[f.code ?? ''] ?? '...')}
+                </Row>
+              ))}
+            </div>
+          )}
+          {tab === 'files' && <FilesTab entity={entity} entityId={rec.id} />}
+        </div>
+      </div>
+
+      <div className="flex-1">
+        <Feed key={feedKey} entity={entity} entityId={rec.id} onChanged={reload} />
+      </div>
+
+      <Modal open={tagEdit} onClose={() => setTagEdit(false)} title="Теги">
+        <Input value={tagDraft} onChange={(e) => setTagDraft(e.target.value)} placeholder="Теги через запятую" autoFocus />
+        <div className="mt-2 flex flex-wrap gap-1">
+          {refs.tags.filter((t) => t.entity === entity).slice(0, 40).map((t) => (
+            <button key={t.id} className="rounded border px-1.5 text-xs" onClick={() => setTagDraft((d) => (d ? d + ', ' : '') + t.name)}>
+              {t.name}
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 flex gap-2">
+          <Button variant="primary" onClick={saveTags}>Сохранить</Button>
+          <Button variant="ghost" onClick={() => setTagEdit(false)}>Отменить</Button>
+        </div>
+      </Modal>
+      {toastNode}
+    </div>
+  );
+}
+
+function Row({ label, children, muted }: { label: string; children: React.ReactNode; muted?: boolean }) {
+  return (
+    <div className="grid grid-cols-[110px_1fr] items-start gap-2">
+      <div className={muted ? 'truncate text-amo-muted/60' : 'truncate text-amo-muted'} title={label}>{label}</div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+function StatRow({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex justify-between border-b border-dashed py-1">
+      <span>{label}</span>
+      <span>{value ?? 0}</span>
+    </div>
+  );
+}
+
+function ArrayEditor({ values, onSave, render }: { values: string[]; onSave: (v: string[]) => void; render: (v: string) => React.ReactNode }) {
+  const [edit, setEdit] = useState(false);
+  const [draft, setDraft] = useState(values.join(', '));
+  if (edit)
+    return (
+      <input
+        autoFocus
+        className="w-full rounded border border-amo-blue px-1.5 py-0.5"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => { setEdit(false); onSave(draft.split(',').map((s) => s.trim()).filter(Boolean)); }}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+    );
+  return (
+    <div onClick={() => { setDraft(values.join(', ')); setEdit(true); }} className="cursor-text space-y-0.5">
+      {values.length ? values.map((v) => <div key={v} onClick={(e) => e.stopPropagation()}>{render(v)}</div>) : <span className="text-amo-muted">...</span>}
+      {values.length > 0 && <button className="text-xs text-amo-muted">изменить</button>}
+    </div>
+  );
+}
+
+function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any; linked: { contacts: Contact[]; company: Company | null; leads: Lead[] }; reload: () => void }) {
+  const refs = useRefs();
+  const [adding, setAdding] = useState<'contact' | 'company' | null>(null);
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<{ id: number; name: string; phones?: string[] }[]>([]);
+  const [phone, setPhone] = useState('');
+
+  useEffect(() => {
+    if (!adding || q.length < 2) return setFound([]);
+    const t = setTimeout(async () => {
+      const table = adding === 'contact' ? 'contacts' : 'companies';
+      const digits = q.replace(/\D/g, '');
+      let qq = sb().from(table).select('id,name,phones').is('deleted_at', null).limit(10);
+      qq = digits.length >= 5 ? qq.contains('phones', [normalizePhone(digits)]) : qq.ilike('name', `%${q}%`);
+      const { data } = await qq;
+      setFound(data ?? []);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q, adding]);
+
+  async function link(id: number) {
+    const supabase = sb();
+    if (adding === 'contact') {
+      if (entity === 'lead') await supabase.from('lead_contacts').upsert({ lead_id: rec.id, contact_id: id, is_main: linked.contacts.length === 0 });
+      if (entity === 'company') await supabase.from('contacts').update({ company_id: rec.id }).eq('id', id);
+    } else {
+      await supabase.from(entity === 'lead' ? 'leads' : 'contacts').update({ company_id: id }).eq('id', rec.id);
+    }
+    setAdding(null);
+    setQ('');
+    reload();
+  }
+  async function createNew() {
+    const supabase = sb();
+    if (adding === 'contact') {
+      const { data } = await supabase
+        .from('contacts')
+        .insert({ name: q, phones: phone ? [normalizePhone(phone)] : [], responsible_id: rec.responsible_id ?? refs.me.id, company_id: entity === 'company' ? rec.id : rec.company_id })
+        .select('id')
+        .single();
+      if (data) await link(data.id);
+    } else {
+      const { data } = await supabase.from('companies').insert({ name: q, responsible_id: rec.responsible_id ?? refs.me.id }).select('id').single();
+      if (data) await link(data.id);
+    }
+  }
+  async function unlinkContact(id: number) {
+    if (entity === 'lead') await sb().from('lead_contacts').delete().eq('lead_id', rec.id).eq('contact_id', id);
+    else await sb().from('contacts').update({ company_id: null }).eq('id', id);
+    reload();
+  }
+  async function unlinkCompany() {
+    await sb().from(entity === 'lead' ? 'leads' : 'contacts').update({ company_id: null }).eq('id', rec.id);
+    reload();
+  }
+
+  return (
+    <div className="-mx-6 mt-4 border-t border-amo-border px-6 pt-4">
+      {(entity === 'lead' || entity === 'company') &&
+        linked.contacts.map((c) => (
+          <div key={c.id} className="mb-4">
+            <div className="flex items-center gap-3">
+              <Avatar name={c.name} size={40} />
+              <div className="min-w-0 flex-1">
+                <Link href={`/contacts/${c.id}`} className="block truncate font-semibold hover:underline">{c.name}</Link>
+                {c.messenger_ids && Object.entries(c.messenger_ids).map(([k, v]) => (
+                  <span key={k} className="mr-1 rounded border border-green-400 px-1 text-[11px] text-green-700">[{k}] {v}</span>
+                ))}
+              </div>
+              <Dropdown trigger={<button className="text-amo-muted"><IconDots size={18} /></button>}>
+                {(close) => <MenuItem onClick={() => { close(); unlinkContact(c.id); }}>Открепить</MenuItem>}
+              </Dropdown>
+            </div>
+            <div className="ml-[52px] mt-1 space-y-0.5 text-sm">
+              {c.phones.map((p) => (
+                <div key={p}>
+                  <span className="text-amo-muted">Раб. тел. </span>
+                  <a href={`tel:+${p}`} className="link">{phoneFmt(p)}</a>
+                </div>
+              ))}
+              {c.emails.map((e) => (
+                <div key={e}><span className="text-amo-muted">Email </span>{e}</div>
+              ))}
+            </div>
+          </div>
+        ))}
+
+      {entity !== 'company' && (
+        <div className="mb-3 text-sm">
+          <span className="text-amo-muted">Компания </span>
+          {linked.company ? (
+            <>
+              <Link href={`/companies/${linked.company.id}`} className="link">{linked.company.name}</Link>
+              <button onClick={unlinkCompany} className="ml-2 text-xs text-amo-muted">×</button>
+            </>
+          ) : (
+            <button onClick={() => setAdding('company')} className="text-amo-muted">...</button>
+          )}
+        </div>
+      )}
+
+      {adding ? (
+        <div className="space-y-2 rounded border border-amo-blue p-3">
+          <Input autoFocus placeholder={adding === 'contact' ? 'Имя или телефон' : 'Название компании'} value={q} onChange={(e) => setQ(e.target.value)} />
+          {adding === 'contact' && <Input placeholder="Телефон (для нового)" value={phone} onChange={(e) => setPhone(e.target.value)} />}
+          {found.map((f) => (
+            <button key={f.id} onClick={() => link(f.id)} className="block w-full rounded px-2 py-1 text-left text-sm hover:bg-gray-100">
+              {f.name} {f.phones?.[0] && <span className="text-amo-muted">{phoneFmt(f.phones[0])}</span>}
+            </button>
+          ))}
+          <div className="flex gap-2">
+            <Button variant="primary" disabled={!q} onClick={createNew}>Создать новый</Button>
+            <Button variant="ghost" onClick={() => setAdding(null)}>Отменить</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex gap-4 text-sm">
+          {entity !== 'contact' && (
+            <button onClick={() => setAdding('contact')} className="text-amo-muted hover:text-amo-text">⊕ Добавить контакт</button>
+          )}
+          {entity !== 'company' && !linked.company && (
+            <button onClick={() => setAdding('company')} className="text-amo-muted hover:text-amo-text">⊕ Добавить компанию</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
