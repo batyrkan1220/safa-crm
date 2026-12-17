@@ -336,4 +336,8 @@ export const ENTITY_LABELS: Record<string, string> = {
   custom_field: 'Поле',
   user: 'Пользователь',
   automation: 'Триггер',
+  role: 'Роль',
+  group: 'Группа',
+  note: 'Примечание',
+  tag: 'Тег',
 };
