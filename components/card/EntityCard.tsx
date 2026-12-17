@@ -377,7 +377,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
       </div>
 
       <div className="flex-1">
-        <Feed key={feedKey} entity={entity} entityId={rec.id} onChanged={reload} />
+        <Feed key={feedKey} entity={entity} entityId={rec.id} onChanged={reload} closed={entity === 'lead' && ['won', 'lost'].includes(refs.stage(rec.stage_id)?.kind ?? '')} />
       </div>
 
       <Modal open={tagEdit} onClose={() => setTagEdit(false)} title="Теги">

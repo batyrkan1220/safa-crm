@@ -35,7 +35,7 @@ function endOfDay(plus: number) {
 }
 const toLocal = (x: Date) => new Date(x.getTime() - x.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
 
-export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contact' | 'company'; entityId: number; onChanged?: () => void }) {
+export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' | 'contact' | 'company'; entityId: number; onChanged?: () => void; closed?: boolean }) {
   const refs = useRefs();
   const [items, setItems] = useState<Item[]>([]);
   const [openTasks, setOpenTasks] = useState<Task[]>([]);
@@ -205,7 +205,7 @@ export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contac
       {openTasks.map((t) => (
         <OpenTask key={t.id} task={t} onComplete={completeTask} onDelete={deleteTask} />
       ))}
-      {entity === 'lead' && openTasks.length === 0 && (
+      {entity === 'lead' && !closed && openTasks.length === 0 && (
         <div className="mx-4 mt-2 inline-flex w-fit items-center gap-2 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs">
           <span className="text-amber-500">⏱</span>
           Нет запланированных задач, рекомендуем{' '}
