@@ -50,7 +50,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       if (filter.stageIds?.length && !filter.stageIds.includes(stage.id)) return { rows: [] as Row[], cnt: 0 };
       let q = supabase.from('leads').select('*', { count: 'exact' });
       // stageIds пресеттің этап шектеуін алмастырады; mine/no_tasks/overdue/deleted сақталады
-      q = await applyFilter(supabase, q, 'lead', { ...filter, stageIds: [stage.id] }, ctx);
+      q = (await applyFilter(supabase, q, 'lead', { ...filter, stageIds: [stage.id] }, ctx)).q;
       const { data, count } = await q.order('created_at', { ascending: false }).range(offset, offset + PAGE - 1);
       const rows: Row[] = data ?? [];
       const x = await enrich(supabase, 'lead', rows.map((r) => r.id));
@@ -86,7 +86,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     async (page = 0) => {
       const supabase = sb();
       let q = supabase.from('leads').select('*', { count: 'exact' });
-      q = await applyFilter(supabase, q, 'lead', filter, ctx);
+      q = (await applyFilter(supabase, q, 'lead', filter, ctx)).q;
       const { data, count } = await q.order('created_at', { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
       const rows: Row[] = data ?? [];
       const x = await enrich(supabase, 'lead', rows.map((r) => r.id));
@@ -171,7 +171,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   async function exportCsv() {
     const supabase = sb();
     let q = supabase.from('leads').select('*');
-    q = await applyFilter(supabase, q, 'lead', filter, ctx);
+    q = (await applyFilter(supabase, q, 'lead', filter, ctx)).q;
     const { data } = await q.limit(10000);
     const rows: Lead[] = data ?? [];
     const fields = refs.fieldsOf('lead');

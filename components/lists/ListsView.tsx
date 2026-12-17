@@ -57,7 +57,7 @@ export function ListsView({ kind }: { kind: Kind }) {
       let cnt = 0;
       for (const t of tables) {
         let q = supabase.from(t === 'contact' ? 'contacts' : 'companies').select('*', { count: 'exact' });
-        q = await applyFilter(supabase, q, t, filter, ctx);
+        q = (await applyFilter(supabase, q, t, filter, ctx)).q;
         const { data, count } = await q.order('created_at', { ascending: false }).range(p * PAGE, p * PAGE + PAGE - 1);
         const x = await enrich(supabase, t, (data ?? []).map((r: any) => r.id));
         all = all.concat((data ?? []).map((r: any) => ({ ...r, _type: t, _x: x[r.id], _key: t === 'company' ? -r.id : r.id })));

@@ -208,5 +208,6 @@ export async function applyFilter(
   const { include, exclude } = await preIds(supabase, entity, f);
   if (include) q = q.in('id', include.length ? include.slice(0, 5000) : [0]);
   if (exclude?.length) q = q.not('id', 'in', `(${exclude.slice(0, 5000).join(',')})`);
-  return q;
+  // Builder-ді тікелей қайтармаймыз: async функция thenable-ді орындап жібереді
+  return { q };
 }
