@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
@@ -105,7 +106,7 @@ export function Duplicates({ entity }: { entity: 'lead' | 'contact' }) {
                     {entity === 'lead' ? ' · ' + refs.stage(x.stage_id)?.name : ''}
                   </span>
                 </div>
-                <Button onClick={() => confirm('Объединить в эту запись?') && merge(g, x.id)}>Оставить эту, объединить</Button>
+                <Button onClick={async () => (await amoConfirm('Объединить в эту запись?', 'Объединить', false)) && merge(g, x.id)}>Оставить эту, объединить</Button>
               </div>
             ))}
           </div>

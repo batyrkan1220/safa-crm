@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { amoConfirm } from '@/lib/confirm';
 import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import type { Channel, SalesbotStep } from '@/lib/types';
@@ -68,7 +69,7 @@ export function CommunicationsSettings() {
     load();
   }
   async function delChannel(id: number) {
-    if (!confirm('Отключить канал?')) return;
+    if (!(await amoConfirm('Отключить канал?'))) return;
     await sb().from('channels').delete().eq('id', id);
     setCh(null);
     load();

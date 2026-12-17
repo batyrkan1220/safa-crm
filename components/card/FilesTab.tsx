@@ -1,4 +1,5 @@
 'use client';
+import { amoConfirm } from '@/lib/confirm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import { fileUrl, uploadFile } from '@/lib/crud';
@@ -44,7 +45,7 @@ export function FilesTab({ entity, entityId }: { entity: string; entityId: numbe
     window.open(await fileUrl(f.storage_path), '_blank');
   }
   async function remove(f: CrmFile) {
-    if (!confirm(`Удалить файл «${f.name}»?`)) return;
+    if (!(await amoConfirm(`Удалить файл «${f.name}»?`))) return;
     await sb().from('files').update({ deleted_at: new Date().toISOString() }).eq('id', f.id);
     load();
   }

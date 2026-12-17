@@ -45,11 +45,15 @@ export function PipelineReport() {
       .lte('created_at', b.toISOString())
       .limit(100000);
     const lostIds = stages.filter((s) => s.kind === 'lost').map((s) => s.id);
+    // Бір сделка бір этапқа бір рет қана саналады (amo-дағыдай)
+    const seen = new Set<string>();
     for (const e of ev ?? []) {
       const l = byId.get(e.entity_id);
       if (!l) continue;
-      const to = e.type === 'created' ? Number((e.value_after as any)?.stage_id) : Number(e.value_after);
-      if (out[to]) {
+      const to = e.type === 'created' ? Number((e.value_after as any)?.stage_id ?? l.stage_id) : Number(e.value_after);
+      const key = `${l.id}:${to}`;
+      if (out[to] && !seen.has(key)) {
+        seen.add(key);
         out[to].entered++;
         out[to].enteredSum += Number(l.price);
       }
@@ -84,32 +88,62 @@ export function PipelineReport() {
         <Select value={period} onChange={(e) => setPeriod(e.target.value)} options={PERIOD_OPTIONS} />
         <MultiSelect placeholder="Менеджеры" options={refs.profiles.map((p) => [p.id, p.full_name])} value={users} onChange={setUsers} />
       </div>
-      <div className="flex gap-4 overflow-x-auto rounded border bg-white p-4">
-        <div className="w-28 shrink-0 pt-10 text-xs uppercase text-amo-muted">
-          <div className="text-center text-sm font-semibold text-amo-text">Новые</div>
-          <div className="text-center text-5xl font-light text-amo-text">{summary.created}</div>
-          <div className="mt-8">Сейчас</div>
-          <div className="mt-8">Перешли в этап</div>
-          <div className="mt-10">Потерянные</div>
-        </div>
-        {openStages.map((s, i) => {
-          const d = data[s.id];
-          const prev = i > 0 ? data[openStages[i - 1].id]?.entered : null;
-          return (
-            <div key={s.id} className="w-40 shrink-0 text-center">
-              <div className="h-1" style={{ background: s.color }} />
-              <div className="mt-2 truncate font-semibold">{s.name}</div>
-              <div className="mt-6 text-sm">{d?.now ?? 0}</div>
-              <div className="text-xs text-amo-muted">{money(d?.nowSum ?? 0, cur)}</div>
-              <div className="mt-4 rounded bg-gray-50 py-3">
-                <div className="text-3xl font-light">{d?.entered ?? 0}</div>
-                <div className="text-xs text-amo-muted">{money(d?.enteredSum ?? 0, cur)}</div>
-                {prev ? <div className="text-[11px] text-amo-blue">{Math.round(((d?.entered ?? 0) / prev) * 100)}% конверсия</div> : null}
-              </div>
-              <div className="mt-3 text-xs text-red-500">{d?.lost ?? 0} , {money(d?.lostSum ?? 0, cur)}</div>
-            </div>
-          );
-        })}
+      <div className="overflow-x-auto rounded border bg-white p-4">
+        <table className="w-full min-w-max border-separate border-spacing-x-3 text-center">
+          <thead>
+            <tr>
+              <th className="w-28" />
+              {openStages.map((s) => (
+                <th key={s.id} className="w-40 align-bottom font-semibold">
+                  <div className="h-1" style={{ background: s.color }} />
+                  <div className="mt-2 truncate">{s.name}</div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="pt-5 text-left align-middle">
+                <div className="text-sm font-semibold">Новые</div>
+                <div className="text-4xl font-light">{summary.created}</div>
+              </td>
+              {openStages.map((s) => (
+                <td key={s.id} className="pt-5 align-middle text-xs uppercase text-amo-muted" />
+              ))}
+            </tr>
+            <tr>
+              <td className="py-2 text-left text-xs uppercase text-amo-muted">Сейчас</td>
+              {openStages.map((s) => (
+                <td key={s.id} className="py-2">
+                  <div className="text-sm">{data[s.id]?.now ?? 0}</div>
+                  <div className="text-xs text-amo-muted">{money(data[s.id]?.nowSum ?? 0, cur)}</div>
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <td className="py-2 text-left text-xs uppercase text-amo-muted">Перешли в этап</td>
+              {openStages.map((s, i) => {
+                const d = data[s.id];
+                const prev = i > 0 ? data[openStages[i - 1].id]?.entered : null;
+                return (
+                  <td key={s.id} className="rounded bg-gray-50 py-3">
+                    <div className="text-3xl font-light">{d?.entered ?? 0}</div>
+                    <div className="text-xs text-amo-muted">{money(d?.enteredSum ?? 0, cur)}</div>
+                    {prev ? <div className="text-[11px] text-amo-blue">{Math.min(100, Math.round(((d?.entered ?? 0) / prev) * 100))}% конверсия</div> : null}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <td className="py-2 text-left text-xs uppercase text-amo-muted">Потерянные</td>
+              {openStages.map((s) => (
+                <td key={s.id} className="py-2 text-xs text-red-500">
+                  {data[s.id]?.lost ?? 0} · {money(data[s.id]?.lostSum ?? 0, cur)}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
       </div>
       <Funnel stages={openStages} data={data} cur={cur} />
       <div className="mt-4 grid max-w-3xl grid-cols-2 gap-4">
@@ -131,7 +165,8 @@ export function PipelineReport() {
 function Funnel({ stages, data, cur }: { stages: { id: number; name: string; color: string }[]; data: Record<number, { entered: number; enteredSum: number }>; cur: string }) {
   const [mode, setMode] = useState<'count' | 'sum'>('count');
   const val = (id: number) => (mode === 'count' ? data[id]?.entered ?? 0 : data[id]?.enteredSum ?? 0);
-  const first = Math.max(1, val(stages[0]?.id ?? 0));
+  // База — мәні бар бірінші этап (бос «Неразобранное» 200% бермеуі үшін)
+  const first = Math.max(1, ...stages.map((x) => val(x.id)));
   return (
     <div className="mt-4 rounded border bg-white p-4">
       <div className="mb-3 flex justify-end gap-4 text-xs font-bold uppercase">
@@ -139,7 +174,7 @@ function Funnel({ stages, data, cur }: { stages: { id: number; name: string; col
         <button onClick={() => setMode('count')} className={mode === 'count' ? 'border-b-2 border-amo-blue' : 'text-amo-muted'}>По количеству</button>
       </div>
       {stages.map((s) => {
-        const pct = Math.round((val(s.id) / first) * 100);
+        const pct = Math.min(100, Math.round((val(s.id) / first) * 100));
         return (
           <div key={s.id} className="mb-1.5 flex items-center gap-3 text-sm">
             <span className="w-14 text-right text-lg font-light">{pct}%</span>

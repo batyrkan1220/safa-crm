@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -132,7 +133,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   }
 
   async function remove() {
-    if (!confirm('Удалить запись? Её можно будет восстановить из «Удаленные».')) return;
+    if (!(await amoConfirm('Удалить запись? Её можно будет восстановить из «Удаленные».'))) return;
     await sb().from(TABLE[entity]).update({ deleted_at: new Date().toISOString() }).eq('id', rec.id);
     router.back();
   }

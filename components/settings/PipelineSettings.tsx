@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -250,7 +251,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
           </div>
           <div className="flex-1" />
           {dirty && <span className="mr-4 text-xs text-amber-600">Есть несохраненные изменения</span>}
-          <button onClick={() => { if (!dirty || confirm('Выйти без сохранения?')) router.push(`/leads/pipeline/${pipelineId}`); }} className="px-4 text-sm text-amo-muted hover:text-amo-text">Выйти</button>
+          <button onClick={async () => { if (!dirty || (await amoConfirm('Выйти без сохранения?', 'Выйти'))) router.push(`/leads/pipeline/${pipelineId}`); }} className="px-4 text-sm text-amo-muted hover:text-amo-text">Выйти</button>
           <Button className="mr-4" variant={dirty ? 'primary' : 'default'} disabled={saving} onClick={saveAll}>Сохранить</Button>
         </div>
         <div className="flex flex-1 overflow-hidden">
@@ -378,7 +379,7 @@ function PipelinesMenu({ currentId, onClose }: { currentId: number; onClose: () 
   async function remove(id: number) {
     const { count } = await sb().from('leads').select('id', { count: 'exact', head: true }).eq('pipeline_id', id).is('deleted_at', null);
     if (count) return alert(`В воронке ${count} сделок. Перенесите их или отправьте воронку в архив.`);
-    if (!confirm('Удалить воронку?')) return;
+    if (!(await amoConfirm('Удалить воронку?'))) return;
     await sb().from('pipelines').delete().eq('id', id);
     setEditing(null);
     if (id === currentId) router.push('/settings/pipelines');

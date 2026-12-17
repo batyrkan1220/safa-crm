@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { amoConfirm } from '@/lib/confirm';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
@@ -109,7 +110,7 @@ export function TagsSettings() {
             <div key={t.id} className="flex items-center gap-2 border-b py-1.5">
               <Input defaultValue={t.name} onBlur={async (e) => { await sb().from('tags').update({ name: e.target.value }).eq('id', t.id); router.refresh(); }} />
               <span className="w-20 text-right text-sm text-amo-muted">{counts[t.id] ?? 0}</span>
-              <button className="text-red-500" onClick={async () => { if (confirm('Удалить тег у всех записей?')) { await sb().from('tags').delete().eq('id', t.id); load(); router.refresh(); } }}>×</button>
+              <button className="text-red-500" onClick={async () => { if (await amoConfirm('Удалить тег у всех записей?')) { await sb().from('tags').delete().eq('id', t.id); load(); router.refresh(); } }}>×</button>
             </div>
           ))}
         </Card>

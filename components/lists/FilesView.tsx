@@ -1,4 +1,5 @@
 'use client';
+import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
@@ -42,7 +43,7 @@ export function FilesView() {
     load();
   }
   async function remove(f: CrmFile) {
-    if (!confirm('Удалить файл?')) return;
+    if (!(await amoConfirm('Удалить файл?'))) return;
     await sb().from('files').update({ deleted_at: new Date().toISOString() }).eq('id', f.id);
     load();
   }

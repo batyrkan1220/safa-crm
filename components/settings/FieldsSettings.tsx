@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { amoConfirm } from '@/lib/confirm';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
@@ -41,7 +42,7 @@ export function FieldsSettings() {
     router.refresh();
   }
   async function remove(id: number) {
-    if (!confirm('Удалить поле? Значения в записях останутся в истории.')) return;
+    if (!(await amoConfirm('Удалить поле? Значения в записях останутся в истории.'))) return;
     await sb().from('custom_fields').delete().eq('id', id);
     setEdit(null);
     load();
