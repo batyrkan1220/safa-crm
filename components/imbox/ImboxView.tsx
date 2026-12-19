@@ -110,8 +110,13 @@ export function ImboxView() {
   /** Shift / Cmd(Ctrl) арқылы белгіленген чаттар — тек санын көрсету үшін, әрекетсіз */
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const anchor = useRef<number | null>(null);
+  /** «Массовые действия» режимі: әр чаттың жанында құсбелгі, басқанда чат ашылмай белгіленеді */
+  const [bulk, setBulk] = useState(false);
+  /** «Прочитано» болған чаттар — сүзгіге сай болмаса да, қойынды ауыстырғанша тізімде қалады */
+  const keep = useRef<Set<number>>(new Set());
+  const listNow = useRef<Conv[]>([]);
   // Сүзгі не іздеу өзгерсе — белгілеу тазаланады
-  useEffect(() => { setPicked(new Set()); anchor.current = null; }, [filter, search]);
+  useEffect(() => { setPicked(new Set()); anchor.current = null; keep.current = new Set(); }, [filter, search]);
   const [now, setNow] = useState(() => Date.now());
   const fRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -193,10 +198,19 @@ export function ImboxView() {
     const { data, count } = await qb.limit(limit);
     if (my !== seq.current) return; // ескі жауап — жаңасын бұзбасын
     let rows: Conv[] = data ?? [];
+    // Оқылды деп белгіленген чаттар тізімнен жоғалмасын (орнында қалады)
+    if (keep.current.size) {
+      const have = new Set(rows.map((x) => x.id));
+      rows = [...rows];
+      listNow.current.forEach((old, idx) => {
+        if (keep.current.has(old.id) && !have.has(old.id)) rows.splice(Math.min(idx, rows.length), 0, { ...old, needs_reply: false });
+      });
+    }
     if (filter.sort === 'favorites') rows = [...rows].sort((a, b) => Number(favIds.includes(b.id)) - Number(favIds.includes(a.id)));
     setFavs(favIds);
     setWaiting(wcount ?? 0);
     setList(rows);
+    listNow.current = rows;
     setTotal(count ?? 0);
     setLoading(false);
     setSel((s) => {
@@ -283,7 +297,7 @@ export function ImboxView() {
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setFOpen(false); setPicked(new Set()); }
+      if (e.key === 'Escape') { setFOpen(false); setPicked(new Set()); setBulk(false); }
       const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '');
       if (e.key === '/' && !typing) { e.preventDefault(); searchRef.current?.focus(); return; }
       if (!e.altKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
@@ -318,11 +332,24 @@ export function ImboxView() {
   }
   /** «Ответ не требуется» — клиентке жазбай-ақ чатты күту тізімінен шығару */
   async function markAnswered(c: Conv) {
+    keep.current.add(c.id);
     setList((l) => l.map((x) => (x.id === c.id ? { ...x, needs_reply: false } : x)));
     setSel((s) => (s?.id === c.id ? { ...s, needs_reply: false } : s));
     await ok(sb().from('conversations').update({ needs_reply: false }).eq('id', c.id));
     load();
   }
+  /** Белгіленген чаттарды «Прочитано» — тізімнен жоғалмайды, тек оқылды болады */
+  async function markRead(ids: number[]) {
+    if (!ids.length) return;
+    ids.forEach((id) => keep.current.add(id));
+    setList((l) => l.map((x) => (ids.includes(x.id) ? { ...x, needs_reply: false } : x)));
+    setSel((s) => (s && ids.includes(s.id) ? { ...s, needs_reply: false } : s));
+    setWaiting((w) => Math.max(0, w - list.filter((x) => ids.includes(x.id) && x.needs_reply).length));
+    for (let i = 0; i < ids.length; i += 200) await ok(sb().from('conversations').update({ needs_reply: false }).in('id', ids.slice(i, i + 200)));
+    setPicked(new Set());
+    load();
+  }
+  function exitBulk() { setBulk(false); setPicked(new Set()); anchor.current = null; }
   async function changeStage(c: Conv, stageId: number) {
     setSel((s) => (s?.id === c.id && s.lead ? { ...s, lead: { ...s.lead, stage_id: stageId } } : s));
     await ok(sb().from('leads').update({ stage_id: stageId }).eq('id', c.lead.id));
@@ -374,6 +401,7 @@ export function ImboxView() {
             <Dropdown trigger={<button className="p-1 text-amo-muted" title="Ещё"><IconDots size={20} /></button>}>
               {(close) => (
                 <>
+                  <MenuItem onClick={() => { setBulk(true); setPicked(new Set()); close(); }}>☑ Массовые действия</MenuItem>
                   <MenuItem onClick={() => { toggleMute(); close(); }}>{mute ? '🔔 Включить звук' : '🔕 Отключить звук'}</MenuItem>
                   <div className="px-4 py-1 text-xs text-amo-muted">Сортировка</div>
                   {([['new', 'Сначала новые'], ['unanswered', 'Сначала неотвеченные'], ['favorites', 'Сначала избранные']] as [F['sort'], string][]).map(([k, l]) => (
@@ -460,12 +488,28 @@ export function ImboxView() {
           )}
         </div>
 
-        {picked.size > 0 && (
-          <div className="flex items-center gap-2 border-b border-amo-blue/40 bg-amo-blue/10 px-3 py-2 text-[13px]">
-            <span className="flex-1 font-semibold text-amo-link">Выбрано: {picked.size}</span>
-            <button onClick={() => setPicked(new Set())} className="text-amo-muted hover:text-amo-text" title="Снять выделение (Esc)">× Снять</button>
-          </div>
-        )}
+        {(bulk || picked.size > 0) && (() => {
+          const all = list.length > 0 && list.every((x) => picked.has(x.id));
+          const unread = list.filter((x) => picked.has(x.id) && x.needs_reply).length;
+          return (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amo-blue/40 bg-amo-blue/10 px-3 py-2 text-[13px]">
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(list.map((x) => x.id)))} />
+                Все
+              </label>
+              <span className="flex-1 font-semibold text-amo-link">Выбрано: {picked.size}</span>
+              <button
+                disabled={!picked.size}
+                onClick={() => markRead([...picked])}
+                title={unread ? `Непрочитанных среди выбранных: ${unread}` : undefined}
+                className="rounded bg-amo-blue px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40"
+              >
+                ✓ Прочитано{unread ? ` (${unread})` : ''}
+              </button>
+              <button onClick={exitBulk} className="text-amo-muted hover:text-amo-text" title="Выйти (Esc)">× Отмена</button>
+            </div>
+          );
+        })()}
         <div ref={listRef} className="flex-1 overflow-y-auto">
           {loading && !list.length && (
             <div className="space-y-px">
@@ -500,6 +544,11 @@ export function ImboxView() {
                 onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); /* мәтін белгіленіп кетпесін */ }}
                 onClick={(e) => {
                   const idx = list.findIndex((x) => x.id === c.id);
+                  if (bulk && !e.shiftKey) {
+                    anchor.current = idx;
+                    setPicked((p) => { const n = new Set(p); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; });
+                    return;
+                  }
                   if (e.shiftKey) {
                     // Shift: соңғы басылған чаттан осыған дейінгі аралық
                     const from = anchor.current ?? list.findIndex((x) => x.id === sel?.id);
@@ -523,6 +572,9 @@ export function ImboxView() {
                 )}
               >
                 {c.needs_reply && !on && <span className="absolute inset-y-0 left-0 w-[3px] bg-green-500" />}
+                {bulk && (
+                  <input type="checkbox" readOnly checked={picked.has(c.id)} className="pointer-events-none mt-3 shrink-0" />
+                )}
                 <div className="relative h-10 w-10 shrink-0">
                   <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={40} url={c.avatar_url} />
                   <span className="absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-amo-panel">
