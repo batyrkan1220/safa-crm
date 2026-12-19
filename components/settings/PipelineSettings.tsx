@@ -136,7 +136,8 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
     setSaving(true);
     const supabase = sb();
     try {
-      await ok(supabase.from('pipelines').update({ name: pipe.name, unsorted_enabled: pipe.unsorted_enabled }).eq('id', pipelineId));
+      // Атау тек воронкалар мәзірінде өзгереді — мұнда тек баптау сақталады (ескі атауды қайта жазбау үшін)
+      await ok(supabase.from('pipelines').update({ unsorted_enabled: pipe.unsorted_enabled }).eq('id', pipelineId));
       const open = stages.filter((s) => !s._deleted && s.kind === 'open').sort((a, b) => a.sort - b.sort);
       for (const [i, s] of open.entries()) {
         const row = { name: s.name.trim() || 'Новый этап', color: s.color, hint: s.hint, sort: i + 1 };
@@ -254,7 +255,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
             <button onClick={() => setPipesOpen((o) => !o)} className="flex flex-1 items-center justify-between font-bold uppercase">
               {pipe?.name} <span className="text-amo-muted">▾</span>
             </button>
-            {pipesOpen && <PipelinesMenu currentId={pipelineId} onClose={() => setPipesOpen(false)} />}
+            {pipesOpen && <PipelinesMenu currentId={pipelineId} onClose={() => setPipesOpen(false)} onRenamed={(id, name) => id === pipelineId && setPipe((p: any) => ({ ...p, name }))} />}
           </div>
           <div className="flex-1" />
           {dirty && <span className="mr-4 text-xs text-amber-600">Есть несохраненные изменения</span>}
@@ -368,13 +369,16 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
 }
 
 /** Воронкалар тізімі: қарындаш → атауын өзгерту, архив, жою, ✓; «Добавить воронку» */
-function PipelinesMenu({ currentId, onClose }: { currentId: number; onClose: () => void }) {
+function PipelinesMenu({ currentId, onClose, onRenamed }: { currentId: number; onClose: () => void; onRenamed?: (id: number, name: string) => void }) {
   const refs = useRefs();
   const router = useRouter();
   const [editing, setEditing] = useState<number | null>(null);
   const [name, setName] = useState('');
   async function rename(id: number) {
-    await ok(sb().from('pipelines').update({ name }).eq('id', id));
+    const n = name.trim();
+    if (!n) return;
+    await ok(sb().from('pipelines').update({ name: n }).eq('id', id));
+    onRenamed?.(id, n); // тақырып бірден жаңарады, «Сохранить» ескі атауды қайта жазбайды
     setEditing(null);
     router.refresh();
   }
