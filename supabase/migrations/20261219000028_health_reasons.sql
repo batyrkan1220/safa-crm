@@ -43,10 +43,10 @@ begin
   -- 4) Жіберілмеген хабарлар
   select count(*) into v_n from messages where status = 'error' and created_at > now() - interval '24 hours';
   -- Себептері: жиі кездесетін 3 қате мәтіні (Wazzup-тың өз түсіндірмесі)
-  select string_agg(r, '; ') into v_reasons from (
-    select coalesce(nullif(trim(error), ''), 'причина не указана') || ' — ' || count(*) r
+  select string_agg(reason || ' — ' || cnt, '; ' order by cnt desc) into v_reasons from (
+    select coalesce(nullif(trim(error), ''), 'причина не указана') reason, count(*) cnt
     from messages where status = 'error' and created_at > now() - interval '24 hours'
-    group by 1 order by count(*) desc limit 3) x;
+    group by coalesce(nullif(trim(error), ''), 'причина не указана') order by count(*) desc limit 3) x;
   out := out || jsonb_build_object('key','msg_errors', 'status', case when v_n > 0 then 'error' else 'ok' end,
     'title', 'Неотправленные сообщения клиентам (24 ч)',
     'detail', case when v_n > 0 then v_n || ' сообщ. не доставлено. Причины: ' || coalesce(v_reasons, '—') else 'Нет' end);
