@@ -9,6 +9,7 @@ import { EVENT_LABELS, type Call, type Conversation, type CrmEvent, type Message
 import { Button, Dropdown, MenuItem, StagePill } from '../ui';
 import { IconClock, IconNote, IconPhone, IconRobot } from '../icons';
 import { MessengerIcon } from '../MessengerIcon';
+import { startJob } from '@/lib/progress';
 
 type Item =
   | { kind: 'note'; at: string; data: Note }
@@ -23,6 +24,15 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
   const [convs, setConvs] = useState<Conversation[]>([]);
   const [mode, setMode] = useState<'chat' | 'note'>('note');
   const [text, setText] = useState('');
+  // Примечаниеге тіркелетін файлдар (Supabase Storage → crm-files)
+  const [files, setFiles] = useState<File[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const addFiles = (list: FileList | File[] | null) => {
+    if (!list) return;
+    const arr = Array.from(list).filter((f) => f.size <= 50 * 1024 * 1024);
+    if (arr.length < Array.from(list).length) alert('Файл больше 50 МБ не загружается');
+    if (arr.length) { setFiles((x) => [...x, ...arr]); setMode('note'); }
+  };
   const [convId, setConvId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [templates, setTemplates] = useState<{ id: number; name: string; body: string }[]>([]);
@@ -91,12 +101,33 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
   }, [convs, entity, entityId]);
 
   async function submit() {
-    if (!text.trim()) return;
+    if (!text.trim() && !(mode === 'note' && files.length)) return;
     setBusy(true);
     const supabase = sb();
     try {
       if (mode === 'note') {
-        await supabase.from('notes').insert({ entity, entity_id: entityId, body: text, created_by: refs.me.id });
+        // Файлдар алдымен жүктеледі, сосын примечание сол файлдармен сақталады
+        const attached: { id: number; path: string; name: string; mime: string | null; size: number }[] = [];
+        if (files.length) {
+          const { uploadFile } = await import('@/lib/crud');
+          const total = files.reduce((a, f) => a + f.size, 0);
+          const job = total > 2 * 1024 * 1024 || files.length > 3 ? startJob(`Загрузка файлов · ${files.length}`, files.length) : null;
+          try {
+            for (const f of files) {
+              const row: any = await uploadFile(f, entity, entityId, 'note');
+              attached.push({ id: row.id, path: row.storage_path, name: row.name, mime: row.mime, size: row.size });
+              job?.add(1);
+            }
+            job?.finish(`Загружено файлов: ${attached.length}`);
+          } catch (e: any) {
+            job?.fail(e?.message ?? 'Ошибка загрузки');
+            alert('Не удалось загрузить файл: ' + (e?.message ?? ''));
+            return;
+          }
+        }
+        const { error } = await supabase.from('notes').insert({ entity, entity_id: entityId, body: text, created_by: refs.me.id, params: attached.length ? { files: attached } : {} });
+        if (error) { alert(error.message); return; }
+        setFiles([]);
       } else if (mode === 'chat' && convId) {
         const r = await fetch('/api/messages/send', {
           method: 'POST',
@@ -192,7 +223,11 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
       </div>
 
 
-      <div className="m-4 mt-2 rounded border border-amo-border bg-white p-3">
+      <div
+        className="m-4 mt-2 rounded border border-amo-border bg-white p-3"
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+        onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } }}
+      >
         <div className="mb-2 flex flex-wrap items-center gap-1 text-sm">
           <Dropdown align="left" trigger={<button className="link">{mode === 'chat' ? 'Чат' : 'Примечание'}</button>}>
             {(close) => (
@@ -224,6 +259,7 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
           onKeyDown={(e) => {
             // Чатта Enter — жіберу, Shift+Enter — жаңа жол; примечаниеде Ctrl/⌘+Enter
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (mode === 'chat' && !e.shiftKey))) {
@@ -235,14 +271,36 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
           placeholder={mode === 'chat' ? 'Сообщение клиенту… (Enter — отправить, Shift+Enter — новая строка)' : 'введите текст ...'}
           className="w-full resize-y text-sm outline-none"
         />
-        {text && (
-          <div className="mt-2 flex gap-2">
-            <Button variant="primary" disabled={busy} onClick={submit}>
-              {mode === 'chat' ? 'Отправить' : 'Добавить'}
-            </Button>
-            <Button variant="ghost" onClick={() => setText('')}>Отменить</Button>
+        {mode === 'note' && files.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {files.map((f, i) => (
+              <span key={i} className="inline-flex max-w-[240px] items-center gap-1.5 rounded-md border border-amo-border bg-amo-bg px-2 py-1 text-xs">
+                <span>{fileIcon(f.type, f.name)}</span>
+                <span className="truncate">{f.name}</span>
+                <span className="shrink-0 text-amo-muted">{fmtSize(f.size)}</span>
+                <button onClick={() => setFiles((x) => x.filter((_, j) => j !== i))} className="shrink-0 text-amo-muted hover:text-red-500" title="Убрать">×</button>
+              </span>
+            ))}
           </div>
         )}
+        <div className="mt-2 flex items-center gap-2">
+          {mode === 'note' && (
+            <>
+              <input ref={fileInput} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+              <button onClick={() => fileInput.current?.click()} title="Прикрепить файл (можно перетащить или вставить из буфера)" className="inline-flex items-center gap-1 rounded-md border border-amo-border px-2 py-1 text-xs text-amo-muted transition hover:border-amo-link hover:text-amo-link">
+                📎 Файл
+              </button>
+            </>
+          )}
+          {(text || (mode === 'note' && files.length > 0)) && (
+            <>
+              <Button variant="primary" disabled={busy} onClick={submit}>
+                {busy ? 'Сохранение…' : mode === 'chat' ? 'Отправить' : 'Добавить'}
+              </Button>
+              <Button variant="ghost" onClick={() => { setText(''); setFiles([]); }}>Отменить</Button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -315,7 +373,8 @@ function FeedItem({ item, avatar }: { item: Item; avatar?: string | null }) {
           <div className="text-[11.5px] text-amo-muted">
             <b className="font-semibold text-amber-600">Примечание</b> · {time(n.created_at)} · {refs.userName(n.created_by)}
           </div>
-          <div className="mt-0.5 whitespace-pre-wrap break-words text-amo-text">{n.body}</div>
+          {n.body && <div className="mt-0.5 whitespace-pre-wrap break-words text-amo-text">{n.body}</div>}
+          {Array.isArray((n.params as any)?.files) && <NoteFiles files={(n.params as any).files} />}
         </div>
       </div>
     );
@@ -432,4 +491,51 @@ function WabaTimer({ conv }: { conv?: Conversation }) {
   const h = Math.floor(left / 36e5), mi = Math.floor((left % 36e5) / 6e4), sec = Math.floor((left % 6e4) / 1e3);
   const pad = (n: number) => String(n).padStart(2, '0');
   return <span className="text-xs text-amo-link" title="Осталось времени в 24-часовом окне WABA">({pad(h)}:{pad(mi)}:{pad(sec)})</span>;
+}
+
+const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} МБ` : b >= 1024 ? `${Math.round(b / 1024)} КБ` : `${b} Б`);
+function fileIcon(mime?: string | null, name?: string) {
+  const m = mime ?? '';
+  if (m.startsWith('image/')) return '🖼';
+  if (m.startsWith('audio/')) return '🎵';
+  if (m.startsWith('video/')) return '🎬';
+  if (/pdf/.test(m) || /\.pdf$/i.test(name ?? '')) return '📄';
+  if (/sheet|excel|csv/.test(m) || /\.(xlsx?|csv)$/i.test(name ?? '')) return '📊';
+  if (/word|document/.test(m) || /\.docx?$/i.test(name ?? '')) return '📝';
+  return '📎';
+}
+
+/** Примечаниедегі файлдар: суреттер — кішкентай көрініс, қалғаны — жүктеп алу белгісі */
+function NoteFiles({ files }: { files: { path: string; name: string; mime: string | null; size: number }[] }) {
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  useEffect(() => {
+    sb().storage.from('crm-files').createSignedUrls(files.map((f) => f.path), 3600).then(({ data }: any) => {
+      const m: Record<string, string> = {};
+      (data ?? []).forEach((d: any) => d.signedUrl && (m[d.path] = d.signedUrl));
+      setUrls(m);
+    });
+  }, [files]);
+  const images = files.filter((f) => f.mime?.startsWith('image/'));
+  const others = files.filter((f) => !f.mime?.startsWith('image/'));
+  return (
+    <div className="mt-2 space-y-2">
+      {images.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {images.map((f) => (
+            <a key={f.path} href={urls[f.path] ?? '#'} target="_blank" rel="noreferrer" title={f.name} className="block overflow-hidden rounded-md border border-amo-border bg-amo-bg">
+              {urls[f.path] ? <img src={urls[f.path]} alt={f.name} className="h-24 w-24 object-cover transition hover:opacity-90" /> : <span className="block h-24 w-24 animate-pulse" />}
+            </a>
+          ))}
+        </div>
+      )}
+      {others.map((f) => (
+        <a key={f.path} href={urls[f.path] ?? '#'} target="_blank" rel="noreferrer" download={f.name} className="flex max-w-sm items-center gap-2 rounded-md border border-amo-border bg-amo-panel px-2.5 py-1.5 text-xs hover:border-amo-link">
+          <span className="text-base">{fileIcon(f.mime, f.name)}</span>
+          <span className="min-w-0 flex-1 truncate text-amo-link">{f.name}</span>
+          <span className="shrink-0 text-amo-muted">{fmtSize(f.size)}</span>
+          <span className="shrink-0 text-amo-muted">⤓</span>
+        </a>
+      ))}
+    </div>
+  );
 }
