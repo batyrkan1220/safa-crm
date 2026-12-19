@@ -35,6 +35,17 @@ function Inner() {
   const [tab, setTab] = useState<'open' | 'all'>('open');
   const [open, setOpen] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState<any[] | null>(null);
+  async function loadFailed() {
+    const { data } = await sb()
+      .from('messages')
+      .select('id, body, error, created_at, author_name, conversation:conversations(lead_id, contact_id, external_user_name, channel_label)')
+      .eq('status', 'error')
+      .gte('created_at', new Date(Date.now() - 864e5).toISOString())
+      .order('created_at', { ascending: false })
+      .limit(100);
+    setFailed(data ?? []);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -94,9 +105,30 @@ function Inner() {
                 >
                   {c.status === 'ok' ? '✓' : '!'}
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-amo-text">{c.title}</div>
                   <div className={clsx('text-xs', c.status === 'ok' ? 'text-amo-muted' : c.status === 'warn' ? 'text-amber-600' : 'text-red-500')}>{c.detail}</div>
+                  {c.key === 'msg_errors' && c.status !== 'ok' && (
+                    failed === null ? (
+                      <button onClick={loadFailed} className="mt-1 text-xs text-amo-link hover:underline">Показать сообщения</button>
+                    ) : (
+                      <div className="mt-2 max-h-80 divide-y divide-amo-border overflow-auto rounded-md border border-amo-border">
+                        {failed.map((m) => (
+                          <div key={m.id} className="px-2.5 py-1.5 text-xs">
+                            <div className="flex flex-wrap items-center gap-x-2 text-amo-muted">
+                              <span>{amoDate(m.created_at)}</span>
+                              <span>{m.author_name ?? '—'}</span>
+                              <span>→ {m.conversation?.external_user_name ?? '?'}</span>
+                              {m.conversation?.channel_label && <span>· {m.conversation.channel_label}</span>}
+                              {m.conversation?.lead_id && <a href={`/leads/${m.conversation.lead_id}`} className="text-amo-link hover:underline">сделка #{m.conversation.lead_id}</a>}
+                            </div>
+                            <div className="truncate text-amo-text">{m.body || '(файл)'}</div>
+                            <div className="text-red-500">{m.error || 'Причина не указана (сообщение отмечено Wazzup как ошибка)'}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  )}
                 </div>
               </div>
             ))}

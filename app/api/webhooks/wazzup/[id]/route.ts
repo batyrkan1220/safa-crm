@@ -26,8 +26,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!st.messageId) continue;
     await admin
       .from('messages')
-      .update({ status: STATUS[st.status] ?? st.status, ...(st.error ? { error: st.error.description ?? st.error.error } : {}) })
+      .update({ status: STATUS[st.status] ?? st.status, ...(st.status === 'error' ? { error: wzErrorText(st) } : {}) })
       .eq('external_id', st.messageId);
+    // Жеткізілмеген хабар — толық мәлімет журналға (себебін анықтау үшін)
+    if (st.status === 'error') await logServerError('wazzup', `Сообщение не доставлено: ${wzErrorText(st)}`, { status: st });
   }
 
   // Арна күйі (QR, телефон қолжетімсіз т.б.) — баптауда көрсету үшін
@@ -54,6 +56,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const text = m.text ?? (m.type === 'missing_call' ? '📞 Пропущенный звонок' : m.contentUri ? '' : `[${m.type}]`);
 
     if (m.isEcho) {
+      // Wazzup-тың өзі «error» деп белгілеген шығыс хабар
+      if (m.status === 'error') await logServerError('wazzup', `Исходящее не доставлено: ${wzErrorText(m)}`, { message: { id: m.messageId, status: m.status, error: m.error, chatType: m.chatType } });
       // Менеджер телефоннан/Wazzup-тан жазды — CRM-де бізден жіберілмесе, тарихқа қосамыз
       const { data: ex } = await admin.from('messages').select('id').eq('external_id', m.messageId).maybeSingle();
       if (ex) continue;
@@ -61,7 +65,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (!conv) continue;
       await admin.from('messages').insert({
         conversation_id: conv.id, direction: 'out', author_name: m.authorName ?? 'Wazzup', body: text, attachments,
-        status: STATUS[m.status] ?? 'sent', external_id: m.messageId,
+        status: STATUS[m.status] ?? 'sent', external_id: m.messageId, ...(m.status === 'error' ? { error: wzErrorText(m) } : {}),
       });
       continue;
     }
@@ -94,4 +98,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   if (failed) return new Response('retry', { status: 500 });
   return new Response('ok');
+}
+
+/** Wazzup қатесінің мәтіні: description / error / code — қайсысы бар болса */
+function wzErrorText(x: any): string {
+  const e = x?.error;
+  if (!e) return 'Wazzup не указал причину';
+  if (typeof e === 'string') return e;
+  return String(e.description ?? e.message ?? e.error ?? e.code ?? JSON.stringify(e)).slice(0, 300);
 }
