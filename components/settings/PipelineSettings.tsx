@@ -144,6 +144,12 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
       }
       for (const s of stages.filter((x) => x.kind !== 'open' && !x._new)) await supabase.from('stages').update({ name: s.name, color: s.color }).eq('id', s.id);
       for (const s of stages.filter((x) => x._deleted && !x._new)) {
+        // «Удаленные» сделкалар да этапқа байланысқан — этап өшпей тұрып бірінші этапқа көшіріледі (сделка жоғалмайды)
+        const firstOpen = (await supabase.from('stages').select('id').eq('pipeline_id', pipelineId).eq('kind', 'open').neq('id', s.id).order('sort').limit(1).maybeSingle()).data?.id;
+        if (firstOpen) {
+          const mv = await supabase.from('leads').update({ stage_id: firstOpen }).eq('stage_id', s.id);
+          if (mv.error) throw mv.error;
+        }
         const { error } = await supabase.from('stages').delete().eq('id', s.id);
         if (error) throw error;
       }

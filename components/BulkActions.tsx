@@ -1,5 +1,6 @@
 'use client';
 import { startJob } from '@/lib/progress';
+import { humanError } from '@/lib/errors';
 import { useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import { addTagsBulk } from '@/lib/crud';
@@ -63,10 +64,28 @@ export function BulkActions({
           job.add(batch.reduce((a, p) => a + p.length, 0));
         }
       };
-      const upd = (patch: Record<string, unknown>) => parallel(chunks(ids, 300), (part) => supabase.from(table).update(patch).in('id', part) as any);
+      // Нақты өзгерген жазбалар саналады (рұқсат жоқ жазбалар «өзгерді» деп көрсетілмейді)
+      let changed = 0;
+      const upd = async (patch: Record<string, unknown>) => {
+        await parallel(chunks(ids, 300), async (part) => {
+          const r = await supabase.from(table).update(patch).in('id', part).select('id');
+          changed += r.data?.length ?? 0;
+          return r as any;
+        });
+        n = changed;
+      };
       if (k === 'resp') {
         if (!val.user) throw new Error('Выберите ответственного');
-        await upd({ responsible_id: val.user });
+        if (entity === 'lead') {
+          // Сделканы басқа менеджерге беру — арнайы функция арқылы (тек «өз сделкасын көретін» менеджерде де жұмыс істейді)
+          let cnt = 0;
+          await parallel(chunks(ids, 300), async (part) => {
+            const r = await supabase.rpc('reassign_leads', { p_ids: part, p_user: val.user });
+            cnt += Number(r.data ?? 0);
+            return r as any;
+          });
+          n = cnt;
+        } else await upd({ responsible_id: val.user });
         // amo-дағыдай: ашық задачаларды да жаңа жауаптыға беру
         if (val.tasksToo === '1') {
           for (const part of chunks(ids)) {
@@ -133,10 +152,10 @@ export function BulkActions({
       }
       const label = { resp: 'Ответственный изменён', stage: 'Этап изменён', delete: 'Перемещено в «Удаленные»', task: 'Задачи поставлены', field: 'Поле изменено', tags: 'Теги обновлены', message: 'Сообщения отправлены' }[k!];
       setVal({});
-      job.finish(`${label}: ${n}`);
-      onDone(`${label}: ${n}`);
+      job.finish(`${label}: ${n}${n < ids.length && ["resp","stage","delete","field"].includes(k!) ? ` из ${ids.length} (на остальные нет прав)` : ""}`);
+      onDone(`${label}: ${n}${n < ids.length && ["resp","stage","delete","field"].includes(k!) ? ` из ${ids.length} (на остальные нет прав)` : ""}`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
+      const msg = humanError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
       job.fail(msg);
       setErr(msg);
       setKind(k);

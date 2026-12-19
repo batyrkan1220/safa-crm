@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
+import { humanError } from '@/lib/errors';
 import { useRouter } from 'next/navigation';
 import { FieldEditor } from '../settings/FieldEditor';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -67,10 +68,23 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   };
   async function saveDraft() {
     setEditingField(false);
-    const d = draftRef.current;
-    if (!Object.keys(d).length) return;
-    const { error } = await sb().from(TABLE[entity]).update(d).eq('id', rec.id);
-    if (error) return toast(error.message, true);
+    const all = draftRef.current;
+    if (!Object.keys(all).length) return;
+    // Жауаптыны ауыстыру сделкада — бөлек функция арқылы (менеджер өз сделкасын басқаға бере алады)
+    const { responsible_id, ...d } = all as Record<string, unknown>;
+    if (Object.keys(d).length) {
+      const { error } = await sb().from(TABLE[entity]).update(d).eq('id', rec.id);
+      if (error) return toast(humanError(error.message), true);
+    }
+    if (responsible_id !== undefined) {
+      if (entity === 'lead' && responsible_id) {
+        const { data, error } = await sb().rpc('reassign_leads', { p_ids: [rec.id], p_user: responsible_id });
+        if (error || !data) return toast(error ? humanError(error.message) : 'Недостаточно прав, чтобы сменить ответственного', true);
+      } else {
+        const { error } = await sb().from(TABLE[entity]).update({ responsible_id }).eq('id', rec.id);
+        if (error) return toast(humanError(error.message), true);
+      }
+    }
     setDraft({});
     setSaved({ ...recRef.current });
     setFeedKey((k) => k + 1);
@@ -134,7 +148,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   async function patch(p: Record<string, unknown>) {
     setRec((r: any) => ({ ...r, ...p }));
     const { error } = await sb().from(TABLE[entity]).update(p).eq('id', rec.id);
-    if (error) toast(error.message, true);
+    if (error) toast(humanError(error.message), true);
     else setFeedKey((k) => k + 1);
   }
   const setCustom = (key: string, v: unknown) => {

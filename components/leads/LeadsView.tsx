@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { humanError } from '@/lib/errors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
@@ -51,7 +52,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       let q = supabase.from('leads').select('*', { count: 'exact' });
       // stageIds пресеттің этап шектеуін алмастырады; mine/no_tasks/overdue/deleted сақталады
       q = (await applyFilter(supabase, q, 'lead', { ...filter, stageIds: [stage.id] }, ctx)).q;
-      const { data, count } = await q.order('created_at', { ascending: false }).range(offset, offset + PAGE - 1);
+      // Соңғы жылжытылған жоғарыда — ауыстырылған сделка бағанда міндетті түрде көрінеді
+      const { data, count } = await q.order('stage_changed_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).range(offset, offset + PAGE - 1);
       const rows: Row[] = data ?? [];
       if (!skipEnrich) {
         const x = await enrich(supabase, 'lead', rows.map((r) => r.id));
@@ -178,8 +180,9 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       return next;
     });
     const { error } = await sb().from('leads').update(patch).eq('id', leadId);
-    if (error) toast(error.message, true);
-    loadKanban();
+    if (error) toast(humanError(error.message), true);
+    loadKanban(); // қате болса да сделка өз орнына қайтады
+
   }
 
   // Неразобранное: «Принять» — бірінші ашық этапқа, жауапты — мен (егер бос болса); «Отклонить» — «Закрыто и не реализовано»
