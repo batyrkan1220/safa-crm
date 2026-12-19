@@ -334,11 +334,6 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   }
   const toggleSel = (id: number) => setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
 
-  async function deleteLead(leadId: number) {
-    await ok(sb().from('leads').update({ deleted_at: new Date().toISOString() }).eq('id', leadId));
-    loadKanban();
-  }
-
   async function loadMore(stage: Stage) {
     const res = await loadStage(stage, cols[stage.id]?.length ?? 0);
     setCols((c) => ({ ...c, [stage.id]: [...(c[stage.id] ?? []), ...res.rows] }));
@@ -571,23 +566,6 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
               </div>
             </div>
           ))}
-          {dragId && (
-            <div className="fixed bottom-0 left-[65px] right-0 z-40 flex h-20 text-sm font-bold uppercase text-white">
-              <div className="flex flex-1 items-center justify-center bg-gray-500" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); deleteLead(id); }}>
-                Удалить
-              </div>
-              {stages.filter((s) => s.kind === 'lost').map((s) => (
-                <div key={s.id} className="flex flex-1 items-center justify-center bg-red-400" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); moveLead(id, s.id); }}>
-                  {s.name}
-                </div>
-              ))}
-              {stages.filter((s) => s.kind === 'won').map((s) => (
-                <div key={s.id} className="flex flex-1 items-center justify-center bg-lime-500" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); moveLead(id, s.id); }}>
-                  {s.name}
-                </div>
-              ))}
-            </div>
-          )}
         </div>
         <KanbanScroller target={boardRef} deps={visibleStages.length} />
         <Modal open={cardCfgOpen} onClose={() => setCardCfgOpen(false)} title="Вид карточки" width={420}>
