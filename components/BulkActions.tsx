@@ -1,4 +1,5 @@
 'use client';
+import { startJob } from '@/lib/progress';
 import { useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import { addTagsBulk } from '@/lib/crud';
@@ -47,17 +48,23 @@ export function BulkActions({
     setErr('');
     const supabase = sb();
     let n = ids.length;
+    // Прогресс карточкасы: модаль жабылады, әрекет фонда пайызбен жүреді
+    const job = startJob(`${({ resp: 'Смена ответственного', stage: 'Смена этапа', delete: 'Удаление', task: 'Задачи', field: 'Изменение поля', tags: 'Теги', message: 'Рассылка сообщений' } as Record<string, string>)[kind!] ?? 'Массовое действие'} · ${ids.length}`, kind === 'message' ? 0 : ids.length);
+    const k = kind;
+    setKind(null);
     try {
       // Бөліктер 4-тен параллель жіберіледі — мыңдаған жазба да тез өзгереді
       const parallel = async <T,>(parts: T[][], fn: (p: T[]) => Promise<{ error: any }>) => {
         for (let i = 0; i < parts.length; i += 4) {
-          const rs = await Promise.all(parts.slice(i, i + 4).map(fn));
+          const batch = parts.slice(i, i + 4);
+          const rs = await Promise.all(batch.map(fn));
           const e = rs.find((r) => r.error)?.error;
           if (e) throw e;
+          job.add(batch.reduce((a, p) => a + p.length, 0));
         }
       };
       const upd = (patch: Record<string, unknown>) => parallel(chunks(ids, 300), (part) => supabase.from(table).update(patch).in('id', part) as any);
-      if (kind === 'resp') {
+      if (k === 'resp') {
         if (!val.user) throw new Error('Выберите ответственного');
         await upd({ responsible_id: val.user });
         // amo-дағыдай: ашық задачаларды да жаңа жауаптыға беру
@@ -67,13 +74,13 @@ export function BulkActions({
           }
         }
       }
-      if (kind === 'stage') {
+      if (k === 'stage') {
         if (!val.stage) throw new Error('Выберите этап');
         const st = refs.stage(Number(val.stage));
         await upd({ stage_id: Number(val.stage), ...(st?.kind === 'lost' && val.reason ? { loss_reason_id: Number(val.reason) } : {}) });
       }
-      if (kind === 'delete') await upd({ deleted_at: new Date().toISOString() });
-      if (kind === 'task') {
+      if (k === 'delete') await upd({ deleted_at: new Date().toISOString() });
+      if (k === 'task') {
         if (!val.due) throw new Error('Укажите срок задачи');
         for (const part of chunks(ids)) {
           const { error } = await supabase.from('tasks').insert(
@@ -90,7 +97,7 @@ export function BulkActions({
           if (error) throw error;
         }
       }
-      if (kind === 'field') {
+      if (k === 'field') {
         if (!val.field) throw new Error('Выберите поле');
         const v = val.value ?? '';
         if (val.field === '@price') await upd({ price: Number(v.replace(/\s/g, '')) || 0 });
@@ -104,15 +111,19 @@ export function BulkActions({
           for (const part of chunks(ids, 500)) {
             const { data, error } = await supabase.rpc('bulk_set_custom', { p_entity: entity, p_ids: part, p_key: key, p_value: json });
             if (error) throw error;
+            job.add(part.length);
             total += Number(data ?? 0);
           }
           n = total;
         }
       }
-      if (kind === 'tags') {
-        for (const part of chunks(ids)) await addTagsBulk(entity, part, (val.tags ?? '').split(','), val.mode === 'remove');
+      if (k === 'tags') {
+        for (const part of chunks(ids)) {
+          await addTagsBulk(entity, part, (val.tags ?? '').split(','), val.mode === 'remove');
+          job.add(part.length);
+        }
       }
-      if (kind === 'message') {
+      if (k === 'message') {
         const r = await fetch('/api/messages/bulk', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -120,12 +131,15 @@ export function BulkActions({
         });
         if (!r.ok) throw new Error('Не удалось отправить сообщения');
       }
-      const label = { resp: 'Ответственный изменён', stage: 'Этап изменён', delete: 'Перемещено в «Удаленные»', task: 'Задачи поставлены', field: 'Поле изменено', tags: 'Теги обновлены', message: 'Сообщения отправлены' }[kind!];
-      setKind(null);
+      const label = { resp: 'Ответственный изменён', stage: 'Этап изменён', delete: 'Перемещено в «Удаленные»', task: 'Задачи поставлены', field: 'Поле изменено', tags: 'Теги обновлены', message: 'Сообщения отправлены' }[k!];
       setVal({});
+      job.finish(`${label}: ${n}`);
       onDone(`${label}: ${n}`);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
+      const msg = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
+      job.fail(msg);
+      setErr(msg);
+      setKind(k);
     } finally {
       setBusy(false);
     }

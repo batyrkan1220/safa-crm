@@ -1,4 +1,5 @@
 'use client';
+import { startJob } from '@/lib/progress';
 import { useState } from 'react';
 import { createLead } from '@/lib/crud';
 import { useRefs } from '../RefsProvider';
@@ -40,7 +41,9 @@ export function ImportView() {
     const { setTags } = await import('@/lib/crud');
     const data = rows.slice(1);
     let ok = 0;
-    for (const r of data) {
+    let fail = 0;
+    const job = startJob(`Импорт сделок · ${data.length}`, data.length);
+    const one = async (r: string[]) => {
       const get = (k: string) => (map[k] !== undefined ? r[map[k]]?.trim() : undefined);
       try {
         const lead = await createLead({
@@ -57,10 +60,17 @@ export function ImportView() {
         if (tag) await setTags('lead', lead.id, [tag]);
         ok++;
       } catch {
-        /* жолды өткізіп жібереміз */
+        fail++; // жолды өткізіп жібереміз
       }
-      setProgress(`${ok} / ${data.length}`);
-    }
+      job.add(1);
+      setProgress(`${ok + fail} / ${data.length}`);
+    };
+    // 5 жол қатар — үлкен файл бірнеше есе тез жүктеледі
+    let i = 0;
+    await Promise.all(Array.from({ length: Math.min(5, data.length) }, async () => {
+      while (i < data.length) await one(data[i++]);
+    }));
+    job.finish(`Импортировано ${ok} из ${data.length}${fail ? ` · пропущено ${fail}` : ''}`);
     setProgress(`Готово: импортировано ${ok} из ${data.length}`);
   }
 

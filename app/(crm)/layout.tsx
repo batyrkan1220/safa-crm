@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import { ProgressHost, RouteProgress } from '@/components/ProgressHost';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { requireUser } from '@/lib/supabase/server';
@@ -41,6 +43,8 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   return (
     <RefsProvider value={refs}>
       <Sidebar menu={menu} counters={{ imbox: imbox.count ?? 0 }} />
+      <Suspense fallback={null}><RouteProgress /></Suspense>
+      <ProgressHost />
       <main className="ml-[65px] min-h-screen min-w-0 overflow-x-clip">{children}</main>
     </RefsProvider>
   );
