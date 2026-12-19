@@ -41,7 +41,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   return (
     <RefsProvider value={refs}>
       <Sidebar menu={menu} counters={{ imbox: imbox.count ?? 0 }} />
-      <main className="ml-[65px] min-h-screen">{children}</main>
+      <main className="ml-[65px] min-h-screen min-w-0 overflow-x-clip">{children}</main>
     </RefsProvider>
   );
 }

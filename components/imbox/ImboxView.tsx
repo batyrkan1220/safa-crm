@@ -91,7 +91,7 @@ export function ImboxView() {
     if (filter.sort === 'favorites') rows = [...rows].sort((a, b) => Number(favIds.includes(b.id)) - Number(favIds.includes(a.id)));
     setList(rows);
     setTotal(count ?? 0);
-    setSel((s) => (s ? rows.find((r) => r.id === s.id) ?? s : rows[0] ?? null));
+    setSel((s) => (s ? rows.find((r) => r.id === s.id) ?? s : typeof window !== 'undefined' && window.innerWidth < 768 ? null : rows[0] ?? null));
   }, [filter, refs.me.id]);
 
   useEffect(() => {
@@ -148,8 +148,8 @@ export function ImboxView() {
   const stage = sel?.lead ? refs.stage(sel.lead.stage_id) : undefined;
 
   return (
-    <div className="flex h-screen">
-      <div className="flex w-[365px] shrink-0 flex-col border-r border-amo-border bg-white">
+    <div className="flex h-screen min-w-0">
+      <div className={clsx('w-full shrink-0 flex-col border-r border-amo-border bg-white md:flex md:w-[365px]', sel ? 'hidden' : 'flex')}>
         <div className="relative flex h-16 items-center gap-2 border-b px-4" ref={fRef}>
           <button onClick={() => setFOpen((o) => !o)} className="flex flex-1 items-center gap-2 text-amo-muted">
             <IconFilter size={18} /> Фильтр
@@ -168,8 +168,8 @@ export function ImboxView() {
             )}
           </Dropdown>
           {fOpen && (
-            <div className="absolute left-0 top-16 z-40 flex w-[560px] rounded-b border bg-white shadow-xl">
-              <div className="w-48 border-r py-2">
+            <div className="absolute left-0 top-16 z-40 flex w-[min(560px,calc(100vw-75px))] rounded-b border bg-white shadow-xl">
+              <div className="w-36 shrink-0 border-r py-2 sm:w-48">
                 {PRESETS.map(([k, l]) => (
                   <button key={k} onClick={() => { setFilter({ preset: k, status: k === 'open' ? 'open' : 'all', sort: filter.sort }); setFOpen(false); }} className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-50', filter.preset === k && 'font-semibold text-amo-blue')}>
                     {l}
@@ -225,24 +225,25 @@ export function ImboxView() {
           ))}
         </div>
       </div>
-      <div className="flex flex-1 flex-col">
+      <div className={clsx('min-w-0 flex-1 flex-col', sel ? 'flex' : 'hidden md:flex')}>
         {sel ? (
           <>
-            <div className="flex h-16 items-center gap-4 bg-[#2b3e50] px-6 text-white">
+            <div className="flex h-16 items-center gap-2 bg-[#2b3e50] px-3 text-white md:gap-4 md:px-6">
+              <button onClick={() => setSel(null)} className="shrink-0 px-1 text-2xl leading-none md:hidden" title="К списку">‹</button>
               {sel.lead ? (
-                <Link href={`/leads/${sel.lead.id}`} className="truncate text-xl font-bold hover:underline">{sel.lead.name}</Link>
+                <Link href={`/leads/${sel.lead.id}`} className="min-w-0 truncate text-base font-bold hover:underline md:text-xl">{sel.lead.name}</Link>
               ) : (
-                <span className="truncate text-xl font-bold">{sel.contact?.name ?? sel.external_user_name}</span>
+                <span className="min-w-0 truncate text-base font-bold md:text-xl">{sel.contact?.name ?? sel.external_user_name}</span>
               )}
               {sel.channel_label && (
-                <span className="flex shrink-0 items-center gap-1.5 rounded border border-white/30 px-2 py-0.5 text-sm">
+                <span className="hidden shrink-0 items-center gap-1.5 rounded border border-white/30 px-2 py-0.5 text-sm lg:flex">
                   <MessengerIcon messenger={sel.messenger} size={14} /> {sel.channel_label}
                 </span>
               )}
               <div className="flex-1" />
               {stage && (
-                <div className="w-64">
-                  <div className="text-xs text-white/50">{refs.pipeline(stage.pipeline_id)?.name}{sel.lead?.stage_changed_at && <span className="ml-1">· {daysAgo(sel.lead.stage_changed_at)}</span>}</div>
+                <div className="w-32 shrink-0 sm:w-48 md:w-64">
+                  <div className="truncate text-xs text-white/50">{refs.pipeline(stage.pipeline_id)?.name}{sel.lead?.stage_changed_at && <span className="ml-1">· {daysAgo(sel.lead.stage_changed_at)}</span>}</div>
                   <select
                     className="w-full bg-transparent font-semibold outline-none"
                     value={stage.id}

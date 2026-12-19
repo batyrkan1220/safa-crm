@@ -70,6 +70,23 @@ export async function findOrCreateContact(opts: { name?: string; phone?: string;
   return data;
 }
 
+const MSG_NAMES: Record<string, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', instagram: 'Instagram', viber: 'Viber', vk: 'VK', avito: 'Avito', facebook: 'Facebook' };
+/** Чат дереккөзінің атауы — DB-дағы chat_source_name() функциясымен бірдей */
+export function chatSourceName(channelKind: string, messenger?: string | null, label?: string | null) {
+  const m = (messenger ?? '').toLowerCase();
+  return [channelKind === 'wazzup' ? 'Wazzup' : null, m ? MSG_NAMES[m] ?? m[0].toUpperCase() + m.slice(1) : null, label?.trim() || null].filter(Boolean).join(' · ');
+}
+
+/** Дереккөзді аты бойынша табу, жоқ болса жасау */
+async function sourceIdByName(name: string, channelId?: number | null): Promise<number | null> {
+  if (!name) return null;
+  const admin = sbAdmin();
+  const { data } = await admin.from('lead_sources').select('id').eq('name', name).limit(1).maybeSingle();
+  if (data) return data.id;
+  const { data: created } = await admin.from('lead_sources').insert({ name, kind: 'chat', channel_id: channelId ?? null }).select('id').single();
+  return created?.id ?? null;
+}
+
 /** Дубль бақылауымен сделка табу немесе жасау */
 export async function findOrCreateLead(opts: {
   contactId: number;
@@ -77,6 +94,8 @@ export async function findOrCreateLead(opts: {
   name: string;
   channelId?: number | null;
   sourceKind?: string;
+  /** Нақты дереккөз атауы (мысалы «Wazzup · WhatsApp · 7747...»): жоқ болса жасалады */
+  sourceName?: string;
   unsortedCategory?: 'phone' | 'chat' | 'form' | 'email';
   price?: number;
   custom?: Record<string, unknown>;
@@ -105,12 +124,18 @@ export async function findOrCreateLead(opts: {
             .update({ custom: { ...lead.custom, ...(opts.custom ?? {}) }, utm: { ...lead.utm, ...(opts.utm ?? {}) }, ...(opts.price ? { price: opts.price } : {}) })
             .eq('id', lead.id);
         }
+        // Бұрынғы сделкада дереккөз бос болса — толтырамыз
+        if (!lead.source_id && opts.sourceName) {
+          const sid = await sourceIdByName(opts.sourceName, opts.channelId);
+          if (sid) await admin.from('leads').update({ source_id: sid }).eq('id', lead.id);
+        }
         return { lead, created: false };
       }
     }
   }
   const stageId = await entryStage(opts.pipelineId);
-  const { data: src } = opts.sourceKind ? await admin.from('lead_sources').select('id').eq('kind', opts.sourceKind).limit(1).maybeSingle() : { data: null };
+  const named = opts.sourceName ? await sourceIdByName(opts.sourceName, opts.channelId) : null;
+  const { data: src } = named ? { data: { id: named } } : opts.sourceKind ? await admin.from('lead_sources').select('id').eq('kind', opts.sourceKind).limit(1).maybeSingle() : { data: null };
   const responsible = opts.responsibleId ?? (opts.pickResp ? await opts.pickResp() : await pickResponsible());
   const { data: lead } = await admin
     .from('leads')
@@ -169,6 +194,7 @@ export async function handleInbound(m: InboundMessage) {
       name: `Заявка от (${m.userName || m.phone || m.chatId})`,
       channelId: m.channel.id,
       sourceKind: 'chat',
+      sourceName: chatSourceName(String(m.channel.kind), m.messengerKey, m.channelLabel) || m.channel.name, 
       unsortedCategory: 'chat',
     });
     const { data } = await admin
@@ -187,7 +213,7 @@ export async function handleInbound(m: InboundMessage) {
     const { data: st } = lead ? await admin.from('stages').select('kind').eq('id', lead.stage_id).single() : { data: null };
     if (!lead || lead.deleted_at || st?.kind === 'won' || st?.kind === 'lost') {
       const { lead: nl } = await findOrCreateLead({
-        contactId: conv.contact_id, pipelineId: m.pipelineId ?? m.channel.pipeline_id, name: `Заявка от (${m.userName || m.chatId})`, channelId: m.channel.id, sourceKind: 'chat', unsortedCategory: 'chat',
+        contactId: conv.contact_id, pipelineId: m.pipelineId ?? m.channel.pipeline_id, name: `Заявка от (${m.userName || m.chatId})`, channelId: m.channel.id, sourceKind: 'chat', sourceName: chatSourceName(String(m.channel.kind), m.messengerKey, m.channelLabel) || m.channel.name, unsortedCategory: 'chat',
         pickResp: m.responsiblePool?.length ? () => pickResponsible(m.responsiblePool, m.rrKey) : undefined,
       });
       if (nl) await admin.from('conversations').update({ lead_id: nl.id }).eq('id', conv.id);

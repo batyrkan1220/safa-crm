@@ -167,8 +167,8 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   ];
 
   return (
-    <div className="flex h-screen">
-      <div className="flex w-[400px] shrink-0 flex-col overflow-y-auto border-r border-amo-border bg-white">
+    <div className="flex min-w-0 flex-col md:h-screen md:flex-row">
+      <div className="flex w-full shrink-0 flex-col border-amo-border bg-white md:w-[400px] md:overflow-y-auto md:border-r">
         <div className="bg-[#2b3e50] px-6 pb-4 pt-4 text-white">
           <div className="flex items-center gap-2">
             <button onClick={() => router.back()} className="text-white/60 hover:text-white">
@@ -394,7 +394,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
         )}
       </div>
 
-      <div className="flex-1">
+      <div className="h-[85vh] min-w-0 flex-1 md:h-auto">
         <Feed key={feedKey} entity={entity} entityId={rec.id} onChanged={reload} closed={entity === 'lead' && ['won', 'lost'].includes(refs.stage(rec.stage_id)?.kind ?? '')} />
       </div>
 
