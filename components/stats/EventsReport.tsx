@@ -13,6 +13,8 @@ import { Button, Input, Select, StagePill } from '../ui';
 import { StatsShell } from './StatsShell';
 
 const PAGE = 100;
+interface EF { period: string; users: string[]; entities: string[]; types: string[]; before: string; after: string }
+const EMPTY_EF: EF = { period: '', users: [], entities: [], types: [], before: '', after: '' };
 const PRESETS: [string, string][] = [
   ['all', 'Все события'],
   ['mine', 'Мои события'],
@@ -25,12 +27,11 @@ const PRESETS: [string, string][] = [
 export function EventsReport() {
   const refs = useRefs();
   const [preset, setPreset] = useState('all');
-  const [period, setPeriod] = useState('');
-  const [users, setUsers] = useState<string[]>([]);
-  const [entities, setEntities] = useState<string[]>([]);
-  const [types, setTypes] = useState<string[]>([]);
-  const [before, setBefore] = useState('');
-  const [after, setAfter] = useState('');
+  /** Қолданылған сүзгі (тізім осы бойынша жүктеледі) */
+  const [f, setF] = useState<EF>(EMPTY_EF);
+  /** Панельдегі жоба: «Применить» басқанда ғана f-ке көшеді */
+  const [d, setD] = useState<EF>(EMPTY_EF);
+  const { period, users, entities, types, before, after } = f;
   const [rows, setRows] = useState<CrmEvent[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -85,6 +86,11 @@ export function EventsReport() {
     return code ? refs.fields.find((x) => (x.code ?? String(x.id)) === code)?.name ?? code : f;
   };
 
+  function applyF(x: EF) {
+    setF({ ...x, before: x.before.trim(), after: x.after.trim() });
+    setPanel(false);
+  }
+
   function exportCsv() {
     downloadCsv('events.csv', [
       ['Дата', 'Автор', 'Объект', 'Название', 'Событие', 'Поле', 'Значение до', 'Значение после'],
@@ -95,7 +101,7 @@ export function EventsReport() {
   return (
     <StatsShell
       title={
-        <button onClick={() => setPanel((p) => !p)} className="normal-case">
+        <button onClick={() => { setD(f); setPanel((p) => !p); }} className="normal-case">
           🔍 Фильтр: {PRESETS.find(([k]) => k === preset)?.[1]} <span className="ml-4 text-sm font-normal text-amo-muted">{total} событий</span>
         </button>
       }
@@ -105,18 +111,25 @@ export function EventsReport() {
         <div className="mb-4 flex rounded border bg-white">
           <div className="w-56 border-r py-2">
             {PRESETS.map(([k, l]) => (
-              <button key={k} onClick={() => setPreset(k)} className={clsx('block w-full px-5 py-2 text-left text-sm hover:bg-gray-50', preset === k && 'font-semibold text-amo-blue')}>
+              <button key={k} onClick={() => { setPreset(k); applyF(d); }} className={clsx('block w-full px-5 py-2 text-left text-sm hover:bg-gray-50', preset === k && 'font-semibold text-amo-blue')}>
                 {l}
               </button>
             ))}
           </div>
-          <div className="grid flex-1 grid-cols-2 gap-2 p-4">
-            <Select value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="За все время" options={PERIOD_OPTIONS} />
-            <MultiSelect placeholder="Менеджеры" options={refs.profiles.map((p) => [p.id, p.full_name])} value={users} onChange={setUsers} />
-            <MultiSelect placeholder="Все сущности" options={[['lead', 'Сделки'], ['contact', 'Контакты'], ['company', 'Компании'], ['conversation', 'Беседы'], ['file', 'Файлы'], ['user', 'Пользователи'], ['pipeline', 'Воронки'], ['stage', 'Этапы'], ['automation', 'Триггеры']]} value={entities} onChange={setEntities} />
-            <MultiSelect placeholder="Типы событий" options={Object.entries(EVENT_LABELS)} value={types} onChange={setTypes} />
-            <Input placeholder="Значение до" value={before} onChange={(e) => setBefore(e.target.value)} />
-            <Input placeholder="Значение после" value={after} onChange={(e) => setAfter(e.target.value)} />
+          <div
+            className="grid flex-1 grid-cols-2 content-start gap-2 p-4"
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') applyF(d); }}
+          >
+            <Select value={d.period} onChange={(e) => setD({ ...d, period: e.target.value })} placeholder="За все время" options={PERIOD_OPTIONS} />
+            <MultiSelect placeholder="Менеджеры" options={refs.profiles.map((p) => [p.id, p.full_name])} value={d.users} onChange={(v) => setD({ ...d, users: v })} />
+            <MultiSelect placeholder="Все сущности" options={[['lead', 'Сделки'], ['contact', 'Контакты'], ['company', 'Компании'], ['conversation', 'Беседы'], ['file', 'Файлы'], ['user', 'Пользователи'], ['pipeline', 'Воронки'], ['stage', 'Этапы'], ['automation', 'Триггеры']]} value={d.entities} onChange={(v) => setD({ ...d, entities: v })} />
+            <MultiSelect placeholder="Типы событий" options={Object.entries(EVENT_LABELS)} value={d.types} onChange={(v) => setD({ ...d, types: v })} />
+            <Input placeholder="Значение до" value={d.before} onChange={(e) => setD({ ...d, before: e.target.value })} />
+            <Input placeholder="Значение после" value={d.after} onChange={(e) => setD({ ...d, after: e.target.value })} />
+            <div className="col-span-2 mt-1 flex gap-2 border-t pt-3">
+              <Button variant="primary" onClick={() => applyF(d)}>Применить</Button>
+              <Button onClick={() => setD(EMPTY_EF)}>Сбросить</Button>
+            </div>
           </div>
         </div>
       )}

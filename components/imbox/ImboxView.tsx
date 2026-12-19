@@ -38,6 +38,11 @@ const PRESETS: [F['preset'], string][] = [
   ['favorites', 'Избранные'],
 ];
 
+const EMPTY_F: F = { preset: 'open', status: 'all', sort: 'new' };
+/** Пресеттен басқа қанша сүзгі қосулы */
+const countActive = (f: F) =>
+  [f.number, f.period, f.stageIds?.length, f.reply?.length, f.channels?.length, f.responsible?.length, f.participants?.length, f.lastAuthor].filter(Boolean).length;
+
 type Conv = Conversation & { lead?: any; contact?: any };
 
 const daysAgo = (v: string) => { const d = Math.floor((Date.now() - new Date(v).getTime()) / 864e5); return d === 0 ? 'Сегодня' : `${d} дн.`; };
@@ -51,6 +56,8 @@ export function ImboxView() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [labels, setLabels] = useState<{ label: string; messenger: string | null; channel_id: number }[]>([]);
   const [fOpen, setFOpen] = useState(false);
+  /** Сүзгі жобасы: «Применить» басқанша тізім қайта жүктелмейді */
+  const [draft, setDraft] = useState<F>(filter);
   const [mute, setMute] = useState(false);
   const [favs, setFavs] = useState<number[]>([]);
   const fRef = useRef<HTMLDivElement>(null);
@@ -161,14 +168,33 @@ export function ImboxView() {
   }
 
   const stage = sel?.lead ? refs.stage(sel.lead.stage_id) : undefined;
+  const activeCount = countActive(filter);
+  function applyFilter(f: F) {
+    setFilter({ ...f, number: f.number?.trim() || undefined, lastAuthor: f.lastAuthor?.trim() || undefined });
+    setFOpen(false);
+  }
+  function resetFilter() {
+    const f = { ...EMPTY_F, sort: filter.sort };
+    setFilter(f);
+    setDraft(f);
+    setFOpen(false);
+  }
 
   return (
     <div className="flex h-screen min-w-0">
       <div className={clsx('w-full shrink-0 flex-col border-r border-amo-border bg-white md:flex md:w-[280px] lg:w-[320px]', sel ? 'hidden' : 'flex')}>
         <div className="relative flex h-12 items-center gap-2 border-b px-3 text-[13px]" ref={fRef}>
-          <button onClick={() => setFOpen((o) => !o)} className="flex flex-1 items-center gap-2 text-amo-muted">
-            <IconFilter size={18} /> Фильтр
+          <button
+            onClick={() => { setDraft(filter); setFOpen((o) => !o); }}
+            className={clsx('flex min-w-0 flex-1 items-center gap-2', activeCount ? 'text-amo-blue' : 'text-amo-muted')}
+          >
+            <IconFilter size={18} />
+            <span className="truncate">{PRESETS.find(([k]) => k === filter.preset)?.[1] ?? 'Фильтр'}</span>
+            {activeCount > 0 && <span className="rounded-full bg-amo-blue px-1.5 text-[11px] font-bold text-white">{activeCount}</span>}
           </button>
+          {(activeCount > 0 || filter.preset !== 'open') && (
+            <button onClick={resetFilter} title="Сбросить фильтр" className="px-1 text-lg leading-none text-amo-muted hover:text-amo-blue">×</button>
+          )}
           <span className="text-sm text-amo-muted">Всего: {total}</span>
           <Dropdown trigger={<button className="p-1 text-amo-muted"><IconDots size={20} /></button>}>
             {(close) => (
@@ -185,29 +211,36 @@ export function ImboxView() {
             <div className="absolute left-0 top-12 z-40 flex w-[min(560px,calc(100vw-75px))] rounded-b border bg-white shadow-xl">
               <div className="w-36 shrink-0 border-r py-2 sm:w-48">
                 {PRESETS.map(([k, l]) => (
-                  <button key={k} onClick={() => { setFilter({ preset: k, status: 'all', sort: filter.sort }); setFOpen(false); }} className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-50', filter.preset === k && 'font-semibold text-amo-blue')}>
+                  <button key={k} onClick={() => applyFilter({ ...draft, preset: k })} className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-50', filter.preset === k && 'font-semibold text-amo-blue')}>
                     {l}
                   </button>
                 ))}
               </div>
-              <div className="flex-1 space-y-2 p-3">
-                <Input placeholder="Номер беседы" value={filter.number ?? ''} onChange={(e) => setFilter({ ...filter, number: e.target.value })} />
-                <Select value={filter.period ?? ''} onChange={(e) => setFilter({ ...filter, period: e.target.value || undefined })} placeholder="За все время" options={PERIOD_OPTIONS} />
-                <MultiSelect placeholder="Воронки, этапы" options={refs.stages.map((s) => [s.id, `${refs.pipeline(s.pipeline_id)?.name}: ${s.name}`])} value={filter.stageIds ?? []} onChange={(v) => setFilter({ ...filter, stageIds: v })} />
-                <MultiSelect placeholder="Статус отвеченности" options={[['no', 'Не требует ответа'], ['needs', 'Требует ответа']]} value={filter.reply ?? []} onChange={(v) => setFilter({ ...filter, reply: v })} />
+              <div
+                className="flex flex-1 flex-col gap-2 p-3"
+                onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') applyFilter(draft); }}
+              >
+                <Input placeholder="Номер беседы" value={draft.number ?? ''} onChange={(e) => setDraft({ ...draft, number: e.target.value })} />
+                <Select value={draft.period ?? ''} onChange={(e) => setDraft({ ...draft, period: e.target.value || undefined })} placeholder="За все время" options={PERIOD_OPTIONS} />
+                <MultiSelect placeholder="Воронки, этапы" options={refs.stages.map((s) => [s.id, `${refs.pipeline(s.pipeline_id)?.name}: ${s.name}`])} value={draft.stageIds ?? []} onChange={(v) => setDraft({ ...draft, stageIds: v })} />
+                <MultiSelect placeholder="Статус отвеченности" options={[['no', 'Не требует ответа'], ['needs', 'Требует ответа']]} value={draft.reply ?? []} onChange={(v) => setDraft({ ...draft, reply: v })} />
                 <MultiSelect
                   placeholder="Каналы"
                   options={[
                     ...labels.map((l) => [`l:${l.label}`, [channels.find((c) => c.id === l.channel_id)?.name, MSG_NAME[l.messenger ?? ''] ?? l.messenger, l.label].filter(Boolean).join(' · ')] as [string, string]),
                     ...channels.filter((c) => !labels.some((l) => l.channel_id === c.id)).map((c) => [`c:${c.id}`, c.name] as [string, string]),
                   ]}
-                  value={(filter.channels ?? []).map(String)}
-                  onChange={(v) => setFilter({ ...filter, channels: v })}
+                  value={(draft.channels ?? []).map(String)}
+                  onChange={(v) => setDraft({ ...draft, channels: v })}
                 />
-                <MultiSelect placeholder="Ответственный за сделку" options={refs.profiles.map((p) => [p.id, p.full_name])} value={filter.responsible ?? []} onChange={(v) => setFilter({ ...filter, responsible: v })} />
-                <MultiSelect placeholder="Участники" options={refs.profiles.map((p) => [p.id, p.full_name])} value={filter.participants ?? []} onChange={(v) => setFilter({ ...filter, participants: v })} />
-                <Input placeholder="Автор последнего сообщения" value={filter.lastAuthor ?? ''} onChange={(e) => setFilter({ ...filter, lastAuthor: e.target.value })} />
+                <MultiSelect placeholder="Ответственный за сделку" options={refs.profiles.map((p) => [p.id, p.full_name])} value={draft.responsible ?? []} onChange={(v) => setDraft({ ...draft, responsible: v })} />
+                <MultiSelect placeholder="Участники" options={refs.profiles.map((p) => [p.id, p.full_name])} value={draft.participants ?? []} onChange={(v) => setDraft({ ...draft, participants: v })} />
+                <Input placeholder="Автор последнего сообщения" value={draft.lastAuthor ?? ''} onChange={(e) => setDraft({ ...draft, lastAuthor: e.target.value })} />
                 <div className="text-xs text-amo-muted">Поиск по сообщениям — через фильтр «Номер беседы» или карточку сделки.</div>
+                <div className="mt-1 flex gap-2 border-t pt-3">
+                  <Button variant="primary" onClick={() => applyFilter(draft)}>Применить</Button>
+                  <Button onClick={() => setDraft({ ...EMPTY_F, sort: filter.sort })}>Сбросить</Button>
+                </div>
               </div>
             </div>
           )}
