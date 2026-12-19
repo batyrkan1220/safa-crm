@@ -172,7 +172,7 @@ export function ImboxView() {
 
   return (
     <div className="flex h-screen min-w-0">
-      <div className={clsx('w-full shrink-0 flex-col border-r border-amo-border bg-white md:flex md:w-[365px]', sel ? 'hidden' : 'flex')}>
+      <div className={clsx('w-full shrink-0 flex-col border-r border-amo-border bg-white md:flex md:w-[300px] lg:w-[365px]', sel ? 'hidden' : 'flex')}>
         <div className="relative flex h-16 items-center gap-2 border-b px-4" ref={fRef}>
           <button onClick={() => setFOpen((o) => !o)} className="flex flex-1 items-center gap-2 text-amo-muted">
             <IconFilter size={18} /> Фильтр
@@ -273,7 +273,7 @@ export function ImboxView() {
               )}
               <div className="flex-1" />
               {stage && (
-                <div className="w-32 shrink-0 sm:w-48 md:w-64">
+                <div className="w-32 shrink-0 sm:w-40 xl:w-64">
                   <div className="truncate text-xs text-white/50">{refs.pipeline(stage.pipeline_id)?.name}{sel.lead?.stage_changed_at && <span className="ml-1">· {daysAgo(sel.lead.stage_changed_at)}</span>}</div>
                   <select
                     className="w-full bg-transparent font-semibold outline-none"
