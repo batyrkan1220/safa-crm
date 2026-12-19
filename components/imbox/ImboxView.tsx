@@ -98,6 +98,8 @@ export function ImboxView() {
   const [list, setList] = useState<Conv[]>([]);
   const [total, setTotal] = useState(0);
   const [waiting, setWaiting] = useState(0);
+  /** Ағымдағы сүзгі ішіндегі оқылмаған чаттар саны («Все» таңдағанда) */
+  const [waitingInFilter, setWaitingInFilter] = useState(0);
   const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState<Conv | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -112,11 +114,13 @@ export function ImboxView() {
   const anchor = useRef<number | null>(null);
   /** «Массовые действия» режимі: әр чаттың жанында құсбелгі, басқанда чат ашылмай белгіленеді */
   const [bulk, setBulk] = useState(false);
+  /** «Все» — сүзгіге сай БАРЛЫҚ чат (жүктелген 50-і ғана емес) */
+  const [allSel, setAllSel] = useState(false);
   /** «Прочитано» болған чаттар — сүзгіге сай болмаса да, қойынды ауыстырғанша тізімде қалады */
   const keep = useRef<Set<number>>(new Set());
   const listNow = useRef<Conv[]>([]);
   // Сүзгі не іздеу өзгерсе — белгілеу тазаланады
-  useEffect(() => { setPicked(new Set()); anchor.current = null; keep.current = new Set(); }, [filter, search]);
+  useEffect(() => { setPicked(new Set()); setAllSel(false); anchor.current = null; keep.current = new Set(); }, [filter, search]);
   const [now, setNow] = useState(() => Date.now());
   const fRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -138,10 +142,10 @@ export function ImboxView() {
     return () => clearTimeout(t);
   }, [q]);
 
-  const load = useCallback(async () => {
-    const my = ++seq.current;
+  /** Ағымдағы сүзгі мен іздеуді сұранысқа қолдану (тізім де, «Все» таңдау да осыны пайдаланады) */
+  const applyF = useCallback(async (qb0: any) => {
     const supabase = sb();
-    let qb = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
+    let qb = qb0;
     // «Открытые / Закрытые» жоқ — барлық чат бір тізімде
     if (filter.preset === 'needs_reply' || filter.reply?.includes('needs')) qb = qb.eq('needs_reply', true);
     if (filter.reply?.length === 1 && filter.reply[0] === 'no') qb = qb.eq('needs_reply', false);
@@ -188,14 +192,28 @@ export function ImboxView() {
       const { data } = await supabase.from('conversation_participants').select('conversation_id').in('user_id', part);
       qb = qb.in('id', (data ?? []).map((r: any) => r.conversation_id).concat(0));
     }
+    if (filter.preset === 'favorites') {
+      const { data: fv } = await supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id);
+      qb = qb.in('id', (fv ?? []).map((r: any) => r.conversation_id).concat(0));
+    }
+    return qb;
+  }, [filter, search, refs.me.id]);
+
+  const load = useCallback(async () => {
+    const my = ++seq.current;
+    const supabase = sb();
+    let qb = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
+    qb = await applyF(qb);
     const [{ data: fv }, { count: wcount }] = await Promise.all([
       supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id),
       supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true),
     ]);
     const favIds = (fv ?? []).map((r: any) => r.conversation_id);
-    if (filter.preset === 'favorites') qb = qb.in('id', favIds.concat(0));
     qb = filter.sort === 'unanswered' ? qb.order('needs_reply', { ascending: false }).order('last_message_at', { ascending: false }) : qb.order('last_message_at', { ascending: false, nullsFirst: false });
-    const { data, count } = await qb.limit(limit);
+    const [{ data, count }, { count: wf }] = await Promise.all([
+      qb.limit(limit),
+      (await applyF(supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true))),
+    ]);
     if (my !== seq.current) return; // ескі жауап — жаңасын бұзбасын
     let rows: Conv[] = data ?? [];
     // Оқылды деп белгіленген чаттар тізімнен жоғалмасын (орнында қалады)
@@ -212,6 +230,7 @@ export function ImboxView() {
     setList(rows);
     listNow.current = rows;
     setTotal(count ?? 0);
+    setWaitingInFilter(wf ?? 0);
     setLoading(false);
     setSel((s) => {
       if (wantId.current) {
@@ -222,7 +241,7 @@ export function ImboxView() {
       if (s) return rows.find((r) => r.id === s.id) ?? s;
       return typeof window !== 'undefined' && window.innerWidth < 768 ? null : rows[0] ?? null;
     });
-  }, [filter, search, limit, refs.me.id]);
+  }, [filter, limit, refs.me.id, applyF]);
 
   // Жиі келетін хабарларда тізімді бір рет қана жаңарту
   const reloadT = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -339,8 +358,21 @@ export function ImboxView() {
     load();
   }
   /** Белгіленген чаттарды «Прочитано» — тізімнен жоғалмайды, тек оқылды болады */
-  async function markRead(ids: number[]) {
-    if (!ids.length) return;
+  async function markRead(ids0: number[]) {
+    let ids = ids0;
+    if (allSel) {
+      // Сүзгіге сай, оқылмаған барлық чаттың id-ін беттеп жинау
+      const all: number[] = [];
+      for (let from = 0; ; from += 1000) {
+        const qb = await applyF(sb().from('conversations').select('id').eq('needs_reply', true).order('id'));
+        const { data } = await qb.range(from, from + 999);
+        all.push(...(data ?? []).map((r: any) => r.id));
+        if (!data || data.length < 1000) break;
+      }
+      ids = [...new Set([...ids0, ...all])];
+      setAllSel(false);
+    }
+    if (!ids.length) { setPicked(new Set()); return; }
     ids.forEach((id) => keep.current.add(id));
     setList((l) => l.map((x) => (ids.includes(x.id) ? { ...x, needs_reply: false } : x)));
     setSel((s) => (s && ids.includes(s.id) ? { ...s, needs_reply: false } : s));
@@ -349,7 +381,7 @@ export function ImboxView() {
     setPicked(new Set());
     load();
   }
-  function exitBulk() { setBulk(false); setPicked(new Set()); anchor.current = null; }
+  function exitBulk() { setBulk(false); setAllSel(false); setPicked(new Set()); anchor.current = null; }
   async function changeStage(c: Conv, stageId: number) {
     setSel((s) => (s?.id === c.id && s.lead ? { ...s, lead: { ...s.lead, stage_id: stageId } } : s));
     await ok(sb().from('leads').update({ stage_id: stageId }).eq('id', c.lead.id));
@@ -489,17 +521,24 @@ export function ImboxView() {
         </div>
 
         {(bulk || picked.size > 0) && (() => {
-          const all = list.length > 0 && list.every((x) => picked.has(x.id));
-          const unread = list.filter((x) => picked.has(x.id) && x.needs_reply).length;
+          const all = allSel || (list.length > 0 && list.length >= total && list.every((x) => picked.has(x.id)));
+          const unread = allSel ? waitingInFilter : list.filter((x) => picked.has(x.id) && x.needs_reply).length;
           return (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amo-blue/40 bg-amo-blue/10 px-3 py-2 text-[13px]">
               <label className="flex cursor-pointer items-center gap-1.5">
-                <input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(list.map((x) => x.id)))} />
+                <input
+                  type="checkbox"
+                  checked={all}
+                  onChange={() => {
+                    if (all) { setAllSel(false); setPicked(new Set()); }
+                    else { setAllSel(true); setPicked(new Set(list.map((x) => x.id))); }
+                  }}
+                />
                 Все
               </label>
-              <span className="flex-1 font-semibold text-amo-link">Выбрано: {picked.size}</span>
+              <span className="flex-1 font-semibold text-amo-link">Выбрано: {allSel ? total : picked.size}</span>
               <button
-                disabled={!picked.size}
+                disabled={!picked.size && !allSel}
                 onClick={() => markRead([...picked])}
                 title={unread ? `Непрочитанных среди выбранных: ${unread}` : undefined}
                 className="rounded bg-amo-blue px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40"
@@ -546,6 +585,7 @@ export function ImboxView() {
                   const idx = list.findIndex((x) => x.id === c.id);
                   if (bulk && !e.shiftKey) {
                     anchor.current = idx;
+                    setAllSel(false);
                     setPicked((p) => { const n = new Set(p); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; });
                     return;
                   }
@@ -568,12 +608,12 @@ export function ImboxView() {
                 }}
                 className={clsx(
                   'group relative flex cursor-pointer gap-2.5 border-b px-3 py-2.5 text-[13px] transition-colors',
-                  picked.has(c.id) && !on ? 'bg-amo-blue/15 ring-1 ring-inset ring-amo-blue/50' : on ? 'bg-amo-blue text-white' : c.needs_reply ? 'bg-green-500/[0.06] hover:bg-gray-50' : 'hover:bg-gray-50',
+                  (allSel || picked.has(c.id)) && !on ? 'bg-amo-blue/15 ring-1 ring-inset ring-amo-blue/50' : on ? 'bg-amo-blue text-white' : c.needs_reply ? 'bg-green-500/[0.06] hover:bg-gray-50' : 'hover:bg-gray-50',
                 )}
               >
                 {c.needs_reply && !on && <span className="absolute inset-y-0 left-0 w-[3px] bg-green-500" />}
                 {bulk && (
-                  <input type="checkbox" readOnly checked={picked.has(c.id)} className="pointer-events-none mt-3 shrink-0" />
+                  <input type="checkbox" readOnly checked={allSel || picked.has(c.id)} className="pointer-events-none mt-3 shrink-0" />
                 )}
                 <div className="relative h-10 w-10 shrink-0">
                   <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={40} url={c.avatar_url} />
