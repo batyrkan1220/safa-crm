@@ -243,9 +243,6 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
               #тегировать
             </button>
           </div>
-              </div>
-            </div>
-          )}
           {rec.deleted_at && <div className="mt-2 rounded bg-red-500/30 px-2 py-1 text-xs">Удалено {dt(rec.deleted_at)}</div>}
           {entity === 'lead' && stage && (
             <div className="relative mt-4">
