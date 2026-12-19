@@ -41,7 +41,7 @@ html.theme-dark .text-gray-500, html.theme-dark .text-gray-600 { color: rgb(127 
 html.theme-dark .border, html.theme-dark .border-b, html.theme-dark .border-t, html.theme-dark .border-l, html.theme-dark .border-r { border-color: rgb(40 66 86); }
 html.theme-dark table.amo-table, html.theme-dark table.amo-table th { background-color: rgb(21 48 67); }
 html.theme-dark table.amo-table td, html.theme-dark table.amo-table th { border-color: rgb(32 60 80); }
-html.theme-dark input:not([type=checkbox]):not([type=radio]):not([type=range]), html.theme-dark select, html.theme-dark textarea {
+html.theme-dark input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.bg-transparent), html.theme-dark select:not(.bg-transparent), html.theme-dark textarea:not(.bg-transparent) {
   background-color: rgb(15 34 49); color: rgb(242 242 242); border-color: rgb(40 66 86);
 }
 html.theme-dark select option { background-color: rgb(21 48 67); color: rgb(242 242 242); }
@@ -52,3 +52,5 @@ html.theme-dark ::-webkit-scrollbar-thumb { background: rgb(40 66 86); border-ra
 html.theme-dark ::-webkit-scrollbar-track { background: transparent; }
 /* Карточка тақырыбы — amo қараңғы тақырыбындағыдай */
 html.theme-dark .bg-\[\#2b3e50\] { background-color: rgb(12 28 41); }
+
+html.theme-dark .bg-transparent { color: inherit; }
