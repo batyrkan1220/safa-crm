@@ -19,45 +19,51 @@ const ITEMS: [string, string, boolean][] = [
   ['/settings/profile', 'Профиль', false],
 ];
 
-/** amo-дағыдай баптау беті: ☰ — сол жақтан шығатын «НАСТРОЙКИ» панелі, оң жақта «Сохранить» */
+/** Баптау беті: сол жақта тұрақты «НАСТРОЙКИ» мәзірі (мазмұнды жаппайды), кішкентай экранда ☰ арқылы ашылады */
 export function SettingsShell({ title, actions, children }: { title: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   const path = usePathname();
   const { me } = useRefs();
-  // /settings басты бетіне келгенде мәзір ашық тұрады (amo-дағыдай)
-  const [open, setOpen] = useState(path === '/settings');
+  const [open, setOpen] = useState(false);
   const items = ITEMS.filter(([, , admin]) => !admin || me.role === 'admin');
+  const isActive = (h: string) => path === h || (h !== '/settings' && path.startsWith(h));
   return (
-    <div>
-      <div className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-amo-border bg-amo-bg px-6">
-        <button onClick={() => setOpen((o) => !o)} title="Меню настроек" className="text-xl text-amo-text/80 hover:text-amo-text">☰</button>
-        <div className="flex-1 truncate text-base text-amo-muted">{title}</div>
-        {actions}
+    <div className="flex min-h-screen">
+      {open && <div className="fixed inset-0 left-[65px] z-40 bg-black/50 md:hidden" onClick={() => setOpen(false)} />}
+      <nav
+        className={clsx(
+          'w-[248px] shrink-0 overflow-y-auto border-r border-amo-border bg-amo-panel',
+          'fixed inset-y-0 left-[65px] z-50 shadow-2xl md:sticky md:left-auto md:top-0 md:z-auto md:h-screen md:shadow-none',
+          open ? 'block' : 'hidden md:block',
+        )}
+      >
+        <div className="flex h-16 items-center gap-2 border-b border-amo-border px-5">
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-amo-link/15 text-amo-link">⚙</span>
+          <span className="text-sm font-bold uppercase tracking-wider text-amo-text">Настройки</span>
+        </div>
+        <div className="py-2">
+          {items.map(([h, l]) => (
+            <Link
+              key={h}
+              href={h}
+              onClick={() => setOpen(false)}
+              className={clsx(
+                'block border-l-[3px] px-5 py-3 text-[14.5px] transition-colors',
+                isActive(h) ? 'border-amo-link bg-amo-link/10 font-semibold text-amo-link' : 'border-transparent text-amo-text/85 hover:bg-amo-link/5 hover:text-amo-text',
+              )}
+            >
+              {l}
+            </Link>
+          ))}
+        </div>
+      </nav>
+      <div className="min-w-0 flex-1">
+        <div className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-amo-border bg-amo-bg/95 px-6 backdrop-blur">
+          <button onClick={() => setOpen((o) => !o)} title="Меню настроек" className="text-xl text-amo-text/80 hover:text-amo-text md:hidden">☰</button>
+          <div className="flex-1 truncate text-lg font-semibold text-amo-text">{title}</div>
+          {actions}
+        </div>
+        <div className="mx-auto max-w-6xl space-y-5 p-6">{children}</div>
       </div>
-      {open && (
-        <>
-          <div className="fixed inset-0 left-[65px] z-40 bg-black/40" onClick={() => setOpen(false)} />
-          <nav className="fixed inset-y-0 left-[65px] z-50 w-[255px] overflow-y-auto bg-side text-white shadow-2xl">
-            <div className="flex h-16 items-center justify-between px-6">
-              <span className="text-sm font-bold uppercase tracking-wide">Настройки</span>
-              <button onClick={() => setOpen(false)} className="text-white/50 hover:text-white">☰</button>
-            </div>
-            {items.map(([h, l]) => (
-              <Link
-                key={h}
-                href={h}
-                onClick={() => setOpen(false)}
-                className={clsx(
-                  'block border-b border-white/10 px-6 py-4 text-[15px] hover:bg-white/5',
-                  (path === h || (h !== '/settings' && path.startsWith(h))) ? 'text-[#4a9be6]' : 'text-white/90',
-                )}
-              >
-                {l}
-              </Link>
-            ))}
-          </nav>
-        </>
-      )}
-      <div className="mx-auto max-w-6xl space-y-5 p-6">{children}</div>
     </div>
   );
 }

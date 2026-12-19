@@ -264,10 +264,10 @@ export function Card({
   titleExtra?: React.ReactNode;
 }) {
   return (
-    <div className={clsx('rounded-sm bg-white p-6 shadow-sm', className)}>
+    <div className={clsx('rounded-lg border border-amo-border bg-amo-panel p-6 shadow-sm', className)}>
       {(title || actions) && (
         <div className={clsx('flex items-start justify-between gap-4', description ? 'mb-1' : 'mb-4')}>
-          <h3 className="flex items-center gap-3 text-[17px] font-normal">
+          <h3 className="flex items-center gap-3 text-[17px] font-semibold text-amo-text">
             {title}
             {titleExtra}
           </h3>
