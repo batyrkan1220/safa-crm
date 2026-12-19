@@ -187,6 +187,18 @@ export async function pickResponsible(pool?: string[], rrKey = 'rr_index'): Prom
 export async function handleInbound(m: InboundMessage) {
   const admin = sbAdmin();
   let { data: conv } = await admin.from('conversations').select('*').eq('channel_id', m.channel.id).eq('external_chat_id', m.chatId).maybeSingle();
+  // Битрикс24-тен көшірілген чат (арнасыз, клиент нөмірімен) — жаңа хабар сол тарихтың жалғасы болады
+  if (!conv) {
+    const key = String(m.phone ?? m.chatId ?? '').replace(/\D/g, '');
+    if (key.length >= 10) {
+      const { data: imp } = await admin.from('conversations').select('*').is('channel_id', null).eq('external_chat_id', key).order('last_message_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+      if (imp) {
+        const patch = { channel_id: m.channel.id, external_chat_id: m.chatId, messenger: m.messengerKey ?? imp.messenger, channel_label: m.channelLabel ?? imp.channel_label };
+        await admin.from('conversations').update(patch).eq('id', imp.id);
+        conv = { ...imp, ...patch };
+      }
+    }
+  }
   let isNew = false;
   if (!conv) {
     const contact = await findOrCreateContact({ name: m.userName, phone: m.phone, email: m.email, messengerKey: m.messengerKey, messengerId: m.messengerId ?? m.chatId });
