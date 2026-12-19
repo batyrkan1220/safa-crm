@@ -245,6 +245,7 @@ export function BulkActions({
 export function BulkBar({
   count,
   total,
+  scopeLabel,
   onSelectAll,
   onSelectCount,
   onClear,
@@ -252,6 +253,8 @@ export function BulkBar({
 }: {
   count: number;
   total?: number;
+  /** Жылдам таңдау қай аумақта істейді, мысалы «в этапе «Переговоры»» */
+  scopeLabel?: string;
   onSelectAll?: () => void;
   onSelectCount?: (n: number) => void;
   onClear: () => void;
@@ -262,6 +265,7 @@ export function BulkBar({
     <div className="fixed bottom-0 left-[65px] right-0 z-40 border-t border-amo-border bg-white px-3 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] sm:px-6 sm:py-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="shrink-0 text-sm font-semibold">Выбрано: {count}</span>
+        {scopeLabel && <span className="shrink-0 text-xs text-amo-muted">{scopeLabel}</span>}
         {(onSelectCount || onSelectAll) && (
           <div className="flex shrink-0 items-center overflow-hidden rounded border border-amo-border text-xs">
             {onSelectCount &&

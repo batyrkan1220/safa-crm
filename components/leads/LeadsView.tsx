@@ -226,6 +226,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const totalForSelect = mode === 'kanban' ? visibleStages.reduce((a, s) => a + (stats[s.id]?.cnt ?? 0), 0) : listTotal;
   function afterBulk(msg?: string) {
     setSelected([]);
+    setSelStage(0);
     if (msg) toast(msg);
     if (mode === 'kanban') loadKanban();
     else loadList(0);
@@ -233,13 +234,14 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   // Таңдау тек әдейі: карточканы ~0,5 сек басып ұстау немесе Ctrl/⌘ + басу.
   // Таңдау режимінде (бірдеңе белгіленгенде) карточканы басу — белгілеу/алу, ашылмайды.
   const pressRef = useRef<{ t?: ReturnType<typeof setTimeout>; fired?: boolean; x?: number; y?: number }>({});
-  function startPress(e: React.PointerEvent, id: number) {
+  function startPress(e: React.PointerEvent, id: number, stageId: number) {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button, input, select')) return;
     pressRef.current = { x: e.clientX, y: e.clientY, fired: false };
     pressRef.current.t = setTimeout(() => {
       pressRef.current.fired = true;
-      setSelected((x) => (x.includes(id) ? x : [...x, id]));
+      // Таңдау басталған этап — жылдам таңдау (30/50/100/Все) тек осы этапқа қолданылады
+      setSelected((x) => { if (!x.length) setSelStage(stageId); return x.includes(id) ? x : [...x, id]; });
       if (navigator.vibrate) navigator.vibrate(30);
     }, 500);
   }
@@ -247,7 +249,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     if (pressRef.current.t) clearTimeout(pressRef.current.t);
     pressRef.current.t = undefined;
   }
-  function cardClick(e: React.MouseEvent, id: number) {
+  function cardClick(e: React.MouseEvent, id: number, stageId: number) {
     const el = e.target as HTMLElement;
     if (el.closest('input[type=checkbox]')) return;
     if (pressRef.current.fired) {
@@ -260,6 +262,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       if (el.closest('button')) return;
       e.preventDefault();
       e.stopPropagation();
+      if (!selected.length) setSelStage(stageId);
       toggleSel(id);
     }
   }
@@ -401,6 +404,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       checked={(cols[s.id] ?? []).every((l) => selected.includes(l.id))}
                       onChange={(e) => {
                         const ids = (cols[s.id] ?? []).map((l) => l.id);
+                        if (e.target.checked) setSelStage(s.id);
                         setSelected((x) => (e.target.checked ? Array.from(new Set([...x, ...ids])) : x.filter((y) => !ids.includes(y))));
                       }}
                       className="h-3.5 w-3.5 cursor-pointer"
@@ -427,10 +431,10 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     draggable
                     onDragStart={() => { cancelPress(); setDragId(l.id); }}
                     onDragEnd={() => setDragId(null)}
-                    onPointerDown={(e) => startPress(e, l.id)}
+                    onPointerDown={(e) => startPress(e, l.id, s.id)}
                     onPointerUp={cancelPress}
                     onPointerLeave={cancelPress}
-                    onClickCapture={(e) => cardClick(e, l.id)}
+                    onClickCapture={(e) => cardClick(e, l.id, s.id)}
                     className={clsx(
                       'group relative cursor-grab rounded border bg-white p-2.5 text-sm shadow-sm hover:shadow',
                       selected.includes(l.id) ? 'border-amo-blue bg-blue-50/60' : 'border-amo-border',
@@ -577,7 +581,14 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
 
       <NewLeadModal open={newOpen} onClose={() => setNewOpen(false)} stages={stages} onCreated={(id) => router.push(`/leads/${id}`)} />
       {!dragId && mode === 'kanban' && (
-        <BulkBar count={selected.length} total={totalForSelect} onSelectAll={selectAllByFilter} onSelectCount={selectFirst} onClear={() => setSelected([])}>
+        <BulkBar
+          count={selected.length}
+          total={selStage ? stats[selStage]?.cnt ?? 0 : totalForSelect}
+          scopeLabel={selStage ? `в этапе «${refs.stage(selStage)?.name ?? ''}»` : undefined}
+          onSelectAll={() => (selStage ? selectFirst(stats[selStage]?.cnt ?? 10000) : selectAllByFilter())}
+          onSelectCount={selectFirst}
+          onClear={() => { setSelected([]); setSelStage(0); }}
+        >
           <BulkActions entity="lead" ids={selected} pipelineId={pipelineId} onExport={exportCsv} onDone={afterBulk} />
         </BulkBar>
       )}
