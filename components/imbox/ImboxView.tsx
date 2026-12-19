@@ -172,8 +172,8 @@ export function ImboxView() {
 
   return (
     <div className="flex h-screen min-w-0">
-      <div className={clsx('w-full shrink-0 flex-col border-r border-amo-border bg-white md:flex md:w-[300px] lg:w-[365px]', sel ? 'hidden' : 'flex')}>
-        <div className="relative flex h-16 items-center gap-2 border-b px-4" ref={fRef}>
+      <div className={clsx('w-full shrink-0 flex-col border-r border-amo-border bg-white md:flex md:w-[280px] lg:w-[320px]', sel ? 'hidden' : 'flex')}>
+        <div className="relative flex h-12 items-center gap-2 border-b px-3 text-[13px]" ref={fRef}>
           <button onClick={() => setFOpen((o) => !o)} className="flex flex-1 items-center gap-2 text-amo-muted">
             <IconFilter size={18} /> Фильтр
           </button>
@@ -191,7 +191,7 @@ export function ImboxView() {
             )}
           </Dropdown>
           {fOpen && (
-            <div className="absolute left-0 top-16 z-40 flex w-[min(560px,calc(100vw-75px))] rounded-b border bg-white shadow-xl">
+            <div className="absolute left-0 top-12 z-40 flex w-[min(560px,calc(100vw-75px))] rounded-b border bg-white shadow-xl">
               <div className="w-36 shrink-0 border-r py-2 sm:w-48">
                 {PRESETS.map(([k, l]) => (
                   <button key={k} onClick={() => { setFilter({ preset: k, status: k === 'open' ? 'open' : 'all', sort: filter.sort }); setFOpen(false); }} className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-50', filter.preset === k && 'font-semibold text-amo-blue')}>
@@ -230,23 +230,23 @@ export function ImboxView() {
         )}
         <div className="flex-1 overflow-y-auto">
           {list.map((c) => (
-            <div key={c.id} onClick={() => setSel(c)} className={clsx('flex cursor-pointer gap-3 border-b px-4 py-3', sel?.id === c.id ? 'bg-amo-blue text-white' : 'hover:bg-gray-50')}>
+            <div key={c.id} onClick={() => setSel(c)} className={clsx('flex cursor-pointer gap-2.5 border-b px-3 py-2 text-[13px]', sel?.id === c.id ? 'bg-amo-blue text-white' : 'hover:bg-gray-50')}>
               {bulk && (
                 <input type="checkbox" checked={checked.includes(c.id)} onClick={(e) => e.stopPropagation()} onChange={() => setChecked((x) => (x.includes(c.id) ? x.filter((y) => y !== c.id) : [...x, c.id]))} />
               )}
-              <div className="relative h-11 w-11 shrink-0">
-                <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={44} url={c.avatar_url} />
+              <div className="relative h-9 w-9 shrink-0">
+                <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={36} url={c.avatar_url} />
                 <span className="absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-amo-panel">
-                  <MessengerIcon messenger={c.messenger} size={18} />
+                  <MessengerIcon messenger={c.messenger} size={15} />
                 </span>
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className={clsx('rounded px-1.5 text-[11px] font-bold', sel?.id === c.id ? 'bg-white/25 text-white' : c.needs_reply ? 'bg-green-500 text-white' : 'bg-green-500/25 text-green-400')}>{c.number}</span>
-                  <span className={clsx('text-xs', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>{amoDate(c.last_message_at)}</span>
+                  <span className={clsx('text-[11px]', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>{amoDate(c.last_message_at)}</span>
                 </div>
                 <div className={clsx('truncate', c.needs_reply ? 'font-bold' : 'font-semibold')}>{c.lead?.name ?? c.contact?.name ?? c.external_user_name}</div>
-                <div className={clsx('truncate text-sm', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>
+                <div className={clsx('truncate text-xs', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>
                   {c.last_message_author ? c.last_message_author + ': ' : ''}
                   {c.last_message_text}
                 </div>
@@ -259,13 +259,13 @@ export function ImboxView() {
       <div className={clsx('min-w-0 flex-1 flex-col', sel ? 'flex' : 'hidden md:flex')}>
         {sel ? (
           <>
-            <div className="flex h-16 items-center gap-2 bg-[#2b3e50] px-3 text-white md:gap-4 md:px-6">
+            <div className="flex h-12 items-center gap-2 bg-[#2b3e50] px-3 text-white md:gap-3 md:px-4">
               <button onClick={() => setSel(null)} className="shrink-0 px-1 text-2xl leading-none md:hidden" title="К списку">‹</button>
-              <Avatar name={sel.external_user_name ?? sel.contact?.name ?? '?'} size={36} url={sel.avatar_url} />
+              <Avatar name={sel.external_user_name ?? sel.contact?.name ?? '?'} size={30} url={sel.avatar_url} />
               {sel.lead ? (
-                <Link href={`/leads/${sel.lead.id}`} className="min-w-0 truncate text-base font-bold hover:underline md:text-xl">{sel.lead.name}</Link>
+                <Link href={`/leads/${sel.lead.id}`} className="min-w-0 truncate text-[15px] font-semibold hover:underline">{sel.lead.name}</Link>
               ) : (
-                <span className="min-w-0 truncate text-base font-bold md:text-xl">{sel.contact?.name ?? sel.external_user_name}</span>
+                <span className="min-w-0 truncate text-[15px] font-semibold">{sel.contact?.name ?? sel.external_user_name}</span>
               )}
               {sel.channel_label && (
                 <span className="hidden shrink-0 items-center gap-1.5 rounded border border-white/30 px-2 py-0.5 text-sm lg:flex">

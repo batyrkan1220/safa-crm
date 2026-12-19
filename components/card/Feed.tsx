@@ -310,8 +310,8 @@ function FeedItem({ item, avatar }: { item: Item; avatar?: string | null }) {
       : null;
     return (
       <div className={clsx('my-1.5 flex items-end gap-2', out ? 'justify-end' : 'justify-start')}>
-        {!out && avatar && <img src={avatar} alt="" className="mb-0.5 h-8 w-8 shrink-0 rounded-full object-cover" />}
-        <div className={clsx('max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm', out ? 'bg-[#2f6fb3] text-white' : 'border border-amo-border bg-white')}>
+        {!out && avatar && <img src={avatar} alt="" className="mb-0.5 h-7 w-7 shrink-0 rounded-full object-cover" />}
+        <div className={clsx('max-w-[70%] rounded-lg px-2.5 py-1.5 text-[13px] leading-snug shadow-sm', out ? 'bg-[#2f6fb3] text-white' : 'border border-amo-border bg-white')}>
           <div className={clsx('mb-0.5 flex flex-wrap items-center gap-x-2 text-xs', out ? 'text-white/75' : 'text-amo-muted')}>
             <span>{time(m.created_at)} {m.author_name ?? refs.userName(m.author_id)}</span>
             {out && ticks}
