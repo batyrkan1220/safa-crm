@@ -13,7 +13,7 @@ import { ago } from '@/lib/format';
 const NAV = [
   { key: 'dashboard', href: '/dashboard', label: 'Рабочий стол', Icon: IconDashboard },
   { key: 'leads', href: '/leads', label: 'Сделки', Icon: IconLeads },
-  { key: 'imbox', href: '/imbox', label: 'imBox', Icon: IconChat },
+  { key: 'imbox', href: '/imbox', label: 'Чаты', Icon: IconChat },
   { key: 'lists', href: '/contacts', label: 'Списки', Icon: IconLists, match: ['/contacts', '/companies', '/lists', '/files'] },
   { key: 'stats', href: '/stats', label: 'Аналитика', Icon: IconStats },
   { key: 'settings', href: '/settings', label: 'Настройки', Icon: IconSettings },

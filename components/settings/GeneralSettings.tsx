@@ -11,7 +11,7 @@ import { Button, Card, Field, Input, Select, Toggle, useToast } from '../ui';
 const MENU_ITEMS: [string, string][] = [
   ['dashboard', 'Рабочий стол'],
   ['leads', 'Сделки'],
-  ['imbox', 'imBox'],
+  ['imbox', 'Чаты'],
   ['lists', 'Списки'],
   ['stats', 'Аналитика'],
   ['settings', 'Настройки'],
