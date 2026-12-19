@@ -12,7 +12,7 @@ import type { Channel, Conversation, Message } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
 import { Avatar, Button, Dropdown, Input, MenuItem, Select } from '../ui';
-import { IconFilter, IconDots } from '../icons';
+import { IconFilter, IconDots, IconSearch } from '../icons';
 import { Feed } from '../card/Feed';
 
 interface F {
@@ -37,6 +37,13 @@ const PRESETS: [F['preset'], string][] = [
   ['subscribed', 'Где я подписан'],
   ['favorites', 'Избранные'],
 ];
+/** Тізімнің жоғарғы жағындағы жылдам қойындылар */
+const TABS: [F['preset'], string][] = [
+  ['open', 'Все'],
+  ['needs_reply', 'Ждут ответа'],
+  ['mine', 'Мои'],
+];
+const PAGE = 50;
 
 const EMPTY_F: F = { preset: 'open', status: 'all', sort: 'new' };
 /** Пресеттен басқа қанша сүзгі қосулы */
@@ -47,11 +54,50 @@ type Conv = Conversation & { lead?: any; contact?: any };
 
 const daysAgo = (v: string) => { const d = Math.floor((Date.now() - new Date(v).getTime()) / 864e5); return d === 0 ? 'Сегодня' : `${d} дн.`; };
 
+/** Клиент жауап күтіп отырған уақыт: «5 мин», «2 ч», «3 дн» */
+function waitText(at: string | null, now: number) {
+  if (!at) return null;
+  const m = Math.max(0, Math.floor((now - new Date(at).getTime()) / 60000));
+  if (m < 1) return { t: 'сейчас', lvl: 0 };
+  if (m < 60) return { t: `${m} мин`, lvl: m < 15 ? 0 : 1 };
+  const h = Math.floor(m / 60);
+  if (h < 24) return { t: `${h} ч`, lvl: 2 };
+  return { t: `${Math.floor(h / 24)} дн`, lvl: 2 };
+}
+
+/** Телефон нөмірі болса — +7 777 123 45 67 түрінде */
+function phoneOf(c: Conv): string | null {
+  const raw = (c.external_chat_id ?? '').replace(/\D/g, '');
+  if (raw.length < 10 || raw.length > 15) return null;
+  return raw.length === 11 ? `+${raw[0]} ${raw.slice(1, 4)} ${raw.slice(4, 7)} ${raw.slice(7, 9)} ${raw.slice(9)}` : `+${raw}`;
+}
+
+/** Қысқа «дзынь» — жаңа хабар келгенде (WebAudio, файлсыз) */
+function beep() {
+  try {
+    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    const ctx = new Ctx();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.12, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+    o.connect(g).connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.25);
+  } catch {}
+}
+
 export function ImboxView() {
   const refs = useRefs();
-  const [filter, setFilter] = useState<F>({ preset: 'open', status: 'all', sort: 'new' });
+  const [filter, setFilter] = useState<F>(EMPTY_F);
+  const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
+  const [limit, setLimit] = useState(PAGE);
   const [list, setList] = useState<Conv[]>([]);
   const [total, setTotal] = useState(0);
+  const [waiting, setWaiting] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState<Conv | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [labels, setLabels] = useState<{ label: string; messenger: string | null; channel_id: number }[]>([]);
@@ -60,28 +106,63 @@ export function ImboxView() {
   const [draft, setDraft] = useState<F>(filter);
   const [mute, setMute] = useState(false);
   const [favs, setFavs] = useState<number[]>([]);
+  const [now, setNow] = useState(() => Date.now());
   const fRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const seq = useRef(0);
+  /** URL-дағы ?c=… — бетті жаңартқанда сол чат ашық қалады */
+  const wantId = useRef<number | null>(null);
+
+  useEffect(() => {
+    const c = Number(new URLSearchParams(window.location.search).get('c'));
+    if (c) wantId.current = c;
+    try { setMute(localStorage.getItem('imbox-mute') === '1'); } catch {}
+    const t = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Іздеу: тергенде 300 мс күтіп барып іздейді
+  useEffect(() => {
+    const t = setTimeout(() => { setSearch(q.trim()); setLimit(PAGE); }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
 
   const load = useCallback(async () => {
+    const my = ++seq.current;
     const supabase = sb();
-    let q = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
+    let qb = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
     // «Открытые / Закрытые» жоқ — барлық чат бір тізімде
-    if (filter.preset === 'needs_reply' || filter.reply?.includes('needs')) q = q.eq('needs_reply', true);
-    if (filter.reply?.length === 1 && filter.reply[0] === 'no') q = q.eq('needs_reply', false);
-    if (filter.number) q = q.eq('id', Number(filter.number.replace(/\D/g, '')) || 0);
+    if (filter.preset === 'needs_reply' || filter.reply?.includes('needs')) qb = qb.eq('needs_reply', true);
+    if (filter.reply?.length === 1 && filter.reply[0] === 'no') qb = qb.eq('needs_reply', false);
+    if (filter.number) qb = qb.eq('id', Number(filter.number.replace(/\D/g, '')) || 0);
+    if (search) {
+      const s = search.replace(/[,()%*\\"]/g, ' ').trim();
+      const digits = s.replace(/\D/g, '');
+      const ors = [`external_user_name.ilike.%${s}%`, `last_message_text.ilike.%${s}%`];
+      if (digits.length >= 3) ors.push(`external_chat_id.ilike.%${digits}%`);
+      if (/^[aаAА]?\d{1,9}$/.test(s)) ors.push(`id.eq.${digits}`);
+      // Контакт/сделка аты бойынша да табу
+      const [{ data: cs }, { data: ls }] = await Promise.all([
+        supabase.from('contacts').select('id').ilike('name', `%${s}%`).is('deleted_at', null).limit(200),
+        supabase.from('leads').select('id').ilike('name', `%${s}%`).is('deleted_at', null).limit(200),
+      ]);
+      if (cs?.length) ors.push(`contact_id.in.(${cs.map((r: any) => r.id).join(',')})`);
+      if (ls?.length) ors.push(`lead_id.in.(${ls.map((r: any) => r.id).join(',')})`);
+      qb = qb.or(ors.join(','));
+    }
     if (filter.channels?.length) {
       const keys = filter.channels.map(String);
-      const labels = keys.filter((k) => k.startsWith('l:')).map((k) => k.slice(2));
+      const ls = keys.filter((k) => k.startsWith('l:')).map((k) => k.slice(2));
       const ids = keys.filter((k) => k.startsWith('c:') || /^\d+$/.test(k)).map((k) => Number(k.replace('c:', '')));
       const ors: string[] = [];
-      if (labels.length) ors.push(`channel_label.in.(${labels.map((l) => `"${l.replace(/"/g, '')}"`).join(',')})`);
+      if (ls.length) ors.push(`channel_label.in.(${ls.map((l) => `"${l.replace(/"/g, '')}"`).join(',')})`);
       if (ids.length) ors.push(`channel_id.in.(${ids.join(',')})`);
-      if (ors.length) q = q.or(ors.join(','));
+      if (ors.length) qb = qb.or(ors.join(','));
     }
-    if (filter.lastAuthor) q = q.ilike('last_message_author', `%${filter.lastAuthor}%`);
+    if (filter.lastAuthor) qb = qb.ilike('last_message_author', `%${filter.lastAuthor}%`);
     if (filter.period) {
       const [a, b] = periodRange(filter.period);
-      q = q.gte('last_message_at', a.toISOString()).lte('last_message_at', b.toISOString());
+      qb = qb.gte('last_message_at', a.toISOString()).lte('last_message_at', b.toISOString());
     }
     const resp = filter.preset === 'mine' ? [refs.me.id] : filter.responsible;
     if (resp?.length || filter.stageIds?.length) {
@@ -89,28 +170,54 @@ export function ImboxView() {
       if (resp?.length) lq = lq.in('responsible_id', resp);
       if (filter.stageIds?.length) lq = lq.in('stage_id', filter.stageIds);
       const { data } = await lq.limit(10000);
-      q = q.in('lead_id', (data ?? []).map((r: any) => r.id).concat(0));
+      qb = qb.in('lead_id', (data ?? []).map((r: any) => r.id).concat(0));
     }
     const part = filter.preset === 'subscribed' ? [refs.me.id] : filter.participants;
     if (part?.length) {
       const { data } = await supabase.from('conversation_participants').select('conversation_id').in('user_id', part);
-      q = q.in('id', (data ?? []).map((r: any) => r.conversation_id).concat(0));
+      qb = qb.in('id', (data ?? []).map((r: any) => r.conversation_id).concat(0));
     }
-    const { data: fv } = await supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id);
+    const [{ data: fv }, { count: wcount }] = await Promise.all([
+      supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id),
+      supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true),
+    ]);
     const favIds = (fv ?? []).map((r: any) => r.conversation_id);
-    setFavs(favIds);
-    if (filter.preset === 'favorites') q = q.in('id', favIds.concat(0));
-    q = filter.sort === 'unanswered' ? q.order('needs_reply', { ascending: false }).order('last_message_at', { ascending: false }) : q.order('last_message_at', { ascending: false, nullsFirst: false });
-    const { data, count } = await q.limit(200);
+    if (filter.preset === 'favorites') qb = qb.in('id', favIds.concat(0));
+    qb = filter.sort === 'unanswered' ? qb.order('needs_reply', { ascending: false }).order('last_message_at', { ascending: false }) : qb.order('last_message_at', { ascending: false, nullsFirst: false });
+    const { data, count } = await qb.limit(limit);
+    if (my !== seq.current) return; // ескі жауап — жаңасын бұзбасын
     let rows: Conv[] = data ?? [];
     if (filter.sort === 'favorites') rows = [...rows].sort((a, b) => Number(favIds.includes(b.id)) - Number(favIds.includes(a.id)));
+    setFavs(favIds);
+    setWaiting(wcount ?? 0);
     setList(rows);
     setTotal(count ?? 0);
-    setSel((s) => (s ? rows.find((r) => r.id === s.id) ?? s : typeof window !== 'undefined' && window.innerWidth < 768 ? null : rows[0] ?? null));
-  }, [filter, refs.me.id]);
+    setLoading(false);
+    setSel((s) => {
+      if (wantId.current) {
+        const w = rows.find((r) => r.id === wantId.current);
+        wantId.current = null;
+        if (w) return w;
+      }
+      if (s) return rows.find((r) => r.id === s.id) ?? s;
+      return typeof window !== 'undefined' && window.innerWidth < 768 ? null : rows[0] ?? null;
+    });
+  }, [filter, search, limit, refs.me.id]);
+
+  // Жиі келетін хабарларда тізімді бір рет қана жаңарту
+  const reloadT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const softReload = useCallback(() => {
+    if (reloadT.current) clearTimeout(reloadT.current);
+    reloadT.current = setTimeout(() => loadRef.current(), 400);
+  }, []);
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  useEffect(() => {
     sb().from('channels').select('id, kind, name, is_active, pipeline_id').then(({ data }: any) => setChannels(data ?? []));
     // Каналдар сүзгісі: әр Wazzup нөмірі жеке (беседалардағы channel_label бойынша)
     sb()
@@ -124,26 +231,32 @@ export function ImboxView() {
         (data ?? []).forEach((r: any) => !m.has(r.channel_label) && m.set(r.channel_label, { label: r.channel_label, messenger: r.messenger, channel_id: r.channel_id }));
         setLabels([...m.values()]);
       });
-  }, [load]);
+  }, []);
 
-  // Жаңа хабар келгенде тізімді жаңарту + дыбыс
+  // Жаңа хабар / беседа өзгерісі → тізімді жаңарту + дыбыс
+  const muteRef = useRef(mute);
+  muteRef.current = mute;
   useEffect(() => {
     const supabase = sb();
     const ch = supabase
       .channel('imbox')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p: { new: Message }) => {
-        if (p.new.direction === 'in' && !mute) {
-          try {
-            new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=').play();
-          } catch {}
-        }
-        load();
+        if (p.new.direction === 'in' && !muteRef.current) beep();
+        softReload();
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, () => softReload())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, () => softReload())
       .subscribe();
+    // Басқа қойындыдан қайтып келгенде / интернет қайта қосылғанда — жаңарту
+    const vis = () => document.visibilityState === 'visible' && softReload();
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('online', vis);
     return () => {
+      document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('online', vis);
       supabase.removeChannel(ch);
     };
-  }, [load, mute]);
+  }, [softReload]);
 
   useEffect(() => {
     const h = (e: MouseEvent) => fRef.current && !fRef.current.contains(e.target as Node) && setFOpen(false);
@@ -151,11 +264,42 @@ export function ImboxView() {
     return () => document.removeEventListener('mousedown', h);
   }, []);
 
+  // Таңдалған чат URL-да тұрады
+  useEffect(() => {
+    if (!sel) return;
+    const u = new URL(window.location.href);
+    if (u.searchParams.get('c') === String(sel.id)) return;
+    u.searchParams.set('c', String(sel.id));
+    window.history.replaceState(null, '', u.toString());
+  }, [sel]);
+
+  // Пернетақта: Alt+↑/↓ — алдыңғы/келесі чат, Esc — сүзгіні жабу, / — іздеу
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFOpen(false);
+      const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '');
+      if (e.key === '/' && !typing) { e.preventDefault(); searchRef.current?.focus(); return; }
+      if (!e.altKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      e.preventDefault();
+      setSel((s) => {
+        const i = s ? list.findIndex((c) => c.id === s.id) : -1;
+        const n = list[Math.min(list.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+        if (n) document.getElementById(`conv-${n.id}`)?.scrollIntoView({ block: 'nearest' });
+        return n ?? s;
+      });
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [list]);
+
   async function toggleFav(id: number) {
     const supabase = sb();
-    if (favs.includes(id)) await supabase.from('conversation_favorites').delete().eq('conversation_id', id).eq('user_id', refs.me.id);
-    else await supabase.from('conversation_favorites').insert({ conversation_id: id, user_id: refs.me.id });
-    load();
+    const on = favs.includes(id);
+    setFavs((f) => (on ? f.filter((x) => x !== id) : [...f, id]));
+    if (on) await ok(supabase.from('conversation_favorites').delete().eq('conversation_id', id).eq('user_id', refs.me.id));
+    else await ok(supabase.from('conversation_favorites').insert({ conversation_id: id, user_id: refs.me.id }));
+    if (filter.preset === 'favorites') load();
   }
   async function createLeadFor(c: Conv) {
     const pipe = channels.find((x) => x.id === c.channel_id)?.pipeline_id ?? refs.pipelines.find((p) => p.is_main)?.id;
@@ -166,49 +310,113 @@ export function ImboxView() {
     if (c.contact_id) await sb().from('lead_contacts').upsert({ lead_id: lead.id, contact_id: c.contact_id, is_main: true });
     load();
   }
+  /** «Ответ не требуется» — клиентке жазбай-ақ чатты күту тізімінен шығару */
+  async function markAnswered(c: Conv) {
+    setList((l) => l.map((x) => (x.id === c.id ? { ...x, needs_reply: false } : x)));
+    setSel((s) => (s?.id === c.id ? { ...s, needs_reply: false } : s));
+    await ok(sb().from('conversations').update({ needs_reply: false }).eq('id', c.id));
+    load();
+  }
+  async function changeStage(c: Conv, stageId: number) {
+    setSel((s) => (s?.id === c.id && s.lead ? { ...s, lead: { ...s.lead, stage_id: stageId } } : s));
+    await ok(sb().from('leads').update({ stage_id: stageId }).eq('id', c.lead.id));
+    load();
+  }
+  function toggleMute() {
+    const m = !mute;
+    setMute(m);
+    try { localStorage.setItem('imbox-mute', m ? '1' : '0'); } catch {}
+  }
 
   const stage = sel?.lead ? refs.stage(sel.lead.stage_id) : undefined;
   const activeCount = countActive(filter);
   function applyFilter(f: F) {
     setFilter({ ...f, number: f.number?.trim() || undefined, lastAuthor: f.lastAuthor?.trim() || undefined });
+    setLimit(PAGE);
     setFOpen(false);
+    listRef.current?.scrollTo({ top: 0 });
   }
   function resetFilter() {
     const f = { ...EMPTY_F, sort: filter.sort };
     setFilter(f);
     setDraft(f);
+    setQ('');
+    setLimit(PAGE);
     setFOpen(false);
   }
+  const selPhone = sel ? phoneOf(sel) : null;
+  const selName = sel ? sel.lead?.name ?? sel.contact?.name ?? sel.external_user_name ?? sel.number : '';
 
   return (
     <div className="flex h-screen min-w-0">
-      <div className={clsx('w-full shrink-0 flex-col border-r border-amo-border bg-white md:flex md:w-[280px] lg:w-[320px]', sel ? 'hidden' : 'flex')}>
-        <div className="relative flex h-12 items-center gap-2 border-b px-3 text-[13px]" ref={fRef}>
-          <button
-            onClick={() => { setDraft(filter); setFOpen((o) => !o); }}
-            className={clsx('flex min-w-0 flex-1 items-center gap-2', activeCount ? 'text-amo-blue' : 'text-amo-muted')}
-          >
-            <IconFilter size={18} />
-            <span className="truncate">{PRESETS.find(([k]) => k === filter.preset)?.[1] ?? 'Фильтр'}</span>
-            {activeCount > 0 && <span className="rounded-full bg-amo-blue px-1.5 text-[11px] font-bold text-white">{activeCount}</span>}
-          </button>
-          {(activeCount > 0 || filter.preset !== 'open') && (
-            <button onClick={resetFilter} title="Сбросить фильтр" className="px-1 text-lg leading-none text-amo-muted hover:text-amo-blue">×</button>
-          )}
-          <span className="text-sm text-amo-muted">Всего: {total}</span>
-          <Dropdown trigger={<button className="p-1 text-amo-muted"><IconDots size={20} /></button>}>
-            {(close) => (
-              <>
-                <MenuItem onClick={() => { setMute(!mute); close(); }}>{mute ? 'Включить звук' : 'Отключить звук'}</MenuItem>
-                <div className="px-4 py-1 text-xs text-amo-muted">Сортировка</div>
-                {([['new', 'Сначала новые'], ['unanswered', 'Неотвеченные'], ['favorites', 'Избранные']] as [F['sort'], string][]).map(([k, l]) => (
-                  <MenuItem key={k} onClick={() => { setFilter({ ...filter, sort: k }); close(); }}>{filter.sort === k ? '✓ ' : ''}{l}</MenuItem>
-                ))}
-              </>
+      <div className={clsx('w-full shrink-0 flex-col border-r border-amo-border bg-white md:flex md:w-[300px] lg:w-[340px]', sel ? 'hidden' : 'flex')}>
+        <div className="relative border-b" ref={fRef}>
+          <div className="flex h-11 items-center gap-2 px-3 text-[13px]">
+            <button
+              onClick={() => { setDraft(filter); setFOpen((o) => !o); }}
+              className={clsx('flex min-w-0 flex-1 items-center gap-2', activeCount ? 'text-amo-blue' : 'text-amo-muted')}
+            >
+              <IconFilter size={18} />
+              <span className="truncate">{PRESETS.find(([k]) => k === filter.preset)?.[1] ?? 'Фильтр'}</span>
+              {activeCount > 0 && <span className="rounded-full bg-amo-blue px-1.5 text-[11px] font-bold text-white">{activeCount}</span>}
+            </button>
+            {(activeCount > 0 || filter.preset !== 'open' || search) && (
+              <button onClick={resetFilter} title="Сбросить фильтр" className="px-1 text-lg leading-none text-amo-muted hover:text-amo-blue">×</button>
             )}
-          </Dropdown>
+            <span className="whitespace-nowrap text-xs text-amo-muted">{total}</span>
+            <Dropdown trigger={<button className="p-1 text-amo-muted" title="Ещё"><IconDots size={20} /></button>}>
+              {(close) => (
+                <>
+                  <MenuItem onClick={() => { toggleMute(); close(); }}>{mute ? '🔔 Включить звук' : '🔕 Отключить звук'}</MenuItem>
+                  <div className="px-4 py-1 text-xs text-amo-muted">Сортировка</div>
+                  {([['new', 'Сначала новые'], ['unanswered', 'Сначала неотвеченные'], ['favorites', 'Сначала избранные']] as [F['sort'], string][]).map(([k, l]) => (
+                    <MenuItem key={k} onClick={() => { setFilter({ ...filter, sort: k }); close(); }}>{filter.sort === k ? '✓ ' : ''}{l}</MenuItem>
+                  ))}
+                  <div className="border-t px-4 py-2 text-[11px] leading-relaxed text-amo-muted">
+                    Alt + ↑/↓ — следующий чат<br />/ — поиск
+                  </div>
+                </>
+              )}
+            </Dropdown>
+          </div>
+
+          {/* Іздеу */}
+          <div className="px-3 pb-2">
+            <div className="flex items-center gap-2 rounded-md border border-amo-border bg-amo-bg px-2.5 py-1.5 focus-within:border-amo-blue">
+              <IconSearch size={15} className="shrink-0 text-amo-muted" />
+              <input
+                ref={searchRef}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setQ('')}
+                placeholder="Имя, телефон, № или текст"
+                className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+              />
+              {q && <button onClick={() => setQ('')} className="text-amo-muted hover:text-amo-text" title="Очистить">×</button>}
+            </div>
+          </div>
+
+          {/* Жылдам қойындылар */}
+          <div className="flex gap-1 px-3 pb-2">
+            {TABS.map(([k, l]) => (
+              <button
+                key={k}
+                onClick={() => applyFilter({ ...filter, preset: k })}
+                className={clsx(
+                  'flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition',
+                  filter.preset === k ? 'bg-amo-blue text-white' : 'bg-amo-bg text-amo-muted hover:text-amo-text',
+                )}
+              >
+                {l}
+                {k === 'needs_reply' && waiting > 0 && (
+                  <span className={clsx('rounded-full px-1.5 text-[10px]', filter.preset === k ? 'bg-white/25' : 'bg-red-500 text-white')}>{waiting}</span>
+                )}
+              </button>
+            ))}
+          </div>
+
           {fOpen && (
-            <div className="absolute left-0 top-12 z-40 flex w-[min(560px,calc(100vw-75px))] rounded-b border bg-white shadow-xl">
+            <div className="absolute left-0 top-11 z-40 flex w-[min(560px,calc(100vw-75px))] rounded-b border bg-white shadow-xl">
               <div className="w-36 shrink-0 border-r py-2 sm:w-48">
                 {PRESETS.map(([k, l]) => (
                   <button key={k} onClick={() => applyFilter({ ...draft, preset: k })} className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-50', filter.preset === k && 'font-semibold text-amo-blue')}>
@@ -236,7 +444,6 @@ export function ImboxView() {
                 <MultiSelect placeholder="Ответственный за сделку" options={refs.profiles.map((p) => [p.id, p.full_name])} value={draft.responsible ?? []} onChange={(v) => setDraft({ ...draft, responsible: v })} />
                 <MultiSelect placeholder="Участники" options={refs.profiles.map((p) => [p.id, p.full_name])} value={draft.participants ?? []} onChange={(v) => setDraft({ ...draft, participants: v })} />
                 <Input placeholder="Автор последнего сообщения" value={draft.lastAuthor ?? ''} onChange={(e) => setDraft({ ...draft, lastAuthor: e.target.value })} />
-                <div className="text-xs text-amo-muted">Поиск по сообщениям — через фильтр «Номер беседы» или карточку сделки.</div>
                 <div className="mt-1 flex gap-2 border-t pt-3">
                   <Button variant="primary" onClick={() => applyFilter(draft)}>Применить</Button>
                   <Button onClick={() => setDraft({ ...EMPTY_F, sort: filter.sort })}>Сбросить</Button>
@@ -245,56 +452,154 @@ export function ImboxView() {
             </div>
           )}
         </div>
-        <div className="flex-1 overflow-y-auto">
-          {list.map((c) => (
-            <div key={c.id} onClick={() => setSel(c)} className={clsx('flex cursor-pointer gap-2.5 border-b px-3 py-2 text-[13px]', sel?.id === c.id ? 'bg-amo-blue text-white' : 'hover:bg-gray-50')}>
-              <div className="relative h-9 w-9 shrink-0">
-                <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={36} url={c.avatar_url} />
-                <span className="absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-amo-panel">
-                  <MessengerIcon messenger={c.messenger} size={15} />
-                </span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className={clsx('rounded px-1.5 text-[11px] font-bold', sel?.id === c.id ? 'bg-white/25 text-white' : c.needs_reply ? 'bg-green-500 text-white' : 'bg-green-500/25 text-green-400')}>{c.number}</span>
-                  <span className={clsx('text-[11px]', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>{amoDate(c.last_message_at)}</span>
+
+        <div ref={listRef} className="flex-1 overflow-y-auto">
+          {loading && !list.length && (
+            <div className="space-y-px">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="flex gap-2.5 border-b px-3 py-2.5">
+                  <div className="h-10 w-10 animate-pulse rounded-full bg-amo-bg" />
+                  <div className="flex-1 space-y-2 py-1">
+                    <div className="h-3 w-2/3 animate-pulse rounded bg-amo-bg" />
+                    <div className="h-2.5 w-full animate-pulse rounded bg-amo-bg" />
+                  </div>
                 </div>
-                <div className={clsx('truncate', c.needs_reply ? 'font-bold' : 'font-semibold')}>{c.lead?.name ?? c.contact?.name ?? c.external_user_name}</div>
-                <div className={clsx('truncate text-xs', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>
-                  {c.last_message_author ? c.last_message_author + ': ' : ''}
-                  {c.last_message_text}
-                </div>
-              </div>
-              <button onClick={(e) => { e.stopPropagation(); toggleFav(c.id); }} className={favs.includes(c.id) ? 'text-amber-400' : 'opacity-30'}>★</button>
+              ))}
             </div>
-          ))}
+          )}
+          {!loading && !list.length && (
+            <div className="p-8 text-center text-sm text-amo-muted">
+              {search ? <>По запросу «{search}» ничего не найдено</> : filter.preset === 'needs_reply' ? '🎉 Все клиенты получили ответ' : 'Чатов нет'}
+              {(search || activeCount > 0 || filter.preset !== 'open') && (
+                <div><button onClick={resetFilter} className="link mt-2 text-sm">Сбросить фильтр</button></div>
+              )}
+            </div>
+          )}
+          {list.map((c) => {
+            const on = sel?.id === c.id;
+            const w = c.needs_reply ? waitText(c.last_message_at, now) : null;
+            const resp = c.lead?.responsible_id ? refs.userName(c.lead.responsible_id) : null;
+            const st = c.lead ? refs.stage(c.lead.stage_id) : undefined;
+            return (
+              <div
+                id={`conv-${c.id}`}
+                key={c.id}
+                onClick={() => setSel(c)}
+                className={clsx(
+                  'group relative flex cursor-pointer gap-2.5 border-b px-3 py-2.5 text-[13px] transition-colors',
+                  on ? 'bg-amo-blue text-white' : c.needs_reply ? 'bg-green-500/[0.06] hover:bg-gray-50' : 'hover:bg-gray-50',
+                )}
+              >
+                {c.needs_reply && !on && <span className="absolute inset-y-0 left-0 w-[3px] bg-green-500" />}
+                <div className="relative h-10 w-10 shrink-0">
+                  <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={40} url={c.avatar_url} />
+                  <span className="absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-amo-panel">
+                    <MessengerIcon messenger={c.messenger} size={15} />
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className={clsx('min-w-0 flex-1 truncate', c.needs_reply ? 'font-bold' : 'font-semibold')}>
+                      {c.lead?.name ?? c.contact?.name ?? c.external_user_name ?? c.number}
+                    </span>
+                    <span className={clsx('shrink-0 text-[11px]', on ? 'text-white/80' : 'text-amo-muted')}>{amoDate(c.last_message_at)}</span>
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2">
+                    <span className={clsx('min-w-0 flex-1 truncate text-xs', on ? 'text-white/85' : c.needs_reply ? 'text-amo-text' : 'text-amo-muted')}>
+                      {c.last_message_author ? <span className={on ? '' : 'text-amo-muted'}>{c.last_message_author}: </span> : null}
+                      {c.last_message_text || '—'}
+                    </span>
+                    {w && (
+                      <span
+                        title="Клиент ждёт ответа"
+                        className={clsx(
+                          'shrink-0 rounded-full px-1.5 text-[10px] font-bold',
+                          on ? 'bg-white/25 text-white' : w.lvl === 0 ? 'bg-green-500 text-white' : w.lvl === 1 ? 'bg-amber-500 text-white' : 'bg-red-500 text-white',
+                        )}
+                      >
+                        {w.t}
+                      </span>
+                    )}
+                  </div>
+                  <div className={clsx('mt-1 flex items-center gap-1.5 text-[11px]', on ? 'text-white/70' : 'text-amo-muted')}>
+                    <span className="shrink-0">{c.number}</span>
+                    {st && (
+                      <>
+                        <span>·</span>
+                        <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: st.color }} />
+                          <span className="truncate">{st.name}</span>
+                        </span>
+                      </>
+                    )}
+                    {resp && <><span>·</span><span className="truncate">{resp}</span></>}
+                  </div>
+                </div>
+                <button
+                  onClick={(e) => { e.stopPropagation(); toggleFav(c.id); }}
+                  title={favs.includes(c.id) ? 'Убрать из избранного' : 'В избранное'}
+                  className={clsx('self-start text-sm', favs.includes(c.id) ? 'text-amber-400' : 'opacity-0 group-hover:opacity-40 hover:!opacity-100')}
+                >
+                  ★
+                </button>
+              </div>
+            );
+          })}
+          {list.length < total && (
+            <button onClick={() => setLimit((l) => l + PAGE)} className="w-full py-3 text-sm text-amo-link hover:bg-gray-50">
+              Показать ещё ({total - list.length})
+            </button>
+          )}
         </div>
       </div>
+
       <div className={clsx('min-w-0 flex-1 flex-col', sel ? 'flex' : 'hidden md:flex')}>
         {sel ? (
           <>
-            <div className="flex h-12 items-center gap-2 bg-[#2b3e50] px-3 text-white md:gap-3 md:px-4">
+            <div className="flex min-h-14 items-center gap-2 bg-[#2b3e50] px-3 py-1.5 text-white md:gap-3 md:px-4">
               <button onClick={() => setSel(null)} className="shrink-0 px-1 text-2xl leading-none md:hidden" title="К списку">‹</button>
-              <Avatar name={sel.external_user_name ?? sel.contact?.name ?? '?'} size={30} url={sel.avatar_url} />
-              {sel.lead ? (
-                <Link href={`/leads/${sel.lead.id}`} className="min-w-0 truncate text-[15px] font-semibold hover:underline">{sel.lead.name}</Link>
-              ) : (
-                <span className="min-w-0 truncate text-[15px] font-semibold">{sel.contact?.name ?? sel.external_user_name}</span>
-              )}
-              {sel.channel_label && (
-                <span className="hidden shrink-0 items-center gap-1.5 rounded border border-white/30 px-2 py-0.5 text-sm lg:flex">
-                  <MessengerIcon messenger={sel.messenger} size={14} /> {sel.channel_label}
-                </span>
-              )}
+              <Avatar name={sel.external_user_name ?? sel.contact?.name ?? '?'} size={36} url={sel.avatar_url} />
+              <div className="min-w-0">
+                {sel.lead ? (
+                  <Link href={`/leads/${sel.lead.id}`} className="block truncate text-[15px] font-semibold hover:underline" title="Открыть сделку">{selName}</Link>
+                ) : (
+                  <span className="block truncate text-[15px] font-semibold">{selName}</span>
+                )}
+                <div className="flex items-center gap-2 truncate text-xs text-white/60">
+                  {sel.external_user_name && sel.external_user_name !== selName && <span className="truncate">{sel.external_user_name}</span>}
+                  {selPhone && (
+                    <button
+                      onClick={() => navigator.clipboard?.writeText(selPhone.replace(/\s/g, ''))}
+                      title="Скопировать номер"
+                      className="hover:text-white"
+                    >
+                      {selPhone}
+                    </button>
+                  )}
+                  {sel.channel_label && (
+                    <span className="hidden items-center gap-1 sm:inline-flex" title="Канал">
+                      <MessengerIcon messenger={sel.messenger} size={12} /> {sel.channel_label}
+                    </span>
+                  )}
+                </div>
+              </div>
               <div className="flex-1" />
+              {sel.needs_reply && (
+                <button
+                  onClick={() => markAnswered(sel)}
+                  title="Убрать из «Ждут ответа» без отправки сообщения"
+                  className="hidden shrink-0 rounded-md border border-white/25 px-2.5 py-1 text-xs hover:bg-white/10 lg:block"
+                >
+                  ✓ Ответ не требуется
+                </button>
+              )}
               {stage && (
-                <div className="w-32 shrink-0 sm:w-40 xl:w-64">
-                  <div className="truncate text-xs text-white/50">{refs.pipeline(stage.pipeline_id)?.name}{sel.lead?.stage_changed_at && <span className="ml-1">· {daysAgo(sel.lead.stage_changed_at)}</span>}</div>
-                  <select
-                    className="w-full bg-transparent font-semibold outline-none"
-                    value={stage.id}
-                    onChange={async (e) => { await sb().from('leads').update({ stage_id: Number(e.target.value) }).eq('id', sel.lead.id); load(); }}
-                  >
+                <div className="w-32 shrink-0 sm:w-40 xl:w-60">
+                  <div className="truncate text-xs text-white/50">
+                    {refs.pipeline(stage.pipeline_id)?.name}
+                    {sel.lead?.stage_changed_at && <span className="ml-1">· {daysAgo(sel.lead.stage_changed_at)}</span>}
+                  </div>
+                  <select className="w-full bg-transparent font-semibold outline-none" value={stage.id} onChange={(e) => changeStage(sel, Number(e.target.value))}>
                     {refs.stagesOf(stage.pipeline_id).map((s) => <option key={s.id} value={s.id} className="text-black">{s.name}</option>)}
                   </select>
                   <div className="mt-1 h-1 rounded" style={{ background: stage.color }} />
@@ -304,16 +609,20 @@ export function ImboxView() {
             </div>
             <div className="flex-1 overflow-hidden">
               {sel.lead ? (
-                <Feed key={'l' + sel.lead.id} entity="lead" entityId={sel.lead.id} />
+                <Feed key={`l${sel.lead.id}-${sel.id}`} entity="lead" entityId={sel.lead.id} defaultMode="chat" preferConvId={sel.id} onChanged={softReload} />
               ) : sel.contact_id ? (
-                <Feed key={'c' + sel.contact_id} entity="contact" entityId={sel.contact_id} />
+                <Feed key={`c${sel.contact_id}-${sel.id}`} entity="contact" entityId={sel.contact_id} defaultMode="chat" preferConvId={sel.id} onChanged={softReload} />
               ) : (
                 <div className="p-8 text-amo-muted">Беседа без контакта</div>
               )}
             </div>
           </>
         ) : (
-          <div className="flex flex-1 items-center justify-center text-amo-muted">Выберите беседу</div>
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 text-amo-muted">
+            <div className="text-4xl">💬</div>
+            <div>Выберите чат слева</div>
+            {waiting > 0 && <button onClick={() => applyFilter({ ...filter, preset: 'needs_reply' })} className="link text-sm">Ждут ответа: {waiting}</button>}
+          </div>
         )}
       </div>
     </div>

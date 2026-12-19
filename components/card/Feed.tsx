@@ -18,11 +18,27 @@ type Item =
   | { kind: 'call'; at: string; data: Call };
 
 
-export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contact' | 'company'; entityId: number; onChanged?: () => void; closed?: boolean }) {
+export function Feed({
+  entity,
+  entityId,
+  onChanged,
+  defaultMode = 'note',
+  preferConvId,
+}: {
+  entity: 'lead' | 'contact' | 'company';
+  entityId: number;
+  onChanged?: () => void;
+  closed?: boolean;
+  /** Чаттар бетінде — 'chat': ашылғанда бірден клиентке жазуға дайын */
+  defaultMode?: 'chat' | 'note';
+  /** Қай беседаға жазу керек (Чаттар бетінде таңдалған беседа) */
+  preferConvId?: number;
+}) {
   const refs = useRefs();
   const [items, setItems] = useState<Item[]>([]);
   const [convs, setConvs] = useState<Conversation[]>([]);
-  const [mode, setMode] = useState<'chat' | 'note'>('note');
+  const [mode, setMode] = useState<'chat' | 'note'>(defaultMode);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   // Примечаниеге тіркелетін файлдар (Supabase Storage → crm-files)
   const [files, setFiles] = useState<File[]>([]);
@@ -57,7 +73,8 @@ export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contac
     const cs: Conversation[] = (conv as any).data ?? [];
     setConvs(cs);
     // Чат таңдалып тұрады, бірақ ашылғанда әрқашан «Примечание» — менеджер қажет болса «Чат»-ты өзі таңдайды
-    if (cs.length && !convId) setConvId(cs[0].id);
+    if (cs.length && !convId) setConvId(preferConvId && cs.some((c) => c.id === preferConvId) ? preferConvId : cs[0].id);
+    if (!cs.length && defaultMode === 'chat') setMode('note');
     let msgs: Message[] = [];
     if (cs.length) {
       const { data } = await supabase.from('messages').select('*').in('conversation_id', cs.map((c) => c.id)).order('created_at').limit(1000);
@@ -73,7 +90,13 @@ export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contac
     ].sort((a, b) => a.at.localeCompare(b.at));
     setItems(all);
     setTimeout(() => bottom.current?.scrollIntoView(), 50);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entity, entityId, convId]);
+
+  // Чаттар бетінде: ашылғанда курсор бірден жазу өрісінде (тек компьютерде)
+  useEffect(() => {
+    if (defaultMode === 'chat' && typeof window !== 'undefined' && window.innerWidth >= 768) setTimeout(() => textRef.current?.focus(), 80);
+  }, [defaultMode, entityId, preferConvId]);
 
   useEffect(() => {
     load();
@@ -92,7 +115,15 @@ export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contac
     const ch = supabase
       .channel(`feed-${entity}-${entityId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p: any) => {
-        if (ids.includes(p.new.conversation_id)) setItems((x) => [...x, { kind: 'msg', at: p.new.created_at, data: p.new }]);
+        if (!ids.includes(p.new.conversation_id)) return;
+        // Өзім жіберген хабар load() арқылы да келуі мүмкін — қайталамау
+        setItems((x) => (x.some((i) => i.kind === 'msg' && (i.data as any).id === p.new.id) ? x : [...x, { kind: 'msg', at: p.new.created_at, data: p.new }]));
+        setTimeout(() => bottom.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+      })
+      // Хабар статусы (доставлено / прочитано / ошибка) — live
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, (p: any) => {
+        if (!ids.includes(p.new.conversation_id)) return;
+        setItems((x) => x.map((i) => (i.kind === 'msg' && (i.data as any).id === p.new.id ? { ...i, data: { ...(i.data as any), ...p.new } } : i)));
       })
       .subscribe();
     return () => {
@@ -257,6 +288,7 @@ export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contac
           )}
         </div>
         <textarea
+          ref={textRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}

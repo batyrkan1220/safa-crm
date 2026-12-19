@@ -147,22 +147,39 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     };
   }, [dragId]);
 
-  // Realtime: басқа менеджер сделканы жылжытса — жаңарту
+  // Live режим: сделка жылжыса / өзгерсе, жаңа хабар келсе — экран жүктелмей, үнсіз жаңарады
+  const dragRef = useRef<number | null>(null);
+  dragRef.current = dragId;
+  const reloadRef = useRef<() => void>(() => {});
+  reloadRef.current = () => (mode === 'kanban' ? loadKanban() : loadList(0));
   useEffect(() => {
     const supabase = sb();
     let t: ReturnType<typeof setTimeout>;
+    const soon = (ms = 500) => {
+      clearTimeout(t);
+      // Карточканы сүйреп тұрғанда жаңартпаймыз — аяқталған соң жаңарады
+      t = setTimeout(function run() {
+        if (dragRef.current !== null) { t = setTimeout(run, 500); return; }
+        reloadRef.current();
+      }, ms);
+    };
     const ch = supabase
-      .channel('leads-' + pipelineId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads', filter: `pipeline_id=eq.${pipelineId}` }, () => {
-        clearTimeout(t);
-        t = setTimeout(() => (mode === 'kanban' ? loadKanban() : loadList(0)), 1500);
-      })
+      .channel('leads-live-' + pipelineId)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads', filter: `pipeline_id=eq.${pipelineId}` }, () => soon())
+      // Жаңа WhatsApp хабары → карточкадағы соңғы хабар, қызыл нүкте
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, () => soon(700))
       .subscribe();
+    // Басқа қойындыдан қайтып келгенде / компьютер оянғанда — жаңарту
+    const vis = () => document.visibilityState === 'visible' && soon(100);
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('online', vis);
     return () => {
       clearTimeout(t);
+      document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('online', vis);
       supabase.removeChannel(ch);
     };
-  }, [pipelineId, mode, loadKanban, loadList]);
+  }, [pipelineId]);
 
   async function moveLead(leadId: number, stageId: number, lossReason?: number) {
     const target = refs.stage(stageId);

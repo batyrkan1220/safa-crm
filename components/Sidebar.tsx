@@ -28,6 +28,30 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState<{ id: number; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string }[]>([]);
   const [accOpen, setAccOpen] = useState(false);
+  // «Чаты» санауышы live: жаңа хабар келгенде / жауап бергенде бірден өзгереді
+  const [imboxCount, setImboxCount] = useState(counters.imbox);
+  useEffect(() => {
+    const supabase = sb();
+    let t: ReturnType<typeof setTimeout>;
+    const recount = () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        const { count } = await supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true);
+        if (count !== null) setImboxCount(count);
+      }, 500);
+    };
+    const ch = supabase
+      .channel('imbox-count-' + me.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, recount)
+      .subscribe();
+    const vis = () => document.visibilityState === 'visible' && recount();
+    document.addEventListener('visibilitychange', vis);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('visibilitychange', vis);
+      supabase.removeChannel(ch);
+    };
+  }, [me.id]);
 
   useEffect(() => {
     const supabase = sb();
@@ -105,7 +129,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
       <nav className="flex-1 overflow-y-auto">
         {NAV.filter((n) => menu.includes(n.key)).map(({ key, href, label, Icon, match }) => {
           const active = (match ?? [href]).some((m) => path.startsWith(m));
-          const count = key === 'imbox' ? counters.imbox : 0;
+          const count = key === 'imbox' ? imboxCount : 0;
           return (
             <Link
               key={key}
