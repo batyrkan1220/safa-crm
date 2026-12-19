@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { storeRemoteFile } from '@/lib/server/channels';
 import { checkApiKey, json } from '@/lib/server/auth';
 import { findOrCreateContact, findOrCreateLead } from '@/lib/server/inbound';
 import { sbAdmin } from '@/lib/supabase/admin';
@@ -27,6 +28,12 @@ export async function POST(req: Request) {
     const { lead } = await findOrCreateLead({ contactId: contact.id, pipelineId: b.pipeline_id ?? null, name: `Звонок от ${phone}`, sourceKind: 'phone', unsortedCategory: 'phone', responsibleId: user_id });
     lead_id = lead?.id ?? null;
   }
+  // Қоңырау жазбасы Supabase Storage-қа көшіріледі (АТС сілтемелері уақытша болуы мүмкін)
+  let recording: string | null = b.recording_url ?? null;
+  if (recording) {
+    const f = await storeRemoteFile(recording, `call_${b.external_id ?? Date.now()}.mp3`, {}, lead_id ? { entity: 'lead', entity_id: lead_id } : { entity: 'contact', entity_id: contact.id });
+    if (f?.url) recording = f.url;
+  }
   const { data, error } = await admin
     .from('calls')
     .upsert(
@@ -35,7 +42,7 @@ export async function POST(req: Request) {
         phone,
         duration_sec: Number(b.duration) || 0,
         status: b.status ?? (Number(b.duration) > 0 ? 'answered' : 'missed'),
-        recording_url: b.recording_url ?? null,
+        recording_url: recording,
         user_id,
         contact_id: contact.id,
         lead_id,

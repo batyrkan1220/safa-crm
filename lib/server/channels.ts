@@ -84,14 +84,39 @@ export async function sendToConversation(conversationId: number, text: string, a
 /** Сыртқы файлды Supabase Storage-қа көшіру */
 export async function storeRemoteFile(url: string, name: string, headers: Record<string, string> = {}, entity: { entity: string; entity_id: number } | null = null) {
   const admin = sbAdmin();
-  const r = await fetch(url, { headers });
-  if (!r.ok) return null;
+  // Көшіру сәтсіз болса да файл жоғалмайды — бастапқы сілтеме сақталады
+  const fallback = { name, url, mime: undefined as string | undefined, external: true };
+  let r: Response;
+  try {
+    r = await fetch(url, { headers });
+  } catch {
+    return fallback;
+  }
+  if (!r.ok) return fallback;
   const buf = Buffer.from(await r.arrayBuffer());
   const mime = r.headers.get('content-type') ?? 'application/octet-stream';
   const path = `chat/${Date.now()}_${name.replace(/[^\w.\-]/g, '_')}`;
   const { error } = await admin.storage.from('crm-files').upload(path, buf, { contentType: mime });
-  if (error) return null;
+  if (error) return { ...fallback, mime };
   await admin.from('files').insert({ name, storage_path: path, mime, size: buf.length, source: 'chat', entity: entity?.entity ?? null, entity_id: entity?.entity_id ?? null });
   const { data } = await admin.storage.from('crm-files').createSignedUrl(path, 60 * 60 * 24 * 365);
   return { name, path, mime, url: data?.signedUrl };
+}
+
+/** Клиент фотосын Supabase Storage-қа көшіру (беседа бойынша бір файл, жаңарғанда үстінен жазылады) */
+export async function storeAvatar(conversationId: number, url: string) {
+  const admin = sbAdmin();
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    const mime = r.headers.get('content-type') ?? 'image/jpeg';
+    const path = `avatars/conv_${conversationId}`;
+    const { error } = await admin.storage.from('crm-files').upload(path, buf, { contentType: mime, upsert: true });
+    if (error) return null;
+    const { data } = await admin.storage.from('crm-files').createSignedUrl(path, 60 * 60 * 24 * 365);
+    return data?.signedUrl ?? null;
+  } catch {
+    return null;
+  }
 }

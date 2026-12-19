@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { sbAdmin } from '../supabase/admin';
 import { normalizePhone } from '../format';
+import { storeAvatar } from './channels';
 
 export interface InboundMessage {
   channel: any;
@@ -203,7 +204,7 @@ export async function handleInbound(m: InboundMessage) {
       .from('conversations')
       .insert({
         channel_id: m.channel.id, external_chat_id: m.chatId, external_user_name: m.userName, contact_id: contact.id, lead_id: lead?.id ?? null,
-        messenger: m.messengerKey ?? null, channel_label: m.channelLabel ?? null, avatar_url: m.avatarUrl ?? null,
+        messenger: m.messengerKey ?? null, channel_label: m.channelLabel ?? null,
       })
       .select()
       .single();
@@ -222,8 +223,10 @@ export async function handleInbound(m: InboundMessage) {
       conv.lead_id = nl?.id;
     }
   }
-  if (!isNew && m.avatarUrl && conv.avatar_url !== m.avatarUrl) {
-    await admin.from('conversations').update({ avatar_url: m.avatarUrl }).eq('id', conv.id);
+  // Фото Supabase-ке көшіріледі: Wazzup-та өзгерсе немесе 180 күннен ескі болса жаңартылады
+  if (m.avatarUrl && (conv.avatar_src !== m.avatarUrl || !conv.avatar_at || Date.now() - new Date(conv.avatar_at).getTime() > 180 * 864e5)) {
+    const stored = await storeAvatar(conv.id, m.avatarUrl);
+    await admin.from('conversations').update({ avatar_url: stored ?? m.avatarUrl, avatar_src: m.avatarUrl, avatar_at: new Date().toISOString() }).eq('id', conv.id);
   }
   if (!isNew && m.channelLabel && conv.channel_label !== m.channelLabel) {
     await admin.from('conversations').update({ channel_label: m.channelLabel, messenger: m.messengerKey ?? conv.messenger }).eq('id', conv.id);
@@ -240,6 +243,12 @@ export async function handleInbound(m: InboundMessage) {
     attachments: m.attachments ?? [],
     external_id: m.externalId ?? null,
   });
+  // Чаттағы файлдар сделканың (болмаса контактінің) «Файлы» бөліміне байланады
+  const paths = (m.attachments ?? []).map((a: any) => a?.path).filter(Boolean);
+  if (paths.length) {
+    const target = conv.lead_id ? { entity: 'lead', entity_id: conv.lead_id } : conv.contact_id ? { entity: 'contact', entity_id: conv.contact_id } : null;
+    if (target) await admin.from('files').update(target).in('storage_path', paths);
+  }
   await triggerConversationAutomations(conv, isNew);
   return { conversation: conv, created: isNew };
 }

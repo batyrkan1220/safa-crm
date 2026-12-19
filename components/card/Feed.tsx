@@ -397,17 +397,7 @@ function FeedItem({ item, avatar }: { item: Item; avatar?: string | null }) {
             {m.status === 'error' && <span className="rounded bg-red-500/90 px-1 text-white" title={m.error ?? ''}>Не доставлено{m.error ? `: ${m.error}` : ''}</span>}
           </div>
           {m.body && <div className="whitespace-pre-wrap break-words">{linkify(m.body)}</div>}
-          {m.attachments?.map((a, i) =>
-            a.mime?.startsWith('image') || /\.(png|jpe?g|gif|webp)(\?|$)/i.test(a.url ?? a.name ?? '') ? (
-              <a key={i} href={a.url ?? '#'} target="_blank" rel="noreferrer" className="mt-1 block">
-                <img src={a.url} alt={a.name} className="max-h-60 rounded" />
-              </a>
-            ) : a.mime?.startsWith('audio') || /\.(ogg|mp3|m4a|oga|opus)(\?|$)/i.test(a.url ?? a.name ?? '') ? (
-              <audio key={i} controls src={a.url} className="mt-1 max-w-full" />
-            ) : (
-              <a key={i} href={a.url ?? '#'} target="_blank" rel="noreferrer" className="mt-1 block underline">📎 {a.name}</a>
-            ),
-          )}
+          {m.attachments?.map((a, i) => <MsgAttachment key={i} a={a as any} />)}
         </div>
       </div>
     );
@@ -538,4 +528,22 @@ function NoteFiles({ files }: { files: { path: string; name: string; mime: strin
       ))}
     </div>
   );
+}
+
+/** Хабардағы файл: Supabase-те сақталса — сілтеме әр ашқанда жаңадан жасалады (ескірмейді) */
+function MsgAttachment({ a }: { a: { url?: string; path?: string; name?: string; mime?: string } }) {
+  const [url, setUrl] = useState<string | undefined>(a.path ? undefined : a.url);
+  useEffect(() => {
+    if (!a.path) return;
+    sb().storage.from('crm-files').createSignedUrl(a.path, 3600).then(({ data }: any) => setUrl(data?.signedUrl ?? a.url));
+  }, [a.path, a.url]);
+  const key = a.url ?? a.name ?? '';
+  if (a.mime?.startsWith('image') || /\.(png|jpe?g|gif|webp)(\?|$)/i.test(key))
+    return (
+      <a href={url ?? '#'} target="_blank" rel="noreferrer" className="mt-1 block">
+        {url ? <img src={url} alt={a.name} className="max-h-60 rounded" /> : <span className="block h-32 w-40 animate-pulse rounded bg-black/10" />}
+      </a>
+    );
+  if (a.mime?.startsWith('audio') || /\.(ogg|mp3|m4a|oga|opus)(\?|$)/i.test(key)) return url ? <audio controls src={url} className="mt-1 max-w-full" /> : null;
+  return <a href={url ?? '#'} target="_blank" rel="noreferrer" className="mt-1 block underline">📎 {a.name}</a>;
 }
