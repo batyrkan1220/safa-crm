@@ -4,12 +4,13 @@
  * таймер / «Нет ответа» уақыты біткенде ояту. Логика — lib/bots/engine.ts.
  */
 import { sbAdmin } from '../supabase/admin';
+import { type Db, tdb, tenantOf } from './tenant';
 import { sendToConversation } from './channels';
 import { pickResponsible } from './inbound';
 import { logServerError } from './errors';
 import { advance, checkCond, fillVars, inHours, trigStages, ACTION_LABEL, type BotEvent, type BotIO, type Graph, type LeadCtx, type Trigger } from '../bots/engine';
 
-type Admin = ReturnType<typeof sbAdmin>;
+type Admin = Db;
 const ACTIVE = ['running', 'waiting', 'sleeping'];
 
 async function timezone(admin: Admin) {
@@ -93,7 +94,7 @@ function serverIO(admin: Admin, bot: any, run: any, log: { at: string; text: str
           }
           break;
         case 'change_responsible': {
-          const uidv = p.user_id === 'round_robin' ? await pickResponsible() : p.user_id;
+          const uidv = p.user_id === 'round_robin' ? await pickResponsible(admin) : p.user_id;
           if (uidv) await admin.from('leads').update({ responsible_id: uidv }).eq('id', leadId);
           break;
         }
@@ -172,13 +173,16 @@ async function step(admin: Admin, run: any, bot: any, ev: BotEvent) {
       .from('salesbot_runs')
       .update({ status: 'error', stop_reason: String(e?.message ?? e).slice(0, 300), log: [...(run.log ?? []), ...log, { at: new Date().toISOString(), text: 'Ошибка: ' + (e?.message ?? e) }].slice(-100), updated_at: new Date().toISOString() })
       .eq('id', run.id);
-    await logServerError('salesbot', e, { run_id: run.id, bot_id: bot.id, lead_id: run.lead_id });
+    await logServerError('salesbot', e, { run_id: run.id, bot_id: bot.id, lead_id: run.lead_id, tenant_id: admin.tenantId });
   }
 }
 
 /** Ботты сделкада іске қосу */
 export async function startRun(o: { botId: number; leadId: number; convId?: number | null; trigger: string; triggerId?: string | null; userId?: string | null; ignoreHours?: boolean; chained?: boolean }) {
-  const admin = sbAdmin();
+  // Бот пен сделка бір компанияда болуы шарт (бот сделка компаниясының ішінен ізделеді)
+  const tid = await tenantOf('leads', o.leadId);
+  if (!tid) return { ok: false, error: 'Сделка не найдена' };
+  const admin = tdb(tid);
   const { data: bot } = await admin.from('salesbots').select('*').eq('id', o.botId).maybeSingle();
   if (!bot) return { ok: false, error: 'Бот не найден' };
   if (!(bot as any).is_active && o.trigger !== 'manual') return { ok: false, error: 'Бот выключен' };
@@ -232,7 +236,9 @@ export async function startRun(o: { botId: number; leadId: number; convId?: numb
 
 /** Клиент жауап жазды: осы сделкада жауап күтіп тұрған бот болса — жалғастыру */
 export async function resumeOnReply(leadId: number, text: string) {
-  const admin = sbAdmin();
+  const tid = await tenantOf('leads', leadId);
+  if (!tid) return false;
+  const admin = tdb(tid);
   const { data: waiting } = await admin.from('salesbot_runs').select('id').eq('lead_id', leadId).eq('status', 'waiting').order('updated_at', { ascending: false }).limit(1);
   const id = (waiting ?? [])[0]?.id;
   if (!id) return false;
@@ -245,11 +251,14 @@ export async function resumeOnReply(leadId: number, text: string) {
 }
 
 /** Уақыты келген жүрістерді ояту: пауза бітті / жауап болмады */
-export async function processDueRuns(limit = 100) {
-  const admin = sbAdmin();
-  const { data: due } = await admin.from('salesbot_runs').select('id, status').in('status', ['waiting', 'sleeping']).lte('wake_at', new Date().toISOString()).order('wake_at').limit(limit);
+export async function processDueRuns(limit = 100, tenantId?: number) {
+  const root = sbAdmin();
+  let dq = root.from('salesbot_runs').select('id, status, tenant_id').in('status', ['waiting', 'sleeping']).lte('wake_at', new Date().toISOString()).order('wake_at').limit(limit);
+  if (tenantId) dq = dq.eq('tenant_id', tenantId);
+  const { data: due } = await dq;
   let n = 0;
   for (const r of due ?? []) {
+    const admin = tdb((r as any).tenant_id);
     const { data: claimed } = await admin.from('salesbot_runs').update({ status: 'running' }).eq('id', (r as any).id).eq('status', (r as any).status).select('*').maybeSingle();
     if (!claimed) continue;
     const { data: bot } = await admin.from('salesbots').select('*').eq('id', (claimed as any).bot_id).maybeSingle();
@@ -258,7 +267,7 @@ export async function processDueRuns(limit = 100) {
     n++;
   }
   // 10 минуттан артық «running» күйінде қалғандар (сервер құлаған) — қатемен жабылады
-  await admin
+  await root
     .from('salesbot_runs')
     .update({ status: 'error', stop_reason: 'Прервано (таймаут выполнения)' })
     .eq('status', 'running')
@@ -274,9 +283,8 @@ export async function stopRuns(leadId: number, reason: string, runId?: number) {
 }
 
 /** Wazzup-тан кіріс хабар: алдымен күтіп тұрған ботқа, кейін беседа триггерлері */
-export async function botsOnIncoming(conv: any, isNew: boolean, text: string) {
+export async function botsOnIncoming(admin: Db, conv: any, isNew: boolean, text: string) {
   if (!conv?.lead_id) return;
-  const admin = sbAdmin();
   const consumed = await resumeOnReply(conv.lead_id, text ?? '');
   if (consumed) return;
 

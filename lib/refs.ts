@@ -17,11 +17,13 @@ export interface Refs {
   account: { name: string; currency: string; timezone: string };
   /** Менің нақты құқықтарым (my_rights RPC) */
   rights: MyRights | null;
+  /** Компания (SaaS): slug — файл папкасы мен субдомен */
+  tenant: { id: number; slug: string; name: string; plan: string; trial_ends_at: string | null; status: string };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
-  const [profiles, groups, roles, pipelines, stages, fields, fieldGroups, taskTypes, tags, sources, lossReasons, account, myRights] =
+  const [profiles, groups, roles, pipelines, stages, fields, fieldGroups, taskTypes, tags, sources, lossReasons, account, myRights, tenant] =
     await Promise.all([
       supabase.from('profiles').select('*').order('full_name'),
       supabase.from('user_groups').select('*').order('sort'),
@@ -36,6 +38,7 @@ export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
       supabase.from('loss_reasons').select('*').order('sort'),
       supabase.from('account_settings').select('*').eq('id', 1).maybeSingle(),
       supabase.rpc('my_rights'),
+      supabase.from('tenants').select('id, slug, name, plan, trial_ends_at, status').maybeSingle(),
     ]);
   const allProfiles: Profile[] = profiles.data ?? [];
   const me =
@@ -61,5 +64,6 @@ export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
       timezone: account.data?.timezone ?? 'Asia/Almaty',
     },
     rights: (myRights?.data as MyRights) ?? null,
+    tenant: tenant.data ?? { id: 0, slug: '', name: '', plan: 'trial', trial_ends_at: null, status: 'active' },
   };
 }

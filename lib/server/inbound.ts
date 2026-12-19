@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { sbAdmin } from '../supabase/admin';
+import { type Db, tdb, tkey } from './tenant';
 import { normalizePhone } from '../format';
 import { storeAvatar } from './channels';
 
@@ -23,8 +23,7 @@ export interface InboundMessage {
 }
 
 /** Бірінші ашық этап (немесе «Неразобранное») */
-async function entryStage(pipelineId: number | null) {
-  const admin = sbAdmin();
+async function entryStage(admin: Db, pipelineId: number | null) {
   let pid = pipelineId;
   if (!pid) {
     const { data } = await admin.from('pipelines').select('id').eq('is_archive', false).order('is_main', { ascending: false }).order('sort').limit(1).single();
@@ -38,8 +37,7 @@ async function entryStage(pipelineId: number | null) {
 }
 
 /** Контакт табу/құру (телефон, email, мессенджер id бойынша) */
-export async function findOrCreateContact(opts: { name?: string; phone?: string; email?: string; messengerKey?: string; messengerId?: string; companyName?: string }) {
-  const admin = sbAdmin();
+export async function findOrCreateContact(admin: Db, opts: { name?: string; phone?: string; email?: string; messengerKey?: string; messengerId?: string; companyName?: string }) {
   const phone = opts.phone ? normalizePhone(opts.phone) : '';
   let contact: any = null;
   if (phone) contact = (await admin.from('contacts').select('*').contains('phones', [phone]).is('deleted_at', null).limit(1).maybeSingle()).data;
@@ -81,9 +79,8 @@ export function chatSourceName(channelKind: string, messenger?: string | null, l
 }
 
 /** Дереккөзді аты бойынша табу, жоқ болса жасау */
-async function sourceIdByName(name: string, channelId?: number | null): Promise<number | null> {
+async function sourceIdByName(admin: Db, name: string, channelId?: number | null): Promise<number | null> {
   if (!name) return null;
-  const admin = sbAdmin();
   const { data } = await admin.from('lead_sources').select('id').eq('name', name).limit(1).maybeSingle();
   if (data) return data.id;
   const { data: created } = await admin.from('lead_sources').insert({ name, kind: 'chat', channel_id: channelId ?? null }).select('id').single();
@@ -91,7 +88,7 @@ async function sourceIdByName(name: string, channelId?: number | null): Promise<
 }
 
 /** Дубль бақылауымен сделка табу немесе жасау */
-export async function findOrCreateLead(opts: {
+export async function findOrCreateLead(admin: Db, opts: {
   contactId: number;
   pipelineId: number | null;
   name: string;
@@ -108,8 +105,7 @@ export async function findOrCreateLead(opts: {
   pickResp?: () => Promise<string | null>;
   forceNew?: boolean;
 }) {
-  const admin = sbAdmin();
-  const { data: dup } = await admin.from('duplicate_settings').select('*').eq('id', 1).single();
+  const { data: dup } = await admin.from('duplicate_settings').select('*').maybeSingle();
   const openStages = (await admin.from('stages').select('id,pipeline_id').in('kind', ['open', 'unsorted'])).data ?? [];
   const useDup = !opts.forceNew && (!dup?.enabled || !opts.channelId || dup.channel_ids.includes(opts.channelId));
   if (useDup) {
@@ -129,17 +125,17 @@ export async function findOrCreateLead(opts: {
         }
         // Бұрынғы сделкада дереккөз бос болса — толтырамыз
         if (!lead.source_id && opts.sourceName) {
-          const sid = await sourceIdByName(opts.sourceName, opts.channelId);
+          const sid = await sourceIdByName(admin, opts.sourceName, opts.channelId);
           if (sid) await admin.from('leads').update({ source_id: sid }).eq('id', lead.id);
         }
         return { lead, created: false };
       }
     }
   }
-  const stageId = await entryStage(opts.pipelineId);
-  const named = opts.sourceName ? await sourceIdByName(opts.sourceName, opts.channelId) : null;
+  const stageId = await entryStage(admin, opts.pipelineId);
+  const named = opts.sourceName ? await sourceIdByName(admin, opts.sourceName, opts.channelId) : null;
   const { data: src } = named ? { data: { id: named } } : opts.sourceKind ? await admin.from('lead_sources').select('id').eq('kind', opts.sourceKind).limit(1).maybeSingle() : { data: null };
-  const responsible = opts.responsibleId ?? (opts.pickResp ? await opts.pickResp() : await pickResponsible());
+  const responsible = opts.responsibleId ?? (opts.pickResp ? await opts.pickResp() : await pickResponsible(admin));
   const { data: lead } = await admin
     .from('leads')
     .insert({
@@ -163,8 +159,9 @@ export async function findOrCreateLead(opts: {
 }
 
 /** Жауаптыны кезекпен таңдау (round-robin) — тек белсенді, «Отсутствую» емес менеджерлер */
-export async function pickResponsible(pool?: string[], rrKey = 'rr_index'): Promise<string | null> {
-  const admin = sbAdmin();
+export async function pickResponsible(admin: Db, pool?: string[], rrKey0 = 'rr_index'): Promise<string | null> {
+  // Кезек санағышы әр компанияда бөлек
+  const rrKey = tkey(admin.tenantId, rrKey0);
   let users: { id: string }[] | null = null;
   if (pool?.length) {
     // Нөмірге бекітілген менеджерлер: алдымен «Работаю» күйіндегілер, бәрі «Отсутствую» болса — бәрібір солардың ішінен
@@ -185,7 +182,8 @@ export async function pickResponsible(pool?: string[], rrKey = 'rr_index'): Prom
 
 /** Кіріс хабарды өңдеу: контакт → беседа → сделка → хабар */
 export async function handleInbound(m: InboundMessage) {
-  const admin = sbAdmin();
+  if (!m.channel?.tenant_id) throw new Error('handleInbound: у канала нет компании');
+  const admin = tdb(m.channel.tenant_id);
   let { data: conv } = await admin.from('conversations').select('*').eq('channel_id', m.channel.id).eq('external_chat_id', m.chatId).maybeSingle();
   // Битрикс24-тен көшірілген чат (арнасыз, клиент нөмірімен) — жаңа хабар сол тарихтың жалғасы болады
   if (!conv) {
@@ -201,11 +199,11 @@ export async function handleInbound(m: InboundMessage) {
   }
   let isNew = false;
   if (!conv) {
-    const contact = await findOrCreateContact({ name: m.userName, phone: m.phone, email: m.email, messengerKey: m.messengerKey, messengerId: m.messengerId ?? m.chatId });
-    const { lead } = await findOrCreateLead({
+    const contact = await findOrCreateContact(admin, { name: m.userName, phone: m.phone, email: m.email, messengerKey: m.messengerKey, messengerId: m.messengerId ?? m.chatId });
+    const { lead } = await findOrCreateLead(admin, {
       contactId: contact.id,
       pipelineId: m.pipelineId ?? m.channel.pipeline_id,
-      pickResp: m.responsiblePool?.length ? () => pickResponsible(m.responsiblePool, m.rrKey) : undefined,
+      pickResp: m.responsiblePool?.length ? () => pickResponsible(admin, m.responsiblePool, m.rrKey) : undefined,
       name: `Заявка от (${m.userName || m.phone || m.chatId})`,
       channelId: m.channel.id,
       sourceKind: 'chat',
@@ -227,9 +225,9 @@ export async function handleInbound(m: InboundMessage) {
     const { data: lead } = conv.lead_id ? await admin.from('leads').select('stage_id, deleted_at').eq('id', conv.lead_id).single() : { data: null };
     const { data: st } = lead ? await admin.from('stages').select('kind').eq('id', lead.stage_id).single() : { data: null };
     if (!lead || lead.deleted_at || st?.kind === 'won' || st?.kind === 'lost') {
-      const { lead: nl } = await findOrCreateLead({
+      const { lead: nl } = await findOrCreateLead(admin, {
         contactId: conv.contact_id, pipelineId: m.pipelineId ?? m.channel.pipeline_id, name: `Заявка от (${m.userName || m.chatId})`, channelId: m.channel.id, sourceKind: 'chat', sourceName: chatSourceName(String(m.channel.kind), m.messengerKey, m.channelLabel) || m.channel.name, unsortedCategory: 'chat',
-        pickResp: m.responsiblePool?.length ? () => pickResponsible(m.responsiblePool, m.rrKey) : undefined,
+        pickResp: m.responsiblePool?.length ? () => pickResponsible(admin, m.responsiblePool, m.rrKey) : undefined,
       });
       if (nl) await admin.from('conversations').update({ lead_id: nl.id }).eq('id', conv.id);
       conv.lead_id = nl?.id;
@@ -237,7 +235,7 @@ export async function handleInbound(m: InboundMessage) {
   }
   // Фото Supabase-ке көшіріледі: Wazzup-та өзгерсе немесе 180 күннен ескі болса жаңартылады
   if (m.avatarUrl && (conv.avatar_src !== m.avatarUrl || !conv.avatar_at || Date.now() - new Date(conv.avatar_at).getTime() > 180 * 864e5)) {
-    const stored = await storeAvatar(conv.id, m.avatarUrl);
+    const stored = await storeAvatar(admin, conv.id, m.avatarUrl);
     await admin.from('conversations').update({ avatar_url: stored ?? m.avatarUrl, avatar_src: m.avatarUrl, avatar_at: new Date().toISOString() }).eq('id', conv.id);
   }
   if (!isNew && m.channelLabel && conv.channel_label !== m.channelLabel) {
@@ -266,22 +264,21 @@ export async function handleInbound(m: InboundMessage) {
     const target = conv.lead_id ? { entity: 'lead', entity_id: conv.lead_id } : conv.contact_id ? { entity: 'contact', entity_id: conv.contact_id } : null;
     if (target) await admin.from('files').update(target).in('storage_path', paths);
   }
-  await triggerConversationAutomations(conv, isNew);
+  await triggerConversationAutomations(admin, conv, isNew);
   // Salesbot: жауап күтіп тұрған бот жалғасады / беседа триггерлері. Бот қатесі хабарды қабылдауды бұзбайды.
   try {
     const { botsOnIncoming } = await import('./salesbot');
-    await botsOnIncoming(conv, isNew, m.text ?? '');
+    await botsOnIncoming(admin, conv, isNew, m.text ?? '');
   } catch (e) {
     const { logServerError } = await import('./errors');
-    await logServerError('salesbot', e, { conversation_id: conv.id });
+    await logServerError('salesbot', e, { conversation_id: conv.id, tenant_id: admin.tenantId });
   }
   return { conversation: conv, created: isNew };
 }
 
 /** Беседа триггерлері: conversation_created, first_incoming */
-async function triggerConversationAutomations(conv: any, isNew: boolean) {
+async function triggerConversationAutomations(admin: Db, conv: any, isNew: boolean) {
   if (!conv.lead_id) return;
-  const admin = sbAdmin();
   const { data: lead } = await admin.from('leads').select('pipeline_id, stage_id').eq('id', conv.lead_id).single();
   if (!lead) return;
   const triggers = isNew ? ['conversation_created', 'first_incoming'] : [];

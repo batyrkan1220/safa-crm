@@ -2,6 +2,7 @@ import { cronAllowed, json } from '@/lib/server/auth';
 import { applyFileRules, dispatchWebhooks, runPendingJobs, scanTimeTriggers } from '@/lib/server/automation';
 import { processDueRuns } from '@/lib/server/salesbot';
 import { runActiveImports } from '@/lib/server/bitrixImport';
+import { migrateLegacyFiles } from '@/lib/server/fileMigration';
 import { logServerError } from '@/lib/server/errors';
 import { sbAdmin } from '@/lib/supabase/admin';
 
@@ -14,6 +15,8 @@ async function run(req: Request) {
     // Salesbot: пауза бітті / «Нет ответа» уақыты өтті
     const bots = await processDueRuns(200);
     const hooks = await dispatchWebhooks();
+    // SaaS-қа дейінгі файлдар → safa/ папкасына (бір реттік, бөліп-бөліп)
+    await migrateLegacyFiles(150).catch((e) => logServerError('file-migration', e));
     // Битрикс24 импорты: бет жабық болса да жалғасады
     await runActiveImports(40000).catch((e) => logServerError('import-bitrix', e));
     const minute = new Date().getMinutes();

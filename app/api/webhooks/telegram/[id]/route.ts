@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { sbAdmin } from '@/lib/supabase/admin';
+import { tdb } from '@/lib/server/tenant';
 import { handleInbound } from '@/lib/server/inbound';
 import { storeRemoteFile } from '@/lib/server/channels';
 
@@ -18,7 +19,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (fileId) {
     const info = await fetch(`${api}/getFile?file_id=${fileId}`).then((r) => r.json()).catch(() => null);
     if (info?.ok) {
-      const f = await storeRemoteFile(`https://api.telegram.org/file/bot${ch.config.bot_token}/${info.result.file_path}`, m.document?.file_name ?? info.result.file_path.split('/').pop());
+      const f = await storeRemoteFile(tdb(ch.tenant_id), `https://api.telegram.org/file/bot${ch.config.bot_token}/${info.result.file_path}`, m.document?.file_name ?? info.result.file_path.split('/').pop());
       if (f) attachments.push(f);
     }
   }

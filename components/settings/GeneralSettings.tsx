@@ -57,11 +57,17 @@ export function GeneralSettings() {
       <AdminOnly>
         <Card
           title="Основные настройки"
-          description="Вы можете изменить адрес cубдомена для вашего аккаунта. Используйте только буквы и цифры. Специальные символы и пробелы не допускаются."
+          description="Название и основные параметры вашей компании."
         >
           <div className="space-y-3">
             <FormRow label="Название аккаунта"><Input value={s.name} onChange={(e) => set('name', e.target.value)} /></FormRow>
-            <FormRow label="Адрес"><Input value={s.subdomain} onChange={(e) => set('subdomain', e.target.value.replace(/[^a-z0-9]/gi, ''))} /></FormRow>
+            <FormRow label="Адрес компании">
+              {/* Адрес (slug) тіркелгенде беріледі: файлдар папкасы мен субдомен осыған байланған, сондықтан өзгертілмейді */}
+              <div className="py-1.5 text-sm">
+                <b>{process.env.NEXT_PUBLIC_ROOT_DOMAIN ? `${refs.tenant.slug}.${process.env.NEXT_PUBLIC_ROOT_DOMAIN}` : refs.tenant.slug}</b>
+                <span className="ml-2 text-xs text-amo-muted">задаётся при регистрации</span>
+              </div>
+            </FormRow>
             <FormRow label="Часовой пояс">
               <Select value={s.timezone} onChange={(e) => set('timezone', e.target.value)} options={[['Asia/Almaty', '(GMT +05:00) Алматы'], ['Asia/Aqtobe', '(GMT +05:00) Актобе'], ['Asia/Tashkent', '(GMT +05:00) Ташкент'], ['Europe/Moscow', '(GMT +03:00) Москва'], ['Asia/Bishkek', '(GMT +06:00) Бишкек']]} />
             </FormRow>

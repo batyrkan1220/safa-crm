@@ -10,10 +10,11 @@
  *  - Соңында «verify»: Битрикстегі әр ID SAFA-да бар ма — жоғы қайта тартылады. Пайыз = расталған / Битрикстегі саны.
  */
 import { sbAdmin } from '@/lib/supabase/admin';
+import { type Db, tdb } from './tenant';
 import { Bitrix, BitrixError } from './bitrix';
 
 const SRC = 'bitrix24';
-type Admin = ReturnType<typeof sbAdmin>;
+type Admin = Db;
 type Dict<T = any> = Record<string, T>;
 
 import { STEPS, STEP_LABEL, accuracy, type Step } from '@/lib/importProgress';
@@ -78,7 +79,7 @@ async function mapGet(admin: Admin, entity: string, ext: (string | number)[]): P
 
 async function mapSet(admin: Admin, entity: string, pairs: [string, string][]) {
   for (const part of chunks(pairs, 500)) {
-    const { error } = await admin.from('import_map').upsert(part.map(([ext_id, local_id]) => ({ source: SRC, entity, ext_id, local_id })));
+    const { error } = await admin.from('import_map').upsert(part.map(([ext_id, local_id]) => ({ source: SRC, entity, ext_id, local_id })), { onConflict: 'tenant_id,source,entity,ext_id' });
     if (error) throw new Error(`import_map: ${error.message}`);
   }
 }
@@ -92,7 +93,7 @@ async function mapCount(admin: Admin, entity: string) {
 async function upsert(c: Ctx, entity: string, table: string, rows: Dict[], update = true): Promise<Dict<string>> {
   const out: Dict<string> = {};
   for (const part of chunks(rows, 150)) {
-    const { data, error } = await c.admin.rpc('import_upsert', { p_source: SRC, p_entity: entity, p_table: table, p_rows: part, p_update: update });
+    const { data, error } = await c.admin.rpc('import_upsert', { p_tenant: c.admin.tenantId, p_source: SRC, p_entity: entity, p_table: table, p_rows: part, p_update: update });
     if (error) throw new Error(`${table}: ${error.message}`);
     const res = (data ?? {}) as Dict;
     for (const [k, v] of Object.entries(res)) if (k !== '_errors') out[k] = String(v);
@@ -250,7 +251,7 @@ async function stepUsers(c: Ctx) {
     const email = String(u.EMAIL ?? '').trim().toLowerCase() || `b24-user-${id}@import.local`;
     let pid = known[id] ?? (byEmail.get(email) as any)?.id;
     if (!pid) {
-      const { data, error } = await c.admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: names[id] } });
+      const { data, error } = await c.admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: names[id] }, app_metadata: { tenant_id: c.admin.tenantId, role: heads.has(id) ? 'rop' : 'manager' } });
       if (error || !data.user) { await c.err('user', id, `${email}: ${error?.message ?? 'не создан'}`); continue; }
       pid = data.user.id;
       created++;
@@ -896,11 +897,13 @@ async function stepVerify(c: Ctx) {
 // ───────────────────────── Іске қосу ─────────────────────────
 
 export async function runImport(jobId: number, budgetMs = 40000) {
-  const admin = sbAdmin();
+  const root = sbAdmin();
   // Бір уақытта бір ғана өңдеуші (PATCH+фильтр жаңартылған жолды қайтармайды — сондықтан RPC)
-  const { data: locked } = await admin.rpc('import_lock', { p_id: jobId, p_seconds: Math.ceil(budgetMs / 1000) + 30 });
-  const job = locked?.[0] as Job | undefined;
+  const { data: locked } = await root.rpc('import_lock', { p_id: jobId, p_seconds: Math.ceil(budgetMs / 1000) + 30 });
+  const job = locked?.[0] as (Job & { tenant_id: number }) | undefined;
   if (!job) return null;
+  // Барлық жазу — тек осы импорттың компаниясында
+  const admin = tdb(job.tenant_id);
   const { data: sec } = await admin.from('import_secrets').select('webhook').eq('job_id', jobId).maybeSingle();
   if (!sec?.webhook) {
     await admin.from('import_jobs').update({ status: 'error', locked_until: null, log: [...(job.log ?? []), { at: new Date().toISOString(), msg: 'Нет вебхука' }] }).eq('id', jobId);

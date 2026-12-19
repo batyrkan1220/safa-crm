@@ -1,5 +1,5 @@
 import { json, requireAdmin } from '@/lib/server/auth';
-import { sbAdmin } from '@/lib/supabase/admin';
+import { tdb } from '@/lib/server/tenant';
 import { Bitrix } from '@/lib/server/bitrix';
 import { runImport } from '@/lib/server/bitrixImport';
 import { logServerError } from '@/lib/server/errors';
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   const me = await requireAdmin();
   if (!me) return json({ error: 'Только для администратора' }, 403);
   const b = await req.json().catch(() => ({}));
-  const admin = sbAdmin();
+  const admin = tdb(me.tenant_id);
   try {
     if (b.action === 'start') {
       const url = String(b.webhook ?? '').trim();
@@ -41,6 +41,9 @@ export async function POST(req: Request) {
     }
     const id = Number(b.id);
     if (!id) return json({ error: 'id' }, 400);
+    // Импорт тек өз компаниясынікі
+    const { data: own } = await admin.from('import_jobs').select('id').eq('id', id).maybeSingle();
+    if (!own) return json({ error: 'Импорт не найден' }, 404);
     if (b.action === 'run') {
       const r = await runImport(id, 40000);
       return json({ ok: true, busy: !r });

@@ -1,14 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { randomBytes } from 'crypto';
 import { json, requireAdmin } from '@/lib/server/auth';
-import { sbAdmin } from '@/lib/supabase/admin';
+import { tdb } from '@/lib/server/tenant';
 import { wzChannels, wzSetWebhook } from '@/lib/server/wazzup';
 
 /** Wazzup-ты қосу: кілтті тексеру, арналар тізімін алу, вебхукты тіркеу (тек әкімші) */
 export async function POST(req: Request) {
-  if (!(await requireAdmin())) return json({ error: 'Только для администратора' }, 403);
+  const me = await requireAdmin();
+  if (!me) return json({ error: 'Только для администратора' }, 403);
   const { channel_id } = await req.json();
-  const admin = sbAdmin();
+  const admin = tdb(me.tenant_id);
   const { data: ch } = await admin.from('channels').select('*').eq('id', channel_id).eq('kind', 'wazzup').single();
   if (!ch?.config?.api_key) return json({ error: 'Укажите ключ API Wazzup' }, 400);
   try {

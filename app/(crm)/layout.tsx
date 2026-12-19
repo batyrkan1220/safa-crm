@@ -14,7 +14,35 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const { supabase, user } = await requireUser();
   if (!user) redirect('/login');
   const refs = await loadRefs(supabase, user.id);
-  if (!refs.me.is_active) redirect('/login?blocked=1');
+  if (!refs.me.is_active || !refs.tenant.id) redirect('/login?blocked=1');
+
+  // Домен қосылғанда: әр компания тек өз субдоменінде (safa.domain.com)
+  const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
+  if (root) {
+    const h = await headers();
+    const host = (h.get('host') ?? '').split(':')[0];
+    if (host !== `${refs.tenant.slug}.${root}` && (host === root || host.endsWith('.' + root))) {
+      const proto = h.get('x-forwarded-proto') ?? 'https';
+      redirect(`${proto}://${refs.tenant.slug}.${root}${h.get('x-invoke-path') ?? '/dashboard'}`);
+    }
+  }
+
+  // Тегін мерзім біткен немесе бұғатталған компания
+  const trialLeft = refs.tenant.plan === 'trial' && refs.tenant.trial_ends_at ? Math.ceil((new Date(refs.tenant.trial_ends_at).getTime() - Date.now()) / 864e5) : null;
+  if (refs.tenant.status === 'blocked' || (trialLeft !== null && trialLeft <= 0)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-6 text-center">
+        <div className="max-w-md">
+          <div className="mb-3 text-4xl">⏳</div>
+          <div className="mb-2 text-xl font-semibold">{refs.tenant.status === 'blocked' ? 'Аккаунт приостановлен' : 'Пробный период закончился'}</div>
+          <div className="text-amo-muted">
+            Все данные компании «{refs.tenant.name}» сохранены. Чтобы продолжить работу, свяжитесь с нами для подключения тарифа.
+          </div>
+          <a href="/login" className="mt-5 inline-block text-sm text-amo-blue hover:underline">Выйти</a>
+        </div>
+      </div>
+    );
+  }
 
   const [{ data: menuRow }, imbox, { data: sec }] = await Promise.all([
     supabase.from('left_menu_settings').select('items').eq('role', refs.me.role).maybeSingle(),
@@ -47,7 +75,14 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       <Suspense fallback={null}><RouteProgress /></Suspense>
       <ProgressHost />
       <ErrorCatcher />
-      <main className="ml-[65px] min-h-screen min-w-0 overflow-x-clip">{children}</main>
+      <main className="ml-[65px] min-h-screen min-w-0 overflow-x-clip">
+        {trialLeft !== null && trialLeft <= 7 && refs.me.role === 'admin' && (
+          <div className="bg-amber-500/15 px-4 py-1.5 text-center text-xs text-amber-700">
+            Пробный период: осталось {trialLeft} {trialLeft === 1 ? 'день' : trialLeft < 5 ? 'дня' : 'дней'}. Все данные сохранятся после подключения тарифа.
+          </div>
+        )}
+        {children}
+      </main>
     </RefsProvider>
   );
 }

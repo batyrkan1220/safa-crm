@@ -1,17 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { authCookieOptions } from './lib/supabase/cookieDomain';
 
-const PUBLIC = ['/login', '/api/webhooks', '/api/v1', '/api/cron', '/forms'];
+const PUBLIC = ['/login', '/signup', '/api/signup', '/api/tenant', '/api/webhooks', '/api/v1', '/api/cron', '/forms'];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const path = request.nextUrl.pathname;
-  if (PUBLIC.some((p) => path.startsWith(p))) return response;
+  if (path === '/' || PUBLIC.some((p) => path.startsWith(p))) return response;
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      ...(authCookieOptions ? { cookieOptions: authCookieOptions } : {}),
       cookies: {
         getAll() {
           return request.cookies.getAll();

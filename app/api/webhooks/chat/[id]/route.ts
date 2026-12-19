@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { sbAdmin } from '@/lib/supabase/admin';
+import { tdb } from '@/lib/server/tenant';
 import { handleInbound } from '@/lib/server/inbound';
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
@@ -31,7 +32,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const url = new URL(req.url);
   const ch = await channel(id, url.searchParams.get('key'));
   if (!ch) return out({ error: 'forbidden' }, 403);
-  const admin = sbAdmin();
+  const admin = tdb(ch.tenant_id);
   const { data: conv } = await admin.from('conversations').select('id').eq('channel_id', ch.id).eq('external_chat_id', url.searchParams.get('chat_id') ?? '').maybeSingle();
   if (!conv) return out({ messages: [] });
   const after = url.searchParams.get('after') ?? '1970-01-01';

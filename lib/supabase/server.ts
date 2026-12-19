@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { authCookieOptions } from './cookieDomain';
 
 export async function sbServer() {
   const cookieStore = await cookies();
@@ -7,6 +8,7 @@ export async function sbServer() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      ...(authCookieOptions ? { cookieOptions: authCookieOptions } : {}),
       cookies: {
         getAll() {
           return cookieStore.getAll();

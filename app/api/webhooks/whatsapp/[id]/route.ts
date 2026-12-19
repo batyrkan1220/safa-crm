@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createHmac } from 'crypto';
 import { sbAdmin } from '@/lib/supabase/admin';
+import { tdb } from '@/lib/server/tenant';
 import { handleInbound } from '@/lib/server/inbound';
 import { storeRemoteFile } from '@/lib/server/channels';
 
@@ -34,7 +35,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (sig !== exp) return new Response('bad signature', { status: 401 });
   }
   const body = JSON.parse(raw || '{}');
-  const admin = sbAdmin();
+  const admin = tdb(ch.tenant_id);
   for (const entry of body.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const v = change.value ?? {};
@@ -46,7 +47,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         if (media?.id) {
           const meta = await fetch(`${GRAPH}/${media.id}`, { headers: { authorization: `Bearer ${ch.config.access_token}` } }).then((r) => r.json()).catch(() => null);
           if (meta?.url) {
-            const f = await storeRemoteFile(meta.url, media.filename ?? `${m.type}_${media.id}`, { authorization: `Bearer ${ch.config.access_token}` });
+            const f = await storeRemoteFile(admin, meta.url, media.filename ?? `${m.type}_${media.id}`, { authorization: `Bearer ${ch.config.access_token}` });
             if (f) attachments.push(f);
           }
           if (media.caption) text = media.caption;

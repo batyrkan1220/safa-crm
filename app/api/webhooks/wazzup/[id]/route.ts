@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { sbAdmin } from '@/lib/supabase/admin';
+import { tdb, tkey } from '@/lib/server/tenant';
 import { handleInbound } from '@/lib/server/inbound';
 import { storeRemoteFile } from '@/lib/server/channels';
 import { wzChatKey } from '@/lib/server/wazzup';
@@ -11,9 +12,10 @@ const MESSENGER: Record<string, string> = { whatsapp: 'whatsapp', whatsgroup: 'w
 /** Wazzup вебхуктары: жаңа хабарлар, шығыс хабар статустары, арна күйі */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const admin = sbAdmin();
-  const { data: ch } = await admin.from('channels').select('*').eq('id', Number(id)).eq('kind', 'wazzup').maybeSingle();
+  const { data: ch } = await sbAdmin().from('channels').select('*').eq('id', Number(id)).eq('kind', 'wazzup').maybeSingle();
   if (!ch) return new Response('ok');
+  // Осы арнаның компаниясы — барлық әрекет тек соның ішінде
+  const admin = tdb(ch.tenant_id);
   const secret = new URL(req.url).searchParams.get('s');
   if (!ch.config?.secret || secret !== ch.config.secret) return new Response('forbidden', { status: 403 });
 
@@ -29,7 +31,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       .update({ status: STATUS[st.status] ?? st.status, ...(st.status === 'error' ? { error: wzErrorText(st) } : {}) })
       .eq('external_id', st.messageId);
     // Жеткізілмеген хабар — толық мәлімет журналға (себебін анықтау үшін)
-    if (st.status === 'error') await logServerError('wazzup', `Сообщение не доставлено: ${wzErrorText(st)}`, { status: st });
+    if (st.status === 'error') await logServerError('wazzup', `Сообщение не доставлено: ${wzErrorText(st)}`, { status: st, tenant_id: ch.tenant_id });
   }
 
   // Арна күйі (QR, телефон қолжетімсіз т.б.) — баптауда көрсету үшін
@@ -43,21 +45,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   let failed = 0;
   // Мониторинг: Wazzup-тан соңғы хабар қашан келді
-  if (body.messages?.length) await admin.from('system_state').upsert({ key: 'wazzup_last_in', value: { at: new Date().toISOString() } });
+  if (body.messages?.length) await admin.from('system_state').upsert({ key: tkey(ch.tenant_id, 'wazzup_last_in'), value: { at: new Date().toISOString() } });
 
   for (const m of body.messages ?? []) {
     if (m.isDeleted || m.type === 'system') continue;
     const chatKey = wzChatKey(m.channelId, m.chatType, m.chatId);
     const attachments: any[] = [];
     if (m.contentUri) {
-      const f = await storeRemoteFile(m.contentUri, m.contentUri.split('/').pop()?.split('?')[0] || `${m.type}`);
+      const f = await storeRemoteFile(admin, m.contentUri, m.contentUri.split('/').pop()?.split('?')[0] || `${m.type}`);
       if (f) attachments.push(f);
     }
     const text = m.text ?? (m.type === 'missing_call' ? '📞 Пропущенный звонок' : m.contentUri ? '' : `[${m.type}]`);
 
     if (m.isEcho) {
       // Wazzup-тың өзі «error» деп белгілеген шығыс хабар
-      if (m.status === 'error') await logServerError('wazzup', `Исходящее не доставлено: ${wzErrorText(m)}`, { message: { id: m.messageId, status: m.status, error: m.error, chatType: m.chatType } });
+      if (m.status === 'error') await logServerError('wazzup', `Исходящее не доставлено: ${wzErrorText(m)}`, { message: { id: m.messageId, status: m.status, error: m.error, chatType: m.chatType }, tenant_id: ch.tenant_id });
       // Менеджер телефоннан/Wazzup-тан жазды — CRM-де бізден жіберілмесе, тарихқа қосамыз
       const { data: ex } = await admin.from('messages').select('id').eq('external_id', m.messageId).maybeSingle();
       if (ex) continue;
@@ -92,7 +94,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
     } catch (e) {
       // Бір хабардағы қате қалғандарын тоқтатпайды; соңында 500 — Wazzup қайта жібереді (қайталанғаны external_id бойынша өткізіледі)
-      await logServerError('wazzup', e, { message_id: m.messageId, channel_id: m.channelId });
+      await logServerError('wazzup', e, { message_id: m.messageId, channel_id: m.channelId, tenant_id: ch.tenant_id });
       failed++;
     }
   }

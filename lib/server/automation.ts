@@ -3,8 +3,9 @@ import { sbAdmin } from '../supabase/admin';
 import { sendToConversation } from './channels';
 import { pickResponsible } from './inbound';
 import { logServerError } from './errors';
+import { type Db, tdb } from './tenant';
 
-type Admin = ReturnType<typeof sbAdmin>;
+type Admin = Db;
 
 function inWorkHours() {
   const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: process.env.CRM_TIMEZONE ?? 'Asia/Almaty' }).format(new Date()));
@@ -71,7 +72,7 @@ async function runAction(admin: Admin, kind: string, p: any, leadId: number, lab
       if (p.stage_id) await admin.from('leads').update({ stage_id: p.stage_id }).eq('id', leadId);
       break;
     case 'change_responsible': {
-      const uid = p.user_id === 'round_robin' ? await pickResponsible() : p.user_id;
+      const uid = p.user_id === 'round_robin' ? await pickResponsible(admin) : p.user_id;
       if (uid) await admin.from('leads').update({ responsible_id: uid }).eq('id', leadId);
       break;
     }
@@ -91,17 +92,21 @@ async function runAction(admin: Admin, kind: string, p: any, leadId: number, lab
 }
 
 /** Кезектегі job-тарды орындау */
-export async function runPendingJobs(limit = 100) {
-  const admin = sbAdmin();
-  const { data: jobs } = await admin
+export async function runPendingJobs(limit = 100, tenantId?: number) {
+  const root = sbAdmin();
+  let jq = root
     .from('automation_jobs')
     .select('*, automation:automations(*), salesbot:salesbots(*)')
     .eq('status', 'pending')
     .lte('run_at', new Date().toISOString())
     .order('run_at')
     .limit(limit);
+  // Пайдаланушы шақырса — тек өз компаниясының кезегі
+  if (tenantId) jq = jq.eq('tenant_id', tenantId);
+  const { data: jobs } = await jq;
   let done = 0;
   for (const job of jobs ?? []) {
+    const admin = tdb(job.tenant_id);
     const { data: claimed } = await admin.from('automation_jobs').update({ status: 'running', attempts: job.attempts + 1 }).eq('id', job.id).eq('status', 'pending').select('id');
     if (!claimed?.length) continue;
     try {
@@ -163,8 +168,7 @@ async function runSalesbot(admin: Admin, job: any) {
 
 /** Уақытқа байланысты триггерлер (cron әр 5 минут сайын) */
 export async function scanTimeTriggers() {
-  const admin = sbAdmin();
-  const { data: autos } = await admin
+  const { data: autos } = await sbAdmin()
     .from('automations')
     .select('*')
     .eq('is_active', true)
@@ -172,6 +176,7 @@ export async function scanTimeTriggers() {
   const now = new Date();
   let queued = 0;
   for (const a of autos ?? []) {
+    const admin = tdb(a.tenant_id);
     let q = admin.from('leads').select('id, custom, stage_changed_at').eq('pipeline_id', a.pipeline_id).is('deleted_at', null).limit(2000);
     if (a.stage_id) q = q.eq('stage_id', a.stage_id);
     const { data: leads } = await q;
@@ -257,7 +262,8 @@ export async function dispatchWebhooks() {
   for (const e of events ?? []) {
     const name = EVENT_MAP[`${e.entity}.${e.type}`];
     if (name) {
-      for (const h of hooks.filter((x: any) => x.events.includes(name))) {
+      // Компанияның вебхугына тек өз оқиғалары
+      for (const h of hooks.filter((x: any) => x.events.includes(name) && x.tenant_id === e.tenant_id)) {
         await fetch(h.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event: name, data: e }) }).catch(() => null);
         sent++;
       }
@@ -273,7 +279,7 @@ export async function applyFileRules() {
   const admin = sbAdmin();
   const { data: rules } = await admin.from('file_delete_rules').select('*').eq('is_active', true);
   for (const r of rules ?? []) {
-    let q = admin.from('files').update({ deleted_at: new Date().toISOString() }).is('deleted_at', null).lt('created_at', new Date(Date.now() - r.after_days * 86400e3).toISOString());
+    let q = admin.from('files').update({ deleted_at: new Date().toISOString() }).eq('tenant_id', r.tenant_id).is('deleted_at', null).lt('created_at', new Date(Date.now() - r.after_days * 86400e3).toISOString());
     if (r.min_size_mb) q = q.gte('size', r.min_size_mb * 1024 * 1024);
     if (r.mime_group && r.mime_group !== 'any') q = q.ilike('mime', `${r.mime_group}%`);
     if (r.created_by === 'integration') q = q.is('owner_id', null);

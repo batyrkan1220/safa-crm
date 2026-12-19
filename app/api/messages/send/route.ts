@@ -1,6 +1,6 @@
 import { currentUser, json } from '@/lib/server/auth';
 import { sendToConversation } from '@/lib/server/channels';
-import { sbAdmin } from '@/lib/supabase/admin';
+import { tdb } from '@/lib/server/tenant';
 import { visibleIds } from '@/lib/server/access';
 import { logServerError } from '@/lib/server/errors';
 
@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   if (!conversation_id || (!text && !attachments?.length)) return json({ error: 'Пустое сообщение' }, 400);
   // Тек өзі көре алатын сделка/контакт клиентіне жаза алады
   {
-    const { data: c } = await sbAdmin().from('conversations').select('lead_id, contact_id').eq('id', conversation_id).maybeSingle();
+    const { data: c } = await tdb(user.tenant_id).from('conversations').select('lead_id, contact_id').eq('id', conversation_id).maybeSingle();
     if (!c) return json({ error: 'Беседа не найдена' }, 404);
     const ent = c.lead_id ? 'lead' : 'contact';
     const id = (c.lead_id ?? c.contact_id) as number | null;
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   }
 
   if (typeof text === 'string' && text.startsWith('/')) {
-    const admin = sbAdmin();
+    const admin = tdb(user.tenant_id);
     const name = text.slice(1).trim();
     const { data: bot } = await admin.from('salesbots').select('id').ilike('name', name).eq('is_active', true).maybeSingle();
     if (bot) {
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       if (!conv?.lead_id) return json({ error: 'У беседы нет сделки' }, 400);
       await admin.from('automation_jobs').insert({ salesbot_id: bot.id, lead_id: conv.lead_id });
       const { runPendingJobs } = await import('@/lib/server/automation');
-      await runPendingJobs(10);
+      await runPendingJobs(10, user.tenant_id);
       return json({ ok: true, salesbot: true });
     }
   }

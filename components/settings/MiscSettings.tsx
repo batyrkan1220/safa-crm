@@ -1,5 +1,6 @@
 'use client';
 import { ok } from '@/lib/db';
+import { tenantFile } from '@/lib/crud';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
 import { useRouter } from 'next/navigation';
@@ -221,7 +222,7 @@ export function ProfileSettings() {
     router.refresh();
   }
   async function avatar(f: File) {
-    const path = `avatars/${refs.me.id}_${Date.now()}`;
+    const path = await tenantFile(`avatars/${refs.me.id}_${Date.now()}`);
     const { error } = await sb().storage.from('crm-files').upload(path, f);
     if (error) return toast(error.message, true);
     const { data } = await sb().storage.from('crm-files').createSignedUrl(path, 60 * 60 * 24 * 365 * 5);

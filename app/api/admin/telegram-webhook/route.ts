@@ -1,12 +1,13 @@
 import { randomBytes } from 'crypto';
 import { json, requireAdmin } from '@/lib/server/auth';
-import { sbAdmin } from '@/lib/supabase/admin';
+import { tdb } from '@/lib/server/tenant';
 
 /** Telegram ботқа webhook орнату */
 export async function POST(req: Request) {
-  if (!(await requireAdmin())) return json({ error: 'Только для администратора' }, 403);
+  const me = await requireAdmin();
+  if (!me) return json({ error: 'Только для администратора' }, 403);
   const { channel_id } = await req.json();
-  const admin = sbAdmin();
+  const admin = tdb(me.tenant_id);
   const { data: ch } = await admin.from('channels').select('*').eq('id', channel_id).single();
   if (!ch?.config?.bot_token) return json({ error: 'Нет токена' }, 400);
   const secret = ch.config.secret ?? randomBytes(16).toString('hex');

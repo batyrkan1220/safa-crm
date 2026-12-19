@@ -1,12 +1,14 @@
 import { requireAdmin } from '@/lib/server/auth';
-import { sbAdmin } from '@/lib/supabase/admin';
+import { tdb } from '@/lib/server/tenant';
 
 const TABLES = ['account_settings', 'user_groups', 'profiles', 'role_permissions', 'pipelines', 'stages', 'loss_reasons', 'lead_sources', 'field_groups', 'custom_fields', 'tags', 'entity_tags', 'companies', 'contacts', 'leads', 'lead_contacts', 'products', 'lead_products', 'task_types', 'tasks', 'notes', 'files', 'channels', 'conversations', 'messages', 'reply_templates', 'calls', 'salesbots', 'automations', 'goals', 'events'];
 
 /** Толық резервтік көшірме (JSON) */
 export async function GET() {
-  if (!(await requireAdmin())) return new Response('forbidden', { status: 403 });
-  const admin = sbAdmin();
+  const me = await requireAdmin();
+  if (!me) return new Response('forbidden', { status: 403 });
+  // Тек өз компаниясының деректері
+  const admin = tdb(me.tenant_id);
   const out: Record<string, unknown[]> = {};
   for (const t of TABLES) {
     const rows: unknown[] = [];

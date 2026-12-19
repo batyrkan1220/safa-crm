@@ -115,11 +115,24 @@ export function downloadCsv(filename: string, rows: (string | number | null | un
   URL.revokeObjectURL(a.href);
 }
 
+/** Компанияның файл папкасы (crm-files/<slug>/...) — бір рет сұралып, кэштеледі */
+let slugP: Promise<string> | null = null;
+export function tenantFolder(): Promise<string> {
+  slugP ??= sb().rpc('current_tenant_slug').then(({ data, error }: any) => {
+    if (error || !data) { slugP = null; throw new Error('Компания не определена'); }
+    return String(data);
+  });
+  return slugP!;
+}
+export async function tenantFile(path: string) {
+  return `${await tenantFolder()}/${path.replace(/^\/+/, '')}`;
+}
+
 export async function uploadFile(file: File, entity: string | null, entityId: number | null, source = 'upload') {
   const supabase = sb();
   const { data: auth } = await supabase.auth.getUser();
   const safe = file.name.replace(/[^\w.\-а-яА-ЯёЁәіңғүұқөһӘІҢҒҮҰҚӨҺ ]/g, '_');
-  const path = `${entity ?? 'common'}/${entityId ?? 0}/${Date.now()}_${safe}`;
+  const path = await tenantFile(`${entity ?? 'common'}/${entityId ?? 0}/${Date.now()}_${safe}`);
   const { error } = await supabase.storage.from('crm-files').upload(path, file, { contentType: file.type, upsert: false });
   if (error) throw error;
   const { data, error: e2 } = await supabase

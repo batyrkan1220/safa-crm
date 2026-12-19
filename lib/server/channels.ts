@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { sbAdmin } from '../supabase/admin';
+import { type Db, tdb, tenantOf, tenantPath } from './tenant';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 
@@ -58,7 +58,9 @@ export async function deliver(channel: any, chatId: string, text: string, attach
 
 /** Беседаға хабар жіберу + Supabase-қа сақтау */
 export async function sendToConversation(conversationId: number, text: string, author: { id: string | null; name: string | null }, attachments: any[] = []) {
-  const admin = sbAdmin();
+  const tid = await tenantOf('conversations', conversationId);
+  if (!tid) return { ok: false, error: 'Беседа не найдена' };
+  const admin = tdb(tid);
   const { data: conv } = await admin.from('conversations').select('*, channel:channels(*)').eq('id', conversationId).single();
   if (!conv) return { ok: false, error: 'Беседа не найдена' };
   const res = await deliver(conv.channel, conv.external_chat_id, text, attachments);
@@ -82,8 +84,7 @@ export async function sendToConversation(conversationId: number, text: string, a
 }
 
 /** Сыртқы файлды Supabase Storage-қа көшіру */
-export async function storeRemoteFile(url: string, name: string, headers: Record<string, string> = {}, entity: { entity: string; entity_id: number } | null = null) {
-  const admin = sbAdmin();
+export async function storeRemoteFile(admin: Db, url: string, name: string, headers: Record<string, string> = {}, entity: { entity: string; entity_id: number } | null = null) {
   // Көшіру сәтсіз болса да файл жоғалмайды — бастапқы сілтеме сақталады
   const fallback = { name, url, mime: undefined as string | undefined, external: true };
   let r: Response;
@@ -95,7 +96,7 @@ export async function storeRemoteFile(url: string, name: string, headers: Record
   if (!r.ok) return fallback;
   const buf = Buffer.from(await r.arrayBuffer());
   const mime = r.headers.get('content-type') ?? 'application/octet-stream';
-  const path = `chat/${Date.now()}_${name.replace(/[^\w.\-]/g, '_')}`;
+  const path = await tenantPath(admin.tenantId, `chat/${Date.now()}_${name.replace(/[^\w.\-]/g, '_')}`);
   const { error } = await admin.storage.from('crm-files').upload(path, buf, { contentType: mime });
   if (error) return { ...fallback, mime };
   await admin.from('files').insert({ name, storage_path: path, mime, size: buf.length, source: 'chat', entity: entity?.entity ?? null, entity_id: entity?.entity_id ?? null });
@@ -104,14 +105,13 @@ export async function storeRemoteFile(url: string, name: string, headers: Record
 }
 
 /** Клиент фотосын Supabase Storage-қа көшіру (беседа бойынша бір файл, жаңарғанда үстінен жазылады) */
-export async function storeAvatar(conversationId: number, url: string) {
-  const admin = sbAdmin();
+export async function storeAvatar(admin: Db, conversationId: number, url: string) {
   try {
     const r = await fetch(url);
     if (!r.ok) return null;
     const buf = Buffer.from(await r.arrayBuffer());
     const mime = r.headers.get('content-type') ?? 'image/jpeg';
-    const path = `avatars/conv_${conversationId}`;
+    const path = await tenantPath(admin.tenantId, `avatars/conv_${conversationId}`);
     const { error } = await admin.storage.from('crm-files').upload(path, buf, { contentType: mime, upsert: true });
     if (error) return null;
     const { data } = await admin.storage.from('crm-files').createSignedUrl(path, 60 * 60 * 24 * 365);

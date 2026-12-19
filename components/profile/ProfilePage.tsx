@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useRef, useState } from 'react';
+import { tenantFile } from '@/lib/crud';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -89,7 +90,7 @@ export function ProfilePage() {
     if (!f.type.startsWith('image/')) return toast('Выберите изображение', true);
     if (f.size > 5 * 1024 * 1024) return toast('Фото больше 5 МБ', true);
     setUpl(true);
-    const path = `avatars/${me.id}_${Date.now()}`;
+    const path = await tenantFile(`avatars/${me.id}_${Date.now()}`);
     const { error } = await sb().storage.from('crm-files').upload(path, f, { contentType: f.type });
     if (error) { setUpl(false); return toast(error.message, true); }
     const { data } = await sb().storage.from('crm-files').createSignedUrl(path, 60 * 60 * 24 * 365 * 5);

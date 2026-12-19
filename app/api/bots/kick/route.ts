@@ -6,7 +6,7 @@ import { processDueRuns } from '@/lib/server/salesbot';
 export async function POST() {
   const user = await currentUser();
   if (!user) return json({ error: 'Не авторизован' }, 401);
-  const done = await runPendingJobs(30);
-  const bots = await processDueRuns(30);
+  const done = await runPendingJobs(30, user.tenant_id);
+  const bots = await processDueRuns(30, user.tenant_id);
   return json({ ok: true, done, bots });
 }
