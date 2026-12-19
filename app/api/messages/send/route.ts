@@ -2,6 +2,7 @@ import { currentUser, json } from '@/lib/server/auth';
 import { sendToConversation } from '@/lib/server/channels';
 import { sbAdmin } from '@/lib/supabase/admin';
 import { visibleIds } from '@/lib/server/access';
+import { logServerError } from '@/lib/server/errors';
 
 /** Менеджер чатқа жазады. «/Бот атауы» — Salesbot іске қосады. */
 export async function POST(req: Request) {
@@ -33,6 +34,9 @@ export async function POST(req: Request) {
   }
 
   const res = await sendToConversation(Number(conversation_id), text ?? '', { id: user.id, name: user.full_name }, attachments ?? []);
-  if (!res.ok) return json({ error: res.error }, 502);
+  if (!res.ok) {
+    await logServerError('send', res.error ?? 'send failed', { conversation_id }, user.id);
+    return json({ error: res.error }, 502);
+  }
   return json(res);
 }

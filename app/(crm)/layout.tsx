@@ -1,3 +1,4 @@
+import { ErrorCatcher } from '@/components/ErrorCatcher';
 import { Suspense } from 'react';
 import { ProgressHost, RouteProgress } from '@/components/ProgressHost';
 import { redirect } from 'next/navigation';
@@ -45,6 +46,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       <Sidebar menu={menu} counters={{ imbox: imbox.count ?? 0 }} />
       <Suspense fallback={null}><RouteProgress /></Suspense>
       <ProgressHost />
+      <ErrorCatcher />
       <main className="ml-[65px] min-h-screen min-w-0 overflow-x-clip">{children}</main>
     </RefsProvider>
   );

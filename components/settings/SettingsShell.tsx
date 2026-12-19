@@ -16,6 +16,7 @@ const ITEMS: [string, string, boolean][] = [
   ['/settings/dictionaries', 'Справочники', true],
   ['/settings/tags', 'Теги', true],
   ['/settings/api', 'API и вебхуки', true],
+  ['/settings/errors', 'Ошибки и мониторинг', true],
   ['/settings/profile', 'Профиль', false],
 ];
 

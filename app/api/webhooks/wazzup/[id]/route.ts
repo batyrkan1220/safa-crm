@@ -3,6 +3,7 @@ import { sbAdmin } from '@/lib/supabase/admin';
 import { handleInbound } from '@/lib/server/inbound';
 import { storeRemoteFile } from '@/lib/server/channels';
 import { wzChatKey } from '@/lib/server/wazzup';
+import { logServerError } from '@/lib/server/errors';
 
 const STATUS: Record<string, string> = { sent: 'sent', delivered: 'delivered', read: 'read', error: 'error', edited: 'sent' };
 const MESSENGER: Record<string, string> = { whatsapp: 'whatsapp', whatsgroup: 'whatsapp', telegram: 'telegram', telegroup: 'telegram', instagram: 'instagram', vk: 'vk', avito: 'avito', viber: 'viber', max: 'max', maxgroup: 'max' };
@@ -39,6 +40,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   let failed = 0;
+  // Мониторинг: Wazzup-тан соңғы хабар қашан келді
+  if (body.messages?.length) await admin.from('system_state').upsert({ key: 'wazzup_last_in', value: { at: new Date().toISOString() } });
 
   for (const m of body.messages ?? []) {
     if (m.isDeleted || m.type === 'system') continue;
@@ -85,7 +88,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
     } catch (e) {
       // Бір хабардағы қате қалғандарын тоқтатпайды; соңында 500 — Wazzup қайта жібереді (қайталанғаны external_id бойынша өткізіледі)
-      console.error('[wazzup] inbound failed', m.messageId, e);
+      await logServerError('wazzup', e, { message_id: m.messageId, channel_id: m.channelId });
       failed++;
     }
   }

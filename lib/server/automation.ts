@@ -2,6 +2,7 @@
 import { sbAdmin } from '../supabase/admin';
 import { sendToConversation } from './channels';
 import { pickResponsible } from './inbound';
+import { logServerError } from './errors';
 
 type Admin = ReturnType<typeof sbAdmin>;
 
@@ -129,6 +130,7 @@ export async function runPendingJobs(limit = 100) {
       done++;
     } catch (e: any) {
       await admin.from('automation_jobs').update({ status: job.attempts >= 2 ? 'error' : 'pending', last_error: String(e?.message ?? e), run_at: new Date(Date.now() + 5 * 60e3).toISOString() }).eq('id', job.id);
+      if (job.attempts >= 2) await logServerError('automation', e, { job_id: job.id, lead_id: job.lead_id, automation_id: job.automation_id, salesbot_id: job.salesbot_id });
     }
   }
   return done;
