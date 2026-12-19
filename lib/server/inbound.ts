@@ -13,6 +13,10 @@ export interface InboundMessage {
   externalId?: string;
   messengerKey?: string;     // whatsapp / telegram / web
   messengerId?: string;
+  channelLabel?: string;     // imBox-та көрсетілетін арна: "[WABA] 7700..."
+  pipelineId?: number | null;   // нөмірге бекітілген воронка (Wazzup баптауы)
+  responsiblePool?: string[];   // осы нөмірдің жаңа клиенттерін кезекпен алатын менеджерлер
+  rrKey?: string;               // кезек есептегішінің кілті
 }
 
 /** Бірінші ашық этап (немесе «Неразобранное») */
@@ -78,6 +82,8 @@ export async function findOrCreateLead(opts: {
   custom?: Record<string, unknown>;
   utm?: Record<string, string>;
   responsibleId?: string | null;
+  /** Жаңа сделка шынымен жасалғанда ғана шақырылады (кезек бекер жылжымауы үшін) */
+  pickResp?: () => Promise<string | null>;
   forceNew?: boolean;
 }) {
   const admin = sbAdmin();
@@ -108,7 +114,7 @@ export async function findOrCreateLead(opts: {
   }
   const stageId = await entryStage(opts.pipelineId);
   const { data: src } = opts.sourceKind ? await admin.from('lead_sources').select('id').eq('kind', opts.sourceKind).limit(1).maybeSingle() : { data: null };
-  const responsible = opts.responsibleId ?? (await pickResponsible());
+  const responsible = opts.responsibleId ?? (opts.pickResp ? await opts.pickResp() : await pickResponsible());
   const { data: lead } = await admin
     .from('leads')
     .insert({
@@ -132,16 +138,23 @@ export async function findOrCreateLead(opts: {
 }
 
 /** Жауаптыны кезекпен таңдау (round-robin) — тек белсенді, «Отсутствую» емес менеджерлер */
-export async function pickResponsible(): Promise<string | null> {
+export async function pickResponsible(pool?: string[], rrKey = 'rr_index'): Promise<string | null> {
   const admin = sbAdmin();
-  const { data: users } = await admin.from('profiles').select('id').eq('is_active', true).eq('is_away', false).in('role', ['manager', 'rop']).order('created_at');
+  let users: { id: string }[] | null = null;
+  if (pool?.length) {
+    // Нөмірге бекітілген менеджерлер: алдымен «Работаю» күйіндегілер, бәрі «Отсутствую» болса — бәрібір солардың ішінен
+    const { data: act } = await admin.from('profiles').select('id, is_away').in('id', pool).eq('is_active', true).order('created_at');
+    const working = (act ?? []).filter((u: any) => !u.is_away);
+    users = working.length ? working : act ?? [];
+  }
+  if (!users?.length) ({ data: users } = await admin.from('profiles').select('id').eq('is_active', true).eq('is_away', false).in('role', ['manager', 'rop']).order('created_at'));
   if (!users?.length) {
     const { data: a } = await admin.from('profiles').select('id').eq('role', 'admin').limit(1).maybeSingle();
     return a?.id ?? null;
   }
-  const { data: st } = await admin.from('system_state').select('value').eq('key', 'rr_index').maybeSingle();
+  const { data: st } = await admin.from('system_state').select('value').eq('key', rrKey).maybeSingle();
   const idx = ((st?.value as any)?.i ?? -1) + 1;
-  await admin.from('system_state').upsert({ key: 'rr_index', value: { i: idx } });
+  await admin.from('system_state').upsert({ key: rrKey, value: { i: idx } });
   return users[idx % users.length].id;
 }
 
@@ -154,7 +167,8 @@ export async function handleInbound(m: InboundMessage) {
     const contact = await findOrCreateContact({ name: m.userName, phone: m.phone, email: m.email, messengerKey: m.messengerKey, messengerId: m.messengerId ?? m.chatId });
     const { lead } = await findOrCreateLead({
       contactId: contact.id,
-      pipelineId: m.channel.pipeline_id,
+      pipelineId: m.pipelineId ?? m.channel.pipeline_id,
+      pickResp: m.responsiblePool?.length ? () => pickResponsible(m.responsiblePool, m.rrKey) : undefined,
       name: `Заявка от (${m.userName || m.phone || m.chatId})`,
       channelId: m.channel.id,
       sourceKind: 'chat',
@@ -162,7 +176,10 @@ export async function handleInbound(m: InboundMessage) {
     });
     const { data } = await admin
       .from('conversations')
-      .insert({ channel_id: m.channel.id, external_chat_id: m.chatId, external_user_name: m.userName, contact_id: contact.id, lead_id: lead?.id ?? null })
+      .insert({
+        channel_id: m.channel.id, external_chat_id: m.chatId, external_user_name: m.userName, contact_id: contact.id, lead_id: lead?.id ?? null,
+        messenger: m.messengerKey ?? null, channel_label: m.channelLabel ?? null,
+      })
       .select()
       .single();
     conv = data;
@@ -172,10 +189,16 @@ export async function handleInbound(m: InboundMessage) {
     const { data: lead } = conv.lead_id ? await admin.from('leads').select('stage_id, deleted_at').eq('id', conv.lead_id).single() : { data: null };
     const { data: st } = lead ? await admin.from('stages').select('kind').eq('id', lead.stage_id).single() : { data: null };
     if (!lead || lead.deleted_at || st?.kind === 'won' || st?.kind === 'lost') {
-      const { lead: nl } = await findOrCreateLead({ contactId: conv.contact_id, pipelineId: m.channel.pipeline_id, name: `Заявка от (${m.userName || m.chatId})`, channelId: m.channel.id, sourceKind: 'chat', unsortedCategory: 'chat' });
+      const { lead: nl } = await findOrCreateLead({
+        contactId: conv.contact_id, pipelineId: m.pipelineId ?? m.channel.pipeline_id, name: `Заявка от (${m.userName || m.chatId})`, channelId: m.channel.id, sourceKind: 'chat', unsortedCategory: 'chat',
+        pickResp: m.responsiblePool?.length ? () => pickResponsible(m.responsiblePool, m.rrKey) : undefined,
+      });
       if (nl) await admin.from('conversations').update({ lead_id: nl.id }).eq('id', conv.id);
       conv.lead_id = nl?.id;
     }
+  }
+  if (!isNew && m.channelLabel && conv.channel_label !== m.channelLabel) {
+    await admin.from('conversations').update({ channel_label: m.channelLabel, messenger: m.messengerKey ?? conv.messenger }).eq('id', conv.id);
   }
   if (m.externalId) {
     const { data: ex } = await admin.from('messages').select('id').eq('conversation_id', conv.id).eq('external_id', m.externalId).maybeSingle();

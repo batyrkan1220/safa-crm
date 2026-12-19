@@ -62,6 +62,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
 
     const phone = ['whatsapp', 'viber'].includes(m.chatType) ? m.chatId : m.contact?.phone;
+    const wz = (ch.config.wz_channels ?? []).find((c: any) => c.channelId === m.channelId);
+    const label = wz ? `${wz.transport === 'wapi' ? '[WABA] ' : ''}${wz.plainId || wz.name || ''}`.trim() : undefined;
     await handleInbound({
       channel: ch,
       chatId: chatKey,
@@ -72,6 +74,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       externalId: m.messageId,
       messengerKey: MESSENGER[m.chatType] ?? m.chatType,
       messengerId: m.chatId,
+      channelLabel: label,
+      pipelineId: wz?.pipeline_id ?? null,
+      responsiblePool: wz?.responsible_ids ?? [],
+      rrKey: `rr_wz_${m.channelId}`,
     });
   }
   return new Response('ok');

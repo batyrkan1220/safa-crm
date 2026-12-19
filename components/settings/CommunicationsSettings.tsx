@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import type { Channel, SalesbotStep } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
+import { MultiSelect } from '../MultiSelect';
+import { MessengerIcon } from '../MessengerIcon';
 import { AdminOnly, SettingsShell } from './SettingsShell';
 import { Button, Card, Checkbox, Field, Input, Modal, Select, Tabs, Textarea, useToast } from '../ui';
 
@@ -123,6 +125,10 @@ export function CommunicationsSettings() {
                         <div key={w.channelId}>
                           {WZ_TRANSPORT[w.transport] ?? w.transport} · {w.plainId || w.name || w.channelId.slice(0, 8)} ·{' '}
                           <span className={(WZ_STATE[w.state] ?? ['', ''])[1]}>{(WZ_STATE[w.state] ?? [w.state])[0]}</span>
+                          <span className="text-amo-muted">
+                            {' '}→ {(w.responsible_ids ?? []).length ? (w.responsible_ids as string[]).map((id) => refs.userName(id)).join(', ') : 'все менеджеры по очереди'}
+                            {w.pipeline_id ? ` · ${refs.pipeline(w.pipeline_id)?.name ?? ''}` : ''}
+                          </span>
                         </div>
                       ))}
                       {!((c.config as any)?.wz_channels ?? []).length && <div className="text-amber-400">Каналы не загружены — откройте «Настроить» и сохраните</div>}
@@ -186,11 +192,47 @@ export function CommunicationsSettings() {
                   Ключ виден только администраторам.
                 </div>
                 {((ch.config as any)?.wz_channels ?? []).length > 0 && (
-                  <div className="text-xs">
-                    <div className="mb-1 font-semibold">Каналы Wazzup:</div>
-                    {((ch.config as any).wz_channels as any[]).map((w: any) => (
-                      <div key={w.channelId}>{WZ_TRANSPORT[w.transport] ?? w.transport} · {w.plainId || w.channelId} · {(WZ_STATE[w.state] ?? [w.state])[0]}</div>
-                    ))}
+                  <div className="space-y-2">
+                    <div className="text-sm font-semibold">Номера и распределение новых сделок</div>
+                    {((ch.config as any).wz_channels as any[]).map((w: any, i: number) => {
+                      const setW = (patch: any) =>
+                        setCh({ ...ch, config: { ...ch.config, wz_channels: ((ch.config as any).wz_channels as any[]).map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) } as any });
+                      return (
+                        <div key={w.channelId} className="rounded border border-amo-border p-3">
+                          <div className="mb-2 flex items-center gap-2 text-sm">
+                            <MessengerIcon messenger={w.transport === 'wapi' ? 'whatsapp' : w.transport === 'tgapi' ? 'telegram' : w.transport} size={18} />
+                            <b>{w.plainId || w.name || w.channelId}</b>
+                            <span className="text-amo-muted">{WZ_TRANSPORT[w.transport] ?? w.transport}</span>
+                            <span className={'ml-auto text-xs ' + (WZ_STATE[w.state] ?? ['', ''])[1]}>{(WZ_STATE[w.state] ?? [w.state])[0]}</span>
+                          </div>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <div>
+                              <div className="mb-1 text-xs text-amo-muted">Ответственные за новых клиентов (по очереди)</div>
+                              <MultiSelect
+                                placeholder="Все менеджеры по очереди"
+                                options={refs.profiles.filter((p) => p.is_active).map((p) => [p.id, p.full_name] as [string, string])}
+                                value={(w.responsible_ids ?? []) as string[]}
+                                onChange={(v) => setW({ responsible_ids: v })}
+                              />
+                            </div>
+                            <div>
+                              <div className="mb-1 text-xs text-amo-muted">Воронка для новых сделок</div>
+                              <Select
+                                value={w.pipeline_id ?? ''}
+                                onChange={(e) => setW({ pipeline_id: e.target.value ? Number(e.target.value) : null })}
+                                placeholder="Как у канала"
+                                options={refs.pipelines.filter((p) => !p.is_archive).map((p) => [p.id, p.name])}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <div className="text-xs text-amo-muted">
+                      Новый клиент, написавший на номер, становится сделкой в первом этапе выбранной воронки. Ответственный назначается по очереди
+                      из выбранных менеджеров (сначала те, у кого «Работаю»). Если клиент уже есть в открытой сделке — сообщение попадает в неё,
+                      ответственный не меняется.
+                    </div>
                   </div>
                 )}
               </>

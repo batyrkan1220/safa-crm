@@ -238,6 +238,9 @@ export interface Conversation {
   last_message_author: string | null;
   first_response_sec: number | null;
   created_at: string;
+  messenger?: string | null;
+  channel_label?: string | null;
+  last_in_at?: string | null;
 }
 
 export interface Message {

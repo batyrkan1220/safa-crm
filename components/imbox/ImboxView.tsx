@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
+import { MessengerIcon } from '../MessengerIcon';
 import { createLead } from '@/lib/crud';
-import { dt, periodRange, PERIOD_OPTIONS } from '@/lib/format';
+import { amoDate, dt, periodRange, PERIOD_OPTIONS } from '@/lib/format';
 import type { Channel, Conversation, Message } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
@@ -36,6 +37,8 @@ const PRESETS: [F['preset'], string][] = [
 
 type Conv = Conversation & { lead?: any; contact?: any };
 
+const daysAgo = (v: string) => { const d = Math.floor((Date.now() - new Date(v).getTime()) / 864e5); return d === 0 ? 'Сегодня' : `${d} дн.`; };
+
 export function ImboxView() {
   const refs = useRefs();
   const [filter, setFilter] = useState<F>({ preset: 'open', status: 'open', sort: 'new' });
@@ -52,7 +55,7 @@ export function ImboxView() {
 
   const load = useCallback(async () => {
     const supabase = sb();
-    let q = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id), contact:contacts(id,name)', { count: 'exact' });
+    let q = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
     const st = filter.preset === 'open' ? 'open' : filter.status ?? 'all';
     if (st === 'open') q = q.eq('is_closed', false);
     if (st === 'closed') q = q.eq('is_closed', true);
@@ -200,13 +203,18 @@ export function ImboxView() {
               {bulk && (
                 <input type="checkbox" checked={checked.includes(c.id)} onClick={(e) => e.stopPropagation()} onChange={() => setChecked((x) => (x.includes(c.id) ? x.filter((y) => y !== c.id) : [...x, c.id]))} />
               )}
-              <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={40} />
+              <div className="relative h-11 w-11 shrink-0">
+                <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={44} />
+                <span className="absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-amo-panel">
+                  <MessengerIcon messenger={c.messenger} size={18} />
+                </span>
+              </div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between">
-                  <span className={clsx('rounded px-1 text-[11px] font-bold', sel?.id === c.id ? 'bg-white/20' : c.needs_reply ? 'bg-green-500 text-white' : 'bg-gray-200')}>{c.number}</span>
-                  <span className={clsx('text-xs', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>{dt(c.last_message_at)}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={clsx('rounded px-1.5 text-[11px] font-bold', sel?.id === c.id ? 'bg-white/25 text-white' : c.needs_reply ? 'bg-green-500 text-white' : 'bg-green-500/25 text-green-400')}>{c.number}</span>
+                  <span className={clsx('text-xs', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>{amoDate(c.last_message_at)}</span>
                 </div>
-                <div className="truncate font-semibold">{c.lead?.name ?? c.contact?.name ?? c.external_user_name}</div>
+                <div className={clsx('truncate', c.needs_reply ? 'font-bold' : 'font-semibold')}>{c.lead?.name ?? c.contact?.name ?? c.external_user_name}</div>
                 <div className={clsx('truncate text-sm', sel?.id === c.id ? 'text-white/80' : 'text-amo-muted')}>
                   {c.last_message_author ? c.last_message_author + ': ' : ''}
                   {c.last_message_text}
@@ -222,14 +230,19 @@ export function ImboxView() {
           <>
             <div className="flex h-16 items-center gap-4 bg-[#2b3e50] px-6 text-white">
               {sel.lead ? (
-                <Link href={`/leads/${sel.lead.id}`} className="text-xl font-bold hover:underline">{sel.lead.name}</Link>
+                <Link href={`/leads/${sel.lead.id}`} className="truncate text-xl font-bold hover:underline">{sel.lead.name}</Link>
               ) : (
-                <span className="text-xl font-bold">{sel.contact?.name ?? sel.external_user_name}</span>
+                <span className="truncate text-xl font-bold">{sel.contact?.name ?? sel.external_user_name}</span>
+              )}
+              {sel.channel_label && (
+                <span className="flex shrink-0 items-center gap-1.5 rounded border border-white/30 px-2 py-0.5 text-sm">
+                  <MessengerIcon messenger={sel.messenger} size={14} /> {sel.channel_label}
+                </span>
               )}
               <div className="flex-1" />
               {stage && (
                 <div className="w-64">
-                  <div className="text-xs text-white/50">{refs.pipeline(stage.pipeline_id)?.name}</div>
+                  <div className="text-xs text-white/50">{refs.pipeline(stage.pipeline_id)?.name}{sel.lead?.stage_changed_at && <span className="ml-1">· {daysAgo(sel.lead.stage_changed_at)}</span>}</div>
                   <select
                     className="w-full bg-transparent font-semibold outline-none"
                     value={stage.id}

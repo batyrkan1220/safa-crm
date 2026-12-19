@@ -12,7 +12,12 @@ export async function POST(req: Request) {
   const { data: ch } = await admin.from('channels').select('*').eq('id', channel_id).eq('kind', 'wazzup').single();
   if (!ch?.config?.api_key) return json({ error: 'Укажите ключ API Wazzup' }, 400);
   try {
-    const list = await wzChannels(ch.config.api_key);
+    // Нөмірлердің баптауларын (жауаптылар, воронка) сақтап қаламыз
+    const prev: any[] = ch.config.wz_channels ?? [];
+    const list = (await wzChannels(ch.config.api_key)).map((c: any) => {
+      const p = prev.find((x) => x.channelId === c.channelId);
+      return { ...c, responsible_ids: p?.responsible_ids ?? [], pipeline_id: p?.pipeline_id ?? null };
+    });
     const secret = ch.config.secret ?? randomBytes(16).toString('hex');
     const base = process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
     const uri = `${base}/api/webhooks/wazzup/${ch.id}?s=${secret}`;

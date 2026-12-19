@@ -8,6 +8,7 @@ import { dt, humanDay, time } from '@/lib/format';
 import { EVENT_LABELS, type Call, type Conversation, type CrmEvent, type Message, type Note, type Task } from '@/lib/types';
 import { Button, Dropdown, MenuItem, StagePill } from '../ui';
 import { IconClock, IconNote, IconPhone, IconRobot } from '../icons';
+import { MessengerIcon } from '../MessengerIcon';
 
 type Item =
   | { kind: 'note'; at: string; data: Note }
@@ -166,6 +167,8 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
     load();
   }
 
+  const lastConv = useRef<number | null>(null);
+  lastConv.current = null;
   const grouped = useMemo(() => {
     const g: { day: string; items: Item[] }[] = [];
     for (const it of items) {
@@ -184,13 +187,31 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
             <div className="my-3 text-center">
               <span className="rounded-full border border-amo-border bg-white px-3 py-0.5 text-xs text-amo-muted">{g.day}</span>
             </div>
-            {collapse(g.items).map((x) =>
-              Array.isArray(x) ? (
-                <Collapsed key={'c' + (x[0].data as any).id} items={x} />
-              ) : (
-                <FeedItem key={x.kind + (x.data as any).id} item={x} />
-              ),
-            )}
+            {collapse(g.items).map((x) => {
+              if (Array.isArray(x)) return <Collapsed key={'c' + (x[0].data as any).id} items={x} />;
+              // amo-дағыдай: беседа ауысқанда — арна тақырыбы («[WABA] 7700…»)
+              let header: React.ReactNode = null;
+              if (x.kind === 'msg') {
+                const cid = (x.data as Message).conversation_id;
+                if (cid !== lastConv.current) {
+                  lastConv.current = cid;
+                  const c = convs.find((y) => y.id === cid);
+                  header = (
+                    <div className="mb-1 mt-4 flex items-center justify-center gap-2 border-t border-amo-border pt-3 text-sm text-amo-muted">
+                      <MessengerIcon messenger={c?.messenger} size={16} />
+                      <span>{c?.channel_label ?? c?.number}</span>
+                      {c?.external_user_name && <span className="text-amo-text/80">· {c.external_user_name}</span>}
+                    </div>
+                  );
+                }
+              }
+              return (
+                <div key={x.kind + (x.data as any).id}>
+                  {header}
+                  <FeedItem item={x} />
+                </div>
+              );
+            })}
           </div>
         ))}
         {convs.filter((c) => !c.is_closed).map((c) => (
@@ -230,10 +251,11 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
               <select className="link bg-transparent" value={convId ?? ''} onChange={(e) => setConvId(Number(e.target.value))}>
                 {convs.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.external_user_name ?? c.number}
+                    {c.external_user_name ?? c.number}{c.channel_label ? ` · ${c.channel_label}` : ''}
                   </option>
                 ))}
               </select>
+              <WabaTimer conv={convs.find((c) => c.id === convId)} />
               {templates.length > 0 && (
                 <Dropdown align="left" trigger={<button className="ml-2 text-xs text-amo-muted">Шаблоны ▾</button>}>
                   {(close) => templates.map((t) => <MenuItem key={t.id} onClick={() => { setText(t.body); close(); }}>{t.name}</MenuItem>)}
@@ -367,6 +389,17 @@ function OpenTask({ task, onComplete, onDelete }: { task: Task; onComplete: (t: 
   );
 }
 
+/** Мәтіндегі сілтемелерді басылатын ету */
+function linkify(text: string) {
+  return text.split(/(https?:\/\/[^\s]+)/g).map((p, i) =>
+    /^https?:\/\//.test(p) ? (
+      <a key={i} href={p} target="_blank" rel="noreferrer" className="underline">{p}</a>
+    ) : (
+      p
+    ),
+  );
+}
+
 function FeedItem({ item }: { item: Item }) {
   const refs = useRefs();
   const fieldLabel = (f: string | null) => {
@@ -396,19 +429,31 @@ function FeedItem({ item }: { item: Item }) {
   if (item.kind === 'msg') {
     const m = item.data;
     const out = m.direction === 'out';
+    const ticks =
+      m.status === 'read' ? <span className="text-sky-300" title="Прочитано">✓✓ Прочитано</span>
+      : m.status === 'delivered' ? <span title="Доставлено">✓✓ Доставлено</span>
+      : m.status === 'sent' ? <span title="Отправлено">✓ Отправлено</span>
+      : null;
     return (
-      <div className={clsx('my-2 flex', out ? 'justify-end' : 'justify-start')}>
-        <div className={clsx('max-w-[70%] rounded-lg px-3 py-2 text-sm', out ? 'bg-sky-600 text-white' : 'border border-amo-border bg-white')}>
-          <div className={clsx('text-xs', out ? 'text-white/70' : 'text-amo-muted')}>
-            {time(m.created_at)} {m.author_name ?? refs.userName(m.author_id)}
-            {m.status === 'error' && <span className="ml-2 rounded bg-red-500/80 px-1 text-white">Ошибка</span>}
+      <div className={clsx('my-1.5 flex', out ? 'justify-end' : 'justify-start')}>
+        <div className={clsx('max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm', out ? 'bg-[#2f6fb3] text-white' : 'border border-amo-border bg-white')}>
+          <div className={clsx('mb-0.5 flex flex-wrap items-center gap-x-2 text-xs', out ? 'text-white/75' : 'text-amo-muted')}>
+            <span>{time(m.created_at)} {m.author_name ?? refs.userName(m.author_id)}</span>
+            {out && ticks}
+            {m.status === 'error' && <span className="rounded bg-red-500/90 px-1 text-white" title={m.error ?? ''}>Не доставлено{m.error ? `: ${m.error}` : ''}</span>}
           </div>
-          <div className="whitespace-pre-wrap">{m.body}</div>
-          {m.attachments?.map((a, i) => (
-            <a key={i} href={a.url ?? '#'} target="_blank" rel="noreferrer" className="block underline">
-              📎 {a.name}
-            </a>
-          ))}
+          {m.body && <div className="whitespace-pre-wrap break-words">{linkify(m.body)}</div>}
+          {m.attachments?.map((a, i) =>
+            a.mime?.startsWith('image') || /\.(png|jpe?g|gif|webp)(\?|$)/i.test(a.url ?? a.name ?? '') ? (
+              <a key={i} href={a.url ?? '#'} target="_blank" rel="noreferrer" className="mt-1 block">
+                <img src={a.url} alt={a.name} className="max-h-60 rounded" />
+              </a>
+            ) : a.mime?.startsWith('audio') || /\.(ogg|mp3|m4a|oga|opus)(\?|$)/i.test(a.url ?? a.name ?? '') ? (
+              <audio key={i} controls src={a.url} className="mt-1 max-w-full" />
+            ) : (
+              <a key={i} href={a.url ?? '#'} target="_blank" rel="noreferrer" className="mt-1 block underline">📎 {a.name}</a>
+            ),
+          )}
         </div>
       </div>
     );
@@ -467,4 +512,19 @@ function FeedItem({ item }: { item: Item }) {
       <span className="text-amo-text">{body}</span>
     </div>
   );
+}
+
+/** WABA: клиенттің соңғы хабарынан бері 24 сағаттық терезе (amo-дағыдай «(23:59:06)») */
+function WabaTimer({ conv }: { conv?: Conversation }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (!conv?.last_in_at || !(conv.channel_label ?? '').startsWith('[WABA]')) return null;
+  const left = new Date(conv.last_in_at).getTime() + 864e5 - now;
+  if (left <= 0) return <span className="text-xs text-red-400" title="Окно 24 часа закрыто — можно отправить только шаблон WABA">(окно закрыто)</span>;
+  const h = Math.floor(left / 36e5), mi = Math.floor((left % 36e5) / 6e4), sec = Math.floor((left % 6e4) / 1e3);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return <span className="text-xs text-amo-link" title="Осталось времени в 24-часовом окне WABA">({pad(h)}:{pad(mi)}:{pad(sec)})</span>;
 }
