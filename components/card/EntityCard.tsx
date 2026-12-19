@@ -654,13 +654,19 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
       if (data) await link(data.id);
     }
   }
+  /** «Открепить» — тек байланысты үзеді, контакт/компания өшпейді */
   async function unlinkContact(id: number) {
-    if (entity === 'lead') await sb().from('lead_contacts').delete().eq('lead_id', rec.id).eq('contact_id', id);
-    else await sb().from('contacts').update({ company_id: null }).eq('id', id);
+    const { amoConfirm } = await import('@/lib/confirm');
+    const where = entity === 'lead' ? 'этой сделки' : 'этой компании';
+    if (!(await amoConfirm(`Открепить контакт от ${where}? Сам контакт и его переписка останутся в CRM.`, 'Открепить'))) return;
+    if (entity === 'lead') await ok(sb().from('lead_contacts').delete().eq('lead_id', rec.id).eq('contact_id', id));
+    else await ok(sb().from('contacts').update({ company_id: null }).eq('id', id));
     reload();
   }
   async function unlinkCompany() {
-    await sb().from(entity === 'lead' ? 'leads' : 'contacts').update({ company_id: null }).eq('id', rec.id);
+    const { amoConfirm } = await import('@/lib/confirm');
+    if (!(await amoConfirm('Открепить компанию? Сама компания останется в CRM.', 'Открепить'))) return;
+    await ok(sb().from(entity === 'lead' ? 'leads' : 'contacts').update({ company_id: null }).eq('id', rec.id));
     reload();
   }
 
