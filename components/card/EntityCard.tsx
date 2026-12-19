@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { ok } from '@/lib/db';
 import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
 import { humanError } from '@/lib/errors';
@@ -36,6 +37,23 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
     if (error) return toast(humanError(error.message), true);
     toast('Поле удалено');
     fieldsChanged();
+  }
+  /** Өрістің орнын ауыстыру (тек «Настроить поля» режимінде) */
+  async function moveField(f: { id: number; group_id: number | null }, dir: -1 | 1) {
+    const list = refs.fieldsOf(entity).filter((x) => !x.is_stats && (x.group_id ?? null) === (f.group_id ?? null));
+    const i = list.findIndex((x) => x.id === f.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    const order = list.map((x) => x.id);
+    [order[i], order[j]] = [order[j], order[i]];
+    const base = Math.min(...list.map((x) => x.sort));
+    const supabase = sb();
+    // Тек орны өзгерген өрістерді жаңарту
+    const changed = order.map((id, k) => ({ id, sort: base + k })).filter((r) => list.find((x) => x.id === r.id)?.sort !== r.sort);
+    try {
+      await Promise.all(changed.map((r) => ok(supabase.from('custom_fields').update({ sort: r.sort }).eq('id', r.id))));
+    } catch { return; }
+    router.refresh();
   }
   const { toast, toastNode } = useToast();
   const [rec, setRec] = useState<any>(initial);
@@ -337,24 +355,40 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
                   </Row>
                 </>
               )}
-              {fields.filter((f) => !f.group_id).map((f) =>
-                fieldEdit === f.id ? (
-                  <FieldEditor key={f.id} compact entity={entity} initial={f} groups={refs.fieldGroups.filter((g) => g.entity === entity)} sortBase={f.sort} onSaved={fieldsChanged} onCancel={() => setFieldEdit(null)} onDeleted={fieldsChanged} />
-                ) : (
-                  <Row key={f.id} label={f.name} muted={f.is_api_only} onEdit={refs.me.role === 'admin' ? () => setFieldEdit(f.id) : undefined} onDelete={refs.me.role === 'admin' ? () => deleteField(f) : undefined}>
-                    <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
-                  </Row>
-                ),
-              )}
+              {(() => {
+                const main = fields.filter((f) => !f.group_id);
+                return main.map((f, i) =>
+                  fieldsMode && fieldEdit === f.id ? (
+                    <FieldEditor key={f.id} compact entity={entity} initial={f} groups={refs.fieldGroups.filter((g) => g.entity === entity)} sortBase={f.sort} onSaved={fieldsChanged} onCancel={() => setFieldEdit(null)} onDeleted={fieldsChanged} />
+                  ) : (
+                    <Row
+                      key={f.id}
+                      label={f.name}
+                      muted={f.is_api_only}
+                      tools={fieldsMode ? {
+                        up: i > 0 ? () => moveField(f, -1) : undefined,
+                        down: i < main.length - 1 ? () => moveField(f, 1) : undefined,
+                        edit: () => setFieldEdit(f.id),
+                        del: () => deleteField(f),
+                      } : undefined}
+                    >
+                      <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
+                    </Row>
+                  ),
+                );
+              })()}
               {refs.me.role === 'admin' && (
-                fieldEdit === 'new' ? (
+                fieldsMode && fieldEdit === 'new' ? (
                   <FieldEditor compact entity={entity} initial={{ type: 'text', options: [] }} groups={refs.fieldGroups.filter((g) => g.entity === entity)} sortBase={refs.fieldsOf(entity).length} onSaved={fieldsChanged} onCancel={() => setFieldEdit(null)} />
+                ) : fieldsMode ? (
+                  <div className="flex items-center gap-3 rounded-md border border-dashed border-amo-blue/40 bg-amo-blue/[0.04] px-3 py-2 text-xs">
+                    <button onClick={() => setFieldEdit('new')} className="font-semibold text-amo-link hover:underline">+ Добавить поле</button>
+                    <span className="flex-1 text-amo-muted">↑↓ — порядок · ✎ — изменить · 🗑 — удалить</span>
+                    <button onClick={() => { setFieldsMode(false); setFieldEdit(null); }} className="rounded bg-amo-blue px-3 py-1 font-semibold text-white">Готово</button>
+                  </div>
                 ) : (
-                  <div className="flex items-center gap-4 pt-1 text-xs">
-                    <button onClick={() => setFieldEdit('new')} className="text-amo-link hover:underline">+ Добавить поле</button>
-                    <button onClick={() => { setFieldsMode((m) => !m); setFieldEdit(null); }} className={fieldsMode ? 'text-amo-blue' : 'text-amo-muted hover:text-amo-text'}>
-                      ⚙ {fieldsMode ? 'Готово' : 'Настроить поля'}
-                    </button>
+                  <div className="pt-1 text-xs">
+                    <button onClick={() => setFieldsMode(true)} className="text-amo-muted hover:text-amo-link">⚙ Настроить поля</button>
                   </div>
                 )
               )}
@@ -386,11 +420,36 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
           )}
           {tab.startsWith('g') && (
             <div className="space-y-2.5 text-sm">
-              {fields.filter((f) => 'g' + f.group_id === tab).map((f) => (
-                <Row key={f.id} label={f.name} onDelete={refs.me.role === 'admin' ? () => deleteField(f) : undefined}>
-                  <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
-                </Row>
-              ))}
+              {(() => {
+                const grp = fields.filter((f) => 'g' + f.group_id === tab);
+                return grp.map((f, i) =>
+                  fieldsMode && fieldEdit === f.id ? (
+                    <FieldEditor key={f.id} compact entity={entity} initial={f} groups={refs.fieldGroups.filter((g) => g.entity === entity)} sortBase={f.sort} onSaved={fieldsChanged} onCancel={() => setFieldEdit(null)} onDeleted={fieldsChanged} />
+                  ) : (
+                    <Row
+                      key={f.id}
+                      label={f.name}
+                      tools={fieldsMode ? {
+                        up: i > 0 ? () => moveField(f, -1) : undefined,
+                        down: i < grp.length - 1 ? () => moveField(f, 1) : undefined,
+                        edit: () => setFieldEdit(f.id),
+                        del: () => deleteField(f),
+                      } : undefined}
+                    >
+                      <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
+                    </Row>
+                  ),
+                );
+              })()}
+              {refs.me.role === 'admin' && (
+                <div className="pt-1 text-xs">
+                  {fieldsMode ? (
+                    <button onClick={() => { setFieldsMode(false); setFieldEdit(null); }} className="rounded bg-amo-blue px-3 py-1 font-semibold text-white">Готово</button>
+                  ) : (
+                    <button onClick={() => setFieldsMode(true)} className="text-amo-muted hover:text-amo-link">⚙ Настроить поля</button>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {tab === 'leads' && (
@@ -469,15 +528,39 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   );
 }
 
-function Row({ label, children, muted, onEdit, onDelete }: { label: string; children: React.ReactNode; muted?: boolean; onEdit?: () => void; onDelete?: () => void }) {
+/** Өріс жолы. Басқару батырмалары (↑↓ ✎ 🗑) тек «Настроить поля» режимінде көрінеді — hover-де емес */
+function Row({
+  label,
+  children,
+  muted,
+  tools,
+}: {
+  label: string;
+  children: React.ReactNode;
+  muted?: boolean;
+  tools?: { up?: () => void; down?: () => void; edit: () => void; del: () => void };
+}) {
+  const btn = 'flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-amo-bg disabled:opacity-25';
   return (
-    <div className="group/row grid min-h-[26px] grid-cols-[42%_1fr] items-center gap-2">
-      <div className={(muted ? 'text-amo-muted/60' : 'text-amo-muted') + ' flex min-w-0 items-center gap-1'} title={label}>
-        <span className="truncate">{label}</span>
-        {onEdit && <button onClick={onEdit} title="Изменить поле" className="shrink-0 text-amo-blue opacity-0 transition group-hover/row:opacity-100">✎</button>}
-        {onDelete && <button onClick={onDelete} title="Удалить поле" className="shrink-0 text-[13px] text-red-500 opacity-0 transition group-hover/row:opacity-100">🗑</button>}
-      </div>
-      <div className="min-w-0">{children}</div>
+    <div className={tools ? 'grid min-h-[30px] grid-cols-[auto_1fr] items-center gap-2 rounded-md border border-dashed border-amo-border px-1.5 py-0.5' : 'grid min-h-[26px] grid-cols-[42%_1fr] items-center gap-2'}>
+      {tools ? (
+        <>
+          <div className="flex items-center">
+            <button className={btn} disabled={!tools.up} onClick={tools.up} title="Выше">↑</button>
+            <button className={btn} disabled={!tools.down} onClick={tools.down} title="Ниже">↓</button>
+          </div>
+          <div className="flex min-w-0 items-center gap-1">
+            <span className={(muted ? 'text-amo-muted/60' : 'text-amo-text') + ' min-w-0 flex-1 truncate'} title={label}>{label}</span>
+            <button className={btn + ' text-amo-blue'} onClick={tools.edit} title="Изменить поле">✎</button>
+            <button className={btn + ' text-[13px] text-red-500'} onClick={tools.del} title="Удалить поле">🗑</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={(muted ? 'text-amo-muted/60' : 'text-amo-muted') + ' min-w-0 truncate'} title={label}>{label}</div>
+          <div className="min-w-0">{children}</div>
+        </>
+      )}
     </div>
   );
 }
