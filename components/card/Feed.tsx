@@ -46,10 +46,8 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
     ]);
     const cs: Conversation[] = (conv as any).data ?? [];
     setConvs(cs);
-    if (cs.length && !convId) {
-      setConvId(cs[0].id);
-      setMode('chat');
-    }
+    // Чат таңдалып тұрады, бірақ ашылғанда әрқашан «Примечание» — менеджер қажет болса «Чат»-ты өзі таңдайды
+    if (cs.length && !convId) setConvId(cs[0].id);
     let msgs: Message[] = [];
     if (cs.length) {
       const { data } = await supabase.from('messages').select('*').in('conversation_id', cs.map((c) => c.id)).order('created_at').limit(1000);
@@ -275,9 +273,11 @@ function Collapsed({ items }: { items: Item[] }) {
   if (open) return <>{items.map((it) => <FeedItem key={it.kind + (it.data as any).id} item={it} />)}</>;
   const e = items[items.length - 1].data as CrmEvent;
   return (
-    <div className="my-1 pl-12 text-xs text-amo-muted">
-      {dt(e.created_at)} {e.author_id ? refs.userName(e.author_id) : 'Robot'}: {EVENT_LABELS[e.type] ?? e.type}: {items.length} событий{' '}
-      <button onClick={() => setOpen(true)} className="text-amo-text underline">Развернуть</button>
+    <div className="my-1 flex items-center gap-2.5 text-[12.5px]">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amo-border/70 text-[11px] text-amo-muted">✎</span>
+      <span className="text-amo-text">{EVENT_LABELS[e.type] ?? e.type}: {items.length}</span>
+      <button onClick={() => setOpen(true)} className="rounded-full border border-amo-border px-2 py-px text-[11px] text-amo-link hover:border-amo-link">Показать</button>
+      <span className="text-[11px] text-amo-muted">{time(e.created_at)} · {e.author_id ? refs.userName(e.author_id) : 'Робот'}</span>
     </div>
   );
 }
@@ -309,13 +309,13 @@ function FeedItem({ item, avatar }: { item: Item; avatar?: string | null }) {
   if (item.kind === 'note') {
     const n = item.data;
     return (
-      <div className="my-2 flex gap-3 rounded border border-amo-border bg-white p-3">
-        <IconNote className="mt-0.5 shrink-0 text-amo-muted" />
-        <div className="text-sm">
-          <div className="text-xs text-amo-muted">
-            {dt(n.created_at)} {refs.userName(n.created_by)}
+      <div className="my-2.5 flex gap-3 rounded-lg border border-amber-300/60 bg-amber-50 px-3.5 py-2.5">
+        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-400/25 text-amber-600"><IconNote size={15} /></span>
+        <div className="min-w-0 text-[13.5px]">
+          <div className="text-[11.5px] text-amo-muted">
+            <b className="font-semibold text-amber-600">Примечание</b> · {time(n.created_at)} · {refs.userName(n.created_by)}
           </div>
-          <div className="whitespace-pre-wrap">{n.body}</div>
+          <div className="mt-0.5 whitespace-pre-wrap break-words text-amo-text">{n.body}</div>
         </div>
       </div>
     );
@@ -367,35 +367,54 @@ function FeedItem({ item, avatar }: { item: Item; avatar?: string | null }) {
     );
   }
   const e = item.data;
-  const author = e.author_id ? refs.userName(e.author_id) : (e.meta?.bot as string) ?? 'Robot';
+  const author = e.author_id ? refs.userName(e.author_id) : (e.meta?.bot as string) ?? 'Робот';
+  let icon = '•';
+  let tone = 'bg-amo-border/70 text-amo-muted';
   let body: React.ReactNode = EVENT_LABELS[e.type] ?? e.type;
   if (e.type === 'stage_changed') {
     const a = refs.stage(Number(e.value_after));
     const b = refs.stage(Number(e.value_before));
+    icon = '⇄';
+    tone = 'bg-amo-blue/15 text-amo-link';
     body = (
-      <span className="inline-flex flex-wrap items-center gap-1">
-        Новый этап: <StagePill name={refs.pipeline(a?.pipeline_id)?.name ?? ''} color="#fff" />
-        {a && <StagePill name={a.name} color={a.color} />} {b && <span>из {b.name}</span>}
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <span className="text-amo-muted">Этап:</span>
+        {b && <span className="text-amo-muted line-through decoration-amo-muted/50">{b.name}</span>}
+        {b && <span className="text-amo-muted">→</span>}
+        {a && <StagePill name={a.name} color={a.color} />}
+        {a && b && a.pipeline_id !== b.pipeline_id && <span className="text-amo-muted">(воронка «{refs.pipeline(a.pipeline_id)?.name}»)</span>}
       </span>
     );
   } else if (e.type === 'field_changed') {
+    icon = '✎';
     body = (
       <>
-        Изменение поля «{fieldLabel(e.field)}»: {show(e.value_before)} → <b>{show(e.value_after)}</b>
+        <span className="text-amo-muted">{fieldLabel(e.field)}:</span>{' '}
+        {show(e.value_before) !== '—' && <><span className="text-amo-muted line-through decoration-amo-muted/50">{show(e.value_before)}</span> <span className="text-amo-muted">→</span> </>}
+        <b className="font-semibold">{show(e.value_after)}</b>
       </>
     );
   } else if (e.type === 'responsible_changed') {
-    body = <>Смена ответственного: {refs.userName(e.value_before as string)} → <b>{refs.userName(e.value_after as string)}</b></>;
+    icon = '👤';
+    tone = 'bg-violet-500/15 text-violet-500';
+    body = <><span className="text-amo-muted">Ответственный:</span> {refs.userName(e.value_before as string)} <span className="text-amo-muted">→</span> <b className="font-semibold">{refs.userName(e.value_after as string)}</b></>;
   } else if (e.type === 'tag_added' || e.type === 'tag_removed') {
-    body = <>{EVENT_LABELS[e.type]}: {show(e.value_after)}</>;
+    icon = '#';
+    body = <><span className="text-amo-muted">{EVENT_LABELS[e.type]}:</span> <b className="font-semibold">{show(e.value_after)}</b></>;
   } else if (e.type === 'created') {
-    body = <>{e.entity === 'lead' ? 'Сделка создана' : e.entity === 'contact' ? 'Контакт создан' : 'Создано'}: {e.entity_name}</>;
+    icon = '✚';
+    tone = 'bg-green-500/15 text-green-600';
+    body = <>{e.entity === 'lead' ? 'Сделка создана' : e.entity === 'contact' ? 'Контакт создан' : 'Создано'}: <b className="font-semibold">{e.entity_name}</b></>;
+  } else if (e.type === 'contact_linked' || e.type === 'contact_unlinked') {
+    icon = '🔗';
   }
   return (
-    <div className="my-1 flex items-center gap-2 pl-12 text-xs text-amo-muted">
-      {!e.author_id && <IconRobot size={14} />}
-      <span>{dt(e.created_at)} {author}</span>
-      <span className="text-amo-text">{body}</span>
+    <div className="my-1 flex items-start gap-2.5 text-[12.5px]">
+      <span className={clsx('mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] leading-none', tone)}>{icon}</span>
+      <div className="min-w-0 flex-1 leading-5">
+        <span className="text-amo-text">{body}</span>
+        <span className="ml-2 whitespace-nowrap text-[11px] text-amo-muted">{time(e.created_at)} · {author}</span>
+      </div>
     </div>
   );
 }
