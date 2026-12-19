@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
 import { useRouter } from 'next/navigation';
@@ -225,7 +226,7 @@ export function ProfileSettings() {
     const { error } = await sb().storage.from('crm-files').upload(path, f);
     if (error) return toast(error.message, true);
     const { data } = await sb().storage.from('crm-files').createSignedUrl(path, 60 * 60 * 24 * 365 * 5);
-    await sb().from('profiles').update({ avatar_url: data?.signedUrl }).eq('id', refs.me.id);
+    await ok(sb().from('profiles').update({ avatar_url: data?.signedUrl }).eq('id', refs.me.id));
     setP({ ...p, avatar_url: data?.signedUrl });
   }
   async function signOutAll() {

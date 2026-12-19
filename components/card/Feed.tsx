@@ -7,7 +7,7 @@ import { useRefs } from '../RefsProvider';
 import { dt, humanDay, time } from '@/lib/format';
 import { EVENT_LABELS, type Call, type Conversation, type CrmEvent, type Message, type Note } from '@/lib/types';
 import { Button, Dropdown, MenuItem, StagePill } from '../ui';
-import { IconClock, IconNote, IconPhone, IconRobot } from '../icons';
+import { IconNote, IconPhone } from '../icons';
 import { MessengerIcon } from '../MessengerIcon';
 import { startJob } from '@/lib/progress';
 
@@ -18,7 +18,7 @@ type Item =
   | { kind: 'call'; at: string; data: Call };
 
 
-export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' | 'contact' | 'company'; entityId: number; onChanged?: () => void; closed?: boolean }) {
+export function Feed({ entity, entityId, onChanged }: { entity: 'lead' | 'contact' | 'company'; entityId: number; onChanged?: () => void; closed?: boolean }) {
   const refs = useRefs();
   const [items, setItems] = useState<Item[]>([]);
   const [convs, setConvs] = useState<Conversation[]>([]);

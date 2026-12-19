@@ -1,6 +1,7 @@
 import { currentUser, json } from '@/lib/server/auth';
 import { sendToConversation } from '@/lib/server/channels';
 import { sbAdmin } from '@/lib/supabase/admin';
+import { visibleIds } from '@/lib/server/access';
 
 /** «Написать в мессенджеры» — массалық жіберу (сделка/контакттың соңғы беседасына) */
 export async function POST(req: Request) {
@@ -10,7 +11,9 @@ export async function POST(req: Request) {
   if (!text || !Array.isArray(ids)) return json({ error: 'Нет текста' }, 400);
   const admin = sbAdmin();
   const col = entity === 'lead' ? 'lead_id' : 'contact_id';
-  const { data: convs } = await admin.from('conversations').select('id,' + col + ',last_message_at').in(col, ids).order('last_message_at', { ascending: false });
+  // Тек пайдаланушы көре алатын жазбалар
+  const allowed = [...(await visibleIds(entity === 'lead' ? 'lead' : 'contact', ids.map(Number)))];
+  const { data: convs } = await admin.from('conversations').select('id,' + col + ',last_message_at').in(col, allowed.length ? allowed : [0]).order('last_message_at', { ascending: false });
   const seen = new Set<number>();
   let sent = 0;
   for (const c of (convs ?? []) as unknown as Record<string, number>[]) {

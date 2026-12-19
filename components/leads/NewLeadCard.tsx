@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -67,7 +68,7 @@ export function NewLeadCard({ pipelineId }: { pipelineId: number }) {
           if (e2) throw e2;
           cid = data.id;
         }
-        await supabase.from('lead_contacts').insert({ lead_id: lead.id, contact_id: cid, is_main: first });
+        await ok(supabase.from('lead_contacts').insert({ lead_id: lead.id, contact_id: cid, is_main: first }));
         first = false;
       }
       if (tags.trim()) {

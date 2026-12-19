@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useRefs } from './RefsProvider';
@@ -77,7 +78,7 @@ export function FilterPanel({
     if (data) setSaved((s) => [...s, data]);
   }
   async function removeSaved(id: number) {
-    await sb().from('saved_filters').delete().eq('id', id);
+    await ok(sb().from('saved_filters').delete().eq('id', id));
     setSaved((s) => s.filter((x) => x.id !== id));
   }
 

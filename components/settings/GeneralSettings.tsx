@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -6,7 +7,7 @@ import { sb } from '@/lib/supabase/client';
 import { amoConfirm } from '@/lib/confirm';
 import { useRefs } from '../RefsProvider';
 import { AdminOnly, FormRow, SettingsShell } from './SettingsShell';
-import { Button, Card, Field, Input, Select, Toggle, useToast } from '../ui';
+import { Button, Card, Input, Select, Toggle, useToast } from '../ui';
 
 const MENU_ITEMS: [string, string][] = [
   ['dashboard', 'Рабочий стол'],
@@ -46,17 +47,8 @@ export function GeneralSettings() {
     setNewRule({ name: '', after_days: 90, mime_group: 'any', created_by: 'any' });
   }
   async function delRule(id: number) {
-    await sb().from('file_delete_rules').delete().eq('id', id);
+    await ok(sb().from('file_delete_rules').delete().eq('id', id));
     setRules(rules.filter((r) => r.id !== id));
-  }
-  async function backup() {
-    const r = await fetch('/api/admin/backup');
-    if (!r.ok) return toast('Ошибка резервного копирования', true);
-    const blob = await r.blob();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `safa-crm-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
   }
 
   if (!s) return <SettingsShell title="Общие настройки"><div /></SettingsShell>;

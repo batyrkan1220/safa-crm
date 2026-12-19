@@ -38,6 +38,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     await admin.from('channels').update({ config: { ...ch.config, wz_channels: list } }).eq('id', ch.id);
   }
 
+  let failed = 0;
+
   for (const m of body.messages ?? []) {
     if (m.isDeleted || m.type === 'system') continue;
     const chatKey = wzChatKey(m.channelId, m.chatType, m.chatId);
@@ -64,6 +66,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const phone = ['whatsapp', 'viber'].includes(m.chatType) ? m.chatId : m.contact?.phone;
     const wz = (ch.config.wz_channels ?? []).find((c: any) => c.channelId === m.channelId);
     const label = wz ? `${wz.transport === 'wapi' ? '[WABA] ' : ''}${wz.plainId || wz.name || ''}`.trim() : undefined;
+    try {
     await handleInbound({
       channel: ch,
       chatId: chatKey,
@@ -80,6 +83,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       responsiblePool: wz?.responsible_ids ?? [],
       rrKey: `rr_wz_${m.channelId}`,
     });
+    } catch (e) {
+      // Бір хабардағы қате қалғандарын тоқтатпайды; соңында 500 — Wazzup қайта жібереді (қайталанғаны external_id бойынша өткізіледі)
+      console.error('[wazzup] inbound failed', m.messageId, e);
+      failed++;
+    }
   }
+  if (failed) return new Response('retry', { status: 500 });
   return new Response('ok');
 }

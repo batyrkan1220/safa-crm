@@ -235,7 +235,7 @@ export async function handleInbound(m: InboundMessage) {
     const { data: ex } = await admin.from('messages').select('id').eq('conversation_id', conv.id).eq('external_id', m.externalId).maybeSingle();
     if (ex) return { conversation: conv, duplicate: true };
   }
-  await admin.from('messages').insert({
+  const { error: msgErr } = await admin.from('messages').insert({
     conversation_id: conv.id,
     direction: 'in',
     author_name: m.userName ?? null,
@@ -243,6 +243,11 @@ export async function handleInbound(m: InboundMessage) {
     attachments: m.attachments ?? [],
     external_id: m.externalId ?? null,
   });
+  // Хабар сақталмаса — Render журналына жазылады және вебхук қате қайтарады (Wazzup қайта жібереді)
+  if (msgErr) {
+    console.error('[inbound] message insert failed', conv.id, msgErr.message);
+    throw new Error('message insert failed: ' + msgErr.message);
+  }
   // Чаттағы файлдар сделканың (болмаса контактінің) «Файлы» бөліміне байланады
   const paths = (m.attachments ?? []).map((a: any) => a?.path).filter(Boolean);
   if (paths.length) {

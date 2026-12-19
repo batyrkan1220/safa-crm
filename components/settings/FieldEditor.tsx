@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from 'react';
 import clsx from 'clsx';
@@ -74,7 +75,7 @@ export function FieldEditor({
     if (!f.id) return;
     const { amoConfirm } = await import('@/lib/confirm');
     if (!(await amoConfirm(`Удалить поле «${f.name}»? Значения в записях останутся в истории.`, 'Удалить'))) return;
-    await sb().from('custom_fields').delete().eq('id', f.id);
+    await ok(sb().from('custom_fields').delete().eq('id', f.id));
     onDeleted?.();
   }
 

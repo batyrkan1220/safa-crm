@@ -60,3 +60,11 @@ export function useJobs() {
     () => jobs,
   );
 }
+
+/** Қате туралы қызыл хабар (прогресс карточкасы түрінде, төменгі оң жақта) */
+export function notifyError(message: string) {
+  const id = Math.random().toString(36).slice(2);
+  jobs = [...jobs, { id, title: 'Не удалось сохранить', done: 0, total: 0, status: 'error', message, startedAt: Date.now() }];
+  emit();
+  setTimeout(() => dismissJob(id), 12000);
+}

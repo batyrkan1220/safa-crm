@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
 import { useRouter } from 'next/navigation';
@@ -45,21 +46,21 @@ export function FieldsSettings() {
     const i = fields.findIndex((x) => x.id === f.id);
     const o = fields[i + dir];
     if (!o) return;
-    await sb().from('custom_fields').update({ sort: o.sort }).eq('id', f.id);
-    await sb().from('custom_fields').update({ sort: f.sort }).eq('id', o.id);
+    await ok(sb().from('custom_fields').update({ sort: o.sort }).eq('id', f.id));
+    await ok(sb().from('custom_fields').update({ sort: f.sort }).eq('id', o.id));
     load();
   }
   async function addGroup() {
     const name = newGroup.trim();
     if (!name) return;
     setNewGroup('');
-    await sb().from('field_groups').insert({ entity, name, sort: groups.length });
+    await ok(sb().from('field_groups').insert({ entity, name, sort: groups.length }));
     load();
     router.refresh();
   }
   async function delGroup(id: number) {
     if (!(await amoConfirm('Удалить вкладку? Поля из неё перейдут во вкладку «Основное».', 'Удалить'))) return;
-    await sb().from('field_groups').delete().eq('id', id);
+    await ok(sb().from('field_groups').delete().eq('id', id));
     load();
     router.refresh();
   }

@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
@@ -63,25 +64,25 @@ export function Duplicates({ entity }: { entity: 'lead' | 'contact' }) {
       const master = group.find((x) => x.id === masterId);
       const phones = [...new Set(group.flatMap((x) => x.phones ?? []))];
       const emails = [...new Set(group.flatMap((x) => x.emails ?? []))];
-      await supabase.from('contacts').update({ phones, emails }).eq('id', masterId);
+      await ok(supabase.from('contacts').update({ phones, emails }).eq('id', masterId));
       const { data: links } = await supabase.from('lead_contacts').select('lead_id').in('contact_id', others);
       for (const l of links ?? []) await supabase.from('lead_contacts').upsert({ lead_id: l.lead_id, contact_id: masterId }, { ignoreDuplicates: true });
-      await supabase.from('lead_contacts').delete().in('contact_id', others);
-      await supabase.from('conversations').update({ contact_id: masterId }).in('contact_id', others);
-      await supabase.from('calls').update({ contact_id: masterId }).in('contact_id', others);
-      await supabase.from('notes').update({ entity_id: masterId }).eq('entity', 'contact').in('entity_id', others);
+      await ok(supabase.from('lead_contacts').delete().in('contact_id', others));
+      await ok(supabase.from('conversations').update({ contact_id: masterId }).in('contact_id', others));
+      await ok(supabase.from('calls').update({ contact_id: masterId }).in('contact_id', others));
+      await ok(supabase.from('notes').update({ entity_id: masterId }).eq('entity', 'contact').in('entity_id', others));
       await supabase.from('tasks').update({ entity_id: masterId }).eq('entity', 'contact').in('entity_id', others);
-      await supabase.from('files').update({ entity_id: masterId }).eq('entity', 'contact').in('entity_id', others);
-      await supabase.from('contacts').update({ deleted_at: new Date().toISOString() }).in('id', others);
-      await supabase.from('notes').insert({ entity: 'contact', entity_id: masterId, kind: 'system', body: `Выполнено объединение: ${others.map((x) => '#' + x).join(', ')} → ${master?.name}` });
+      await ok(supabase.from('files').update({ entity_id: masterId }).eq('entity', 'contact').in('entity_id', others));
+      await ok(supabase.from('contacts').update({ deleted_at: new Date().toISOString() }).in('id', others));
+      await ok(supabase.from('notes').insert({ entity: 'contact', entity_id: masterId, kind: 'system', body: `Выполнено объединение: ${others.map((x) => '#' + x).join(', ')} → ${master?.name}` }));
     } else {
-      await supabase.from('notes').update({ entity_id: masterId }).eq('entity', 'lead').in('entity_id', others);
+      await ok(supabase.from('notes').update({ entity_id: masterId }).eq('entity', 'lead').in('entity_id', others));
       await supabase.from('tasks').update({ entity_id: masterId }).eq('entity', 'lead').in('entity_id', others);
-      await supabase.from('files').update({ entity_id: masterId }).eq('entity', 'lead').in('entity_id', others);
-      await supabase.from('conversations').update({ lead_id: masterId }).in('lead_id', others);
-      await supabase.from('calls').update({ lead_id: masterId }).in('lead_id', others);
-      await supabase.from('leads').update({ deleted_at: new Date().toISOString() }).in('id', others);
-      await supabase.from('notes').insert({ entity: 'lead', entity_id: masterId, kind: 'system', body: `Выполнено объединение сделок: ${others.map((x) => '#' + x).join(', ')}` });
+      await ok(supabase.from('files').update({ entity_id: masterId }).eq('entity', 'lead').in('entity_id', others));
+      await ok(supabase.from('conversations').update({ lead_id: masterId }).in('lead_id', others));
+      await ok(supabase.from('calls').update({ lead_id: masterId }).in('lead_id', others));
+      await ok(supabase.from('leads').update({ deleted_at: new Date().toISOString() }).in('id', others));
+      await ok(supabase.from('notes').insert({ entity: 'lead', entity_id: masterId, kind: 'system', body: `Выполнено объединение сделок: ${others.map((x) => '#' + x).join(', ')}` }));
     }
     load();
   }

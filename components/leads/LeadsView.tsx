@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -8,7 +9,7 @@ import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { applyFilter, isFilterEmpty, type EntityFilter } from '@/lib/filters';
 import { enrich, type Enriched } from '@/lib/enrich';
-import { amoDate, daysSince, d, dt, money } from '@/lib/format';
+import { amoDate, daysSince, dt, money } from '@/lib/format';
 import { createLead, downloadCsv } from '@/lib/crud';
 import type { Lead, Stage } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
@@ -190,13 +191,13 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     const first = stages.find((x) => x.kind === 'open');
     if (!first) return;
     const lead = Object.values(cols).flat().find((x) => x.id === leadId);
-    await sb().from('leads').update({ stage_id: first.id, unsorted_category: null, ...(lead?.responsible_id ? {} : { responsible_id: refs.me.id }) }).eq('id', leadId);
+    await ok(sb().from('leads').update({ stage_id: first.id, unsorted_category: null, ...(lead?.responsible_id ? {} : { responsible_id: refs.me.id }) }).eq('id', leadId));
     loadKanban();
   }
   async function declineUnsorted(leadId: number) {
     const lost = stages.find((x) => x.kind === 'lost');
     if (!lost) return;
-    await sb().from('leads').update({ stage_id: lost.id }).eq('id', leadId);
+    await ok(sb().from('leads').update({ stage_id: lost.id }).eq('id', leadId));
     loadKanban();
   }
 
@@ -299,7 +300,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const toggleSel = (id: number) => setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
 
   async function deleteLead(leadId: number) {
-    await sb().from('leads').update({ deleted_at: new Date().toISOString() }).eq('id', leadId);
+    await ok(sb().from('leads').update({ deleted_at: new Date().toISOString() }).eq('id', leadId));
     loadKanban();
   }
 

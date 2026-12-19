@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
@@ -47,7 +48,7 @@ export function GoalsReport() {
 
   async function save() {
     const supabase = sb();
-    await supabase.from('goals').delete().eq('month', month + '-01');
+    await ok(supabase.from('goals').delete().eq('month', month + '-01'));
     const rows = Object.entries(draft)
       .filter(([, v]) => Number(v.sum) || Number(v.count))
       .map(([user_id, v]) => ({ user_id, month: month + '-01', target_sum: Number(v.sum) || 0, target_count: Number(v.count) || 0 }));

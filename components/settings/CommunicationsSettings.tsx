@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
 import { useCallback, useEffect, useState } from 'react';
@@ -87,7 +88,7 @@ export function CommunicationsSettings() {
   }
   async function delChannel(id: number) {
     if (!(await amoConfirm('Отключить канал?'))) return;
-    await sb().from('channels').delete().eq('id', id);
+    await ok(sb().from('channels').delete().eq('id', id));
     setCh(null);
     load();
   }

@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -349,7 +350,7 @@ function RolesModal({ open, onClose, roles, users, onChanged }: { open: boolean;
     const n = users.filter((u) => u.role_id === r.id).length;
     if (n) return setErr(`Роль «${r.name}» назначена ${n} польз.`);
     if (!(await amoConfirm(`Удалить роль «${r.name}»?`))) return;
-    await sb().from('roles').delete().eq('id', r.id);
+    await ok(sb().from('roles').delete().eq('id', r.id));
     onChanged();
   }
   return (

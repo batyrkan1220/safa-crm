@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -27,7 +28,7 @@ export function PipelinesList({ autoCreate }: { autoCreate?: boolean }) {
     const supabase = sb();
     const { data, error } = await supabase.from('pipelines').insert({ name: n || 'Новая воронка', sort: refs.pipelines.length, is_main: refs.pipelines.length === 0 }).select('id').single();
     if (error || !data) return alert(error?.message);
-    await supabase.from('stages').insert(DEFAULT_STAGES.map(([sname, color, kind], i) => ({ pipeline_id: data.id, name: sname, color, kind, sort: kind === 'won' ? 100 : kind === 'lost' ? 101 : i })));
+    await ok(supabase.from('stages').insert(DEFAULT_STAGES.map(([sname, color, kind], i) => ({ pipeline_id: data.id, name: sname, color, kind, sort: kind === 'won' ? 100 : kind === 'lost' ? 101 : i }))));
     router.push(`/settings/pipelines/${data.id}`);
     router.refresh();
   }

@@ -1,6 +1,7 @@
 import { currentUser, json } from '@/lib/server/auth';
 import { sendToConversation } from '@/lib/server/channels';
 import { sbAdmin } from '@/lib/supabase/admin';
+import { visibleIds } from '@/lib/server/access';
 
 /** Менеджер чатқа жазады. «/Бот атауы» — Salesbot іске қосады. */
 export async function POST(req: Request) {
@@ -8,6 +9,14 @@ export async function POST(req: Request) {
   if (!user) return json({ error: 'Не авторизован' }, 401);
   const { conversation_id, text, attachments } = await req.json();
   if (!conversation_id || (!text && !attachments?.length)) return json({ error: 'Пустое сообщение' }, 400);
+  // Тек өзі көре алатын сделка/контакт клиентіне жаза алады
+  {
+    const { data: c } = await sbAdmin().from('conversations').select('lead_id, contact_id').eq('id', conversation_id).maybeSingle();
+    if (!c) return json({ error: 'Беседа не найдена' }, 404);
+    const ent = c.lead_id ? 'lead' : 'contact';
+    const id = (c.lead_id ?? c.contact_id) as number | null;
+    if (id && !(await visibleIds(ent, [id])).has(id)) return json({ error: 'Нет доступа к этой сделке' }, 403);
+  }
 
   if (typeof text === 'string' && text.startsWith('/')) {
     const admin = sbAdmin();

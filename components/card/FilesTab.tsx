@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 import { amoConfirm } from '@/lib/confirm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
@@ -46,7 +47,7 @@ export function FilesTab({ entity, entityId }: { entity: string; entityId: numbe
   }
   async function remove(f: CrmFile) {
     if (!(await amoConfirm(`Удалить файл «${f.name}»?`))) return;
-    await sb().from('files').update({ deleted_at: new Date().toISOString() }).eq('id', f.id);
+    await ok(sb().from('files').update({ deleted_at: new Date().toISOString() }).eq('id', f.id));
     load();
   }
 

@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import clsx from 'clsx';
@@ -52,7 +53,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
   async function toggleAway() {
     const v = !away;
     setAway(v);
-    await sb().from('profiles').update({ is_away: v }).eq('id', me.id);
+    await ok(sb().from('profiles').update({ is_away: v }).eq('id', me.id));
   }
 
   async function logout() {
@@ -61,7 +62,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
   }
 
   async function markAllRead() {
-    await sb().from('notifications').update({ is_read: true }).eq('user_id', me.id).eq('is_read', false);
+    await ok(sb().from('notifications').update({ is_read: true }).eq('user_id', me.id).eq('is_read', false));
     setNotifs((n) => n.map((x) => ({ ...x, is_read: true })));
   }
 

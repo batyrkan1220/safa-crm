@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
@@ -135,7 +136,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
     setSaving(true);
     const supabase = sb();
     try {
-      await supabase.from('pipelines').update({ name: pipe.name, unsorted_enabled: pipe.unsorted_enabled }).eq('id', pipelineId);
+      await ok(supabase.from('pipelines').update({ name: pipe.name, unsorted_enabled: pipe.unsorted_enabled }).eq('id', pipelineId));
       const open = stages.filter((s) => !s._deleted && s.kind === 'open').sort((a, b) => a.sort - b.sort);
       for (const [i, s] of open.entries()) {
         const row = { name: s.name.trim() || 'Новый этап', color: s.color, hint: s.hint, sort: i + 1 };
@@ -182,7 +183,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
     setAutos(data ?? []);
   }
   async function deleteAuto(id: number) {
-    await sb().from('automations').delete().eq('id', id);
+    await ok(sb().from('automations').delete().eq('id', id));
     setEditAuto(null);
     setAutos((a) => a.filter((x) => x.id !== id));
   }
@@ -373,12 +374,12 @@ function PipelinesMenu({ currentId, onClose }: { currentId: number; onClose: () 
   const [editing, setEditing] = useState<number | null>(null);
   const [name, setName] = useState('');
   async function rename(id: number) {
-    await sb().from('pipelines').update({ name }).eq('id', id);
+    await ok(sb().from('pipelines').update({ name }).eq('id', id));
     setEditing(null);
     router.refresh();
   }
   async function archive(id: number, v: boolean) {
-    await sb().from('pipelines').update({ is_archive: v }).eq('id', id);
+    await ok(sb().from('pipelines').update({ is_archive: v }).eq('id', id));
     setEditing(null);
     router.refresh();
   }
@@ -386,7 +387,7 @@ function PipelinesMenu({ currentId, onClose }: { currentId: number; onClose: () 
     const { count } = await sb().from('leads').select('id', { count: 'exact', head: true }).eq('pipeline_id', id).is('deleted_at', null);
     if (count) return alert(`В воронке ${count} сделок. Перенесите их или отправьте воронку в архив.`);
     if (!(await amoConfirm('Удалить воронку?'))) return;
-    await sb().from('pipelines').delete().eq('id', id);
+    await ok(sb().from('pipelines').delete().eq('id', id));
     setEditing(null);
     if (id === currentId) router.push('/settings/pipelines');
     router.refresh();
@@ -510,7 +511,7 @@ function DuplicatesModal({ open, onClose }: { open: boolean; onClose: () => void
     sb().from('channels').select('id, kind, name, is_active, pipeline_id').then(({ data }: any) => setChannels(data ?? []));
   }, [open]);
   async function save() {
-    await sb().from('duplicate_settings').update(s).eq('id', 1);
+    await ok(sb().from('duplicate_settings').update(s).eq('id', 1));
     onClose();
   }
   if (!s) return null;

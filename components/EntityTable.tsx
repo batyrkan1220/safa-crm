@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
@@ -67,10 +68,10 @@ export function EntityTable<T extends { id: number }>({
     const user_id = forAll ? null : me.id;
     const supabase = sb();
     if (user_id === null) {
-      await supabase.from('table_settings').delete().is('user_id', null).eq('entity', entity);
-      await supabase.from('table_settings').insert({ user_id: null, entity, columns: draft });
+      await ok(supabase.from('table_settings').delete().is('user_id', null).eq('entity', entity));
+      await ok(supabase.from('table_settings').insert({ user_id: null, entity, columns: draft }));
     } else {
-      await supabase.from('table_settings').upsert({ user_id, entity, columns: draft }, { onConflict: 'user_id,entity' });
+      await ok(supabase.from('table_settings').upsert({ user_id, entity, columns: draft }, { onConflict: 'user_id,entity' }));
     }
     onCloseSettings?.();
   }

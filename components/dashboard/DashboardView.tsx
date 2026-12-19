@@ -1,11 +1,12 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
-import { amoDate, money, periodRange } from '@/lib/format';
+import { money, periodRange } from '@/lib/format';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
 import { Checkbox, Input } from '../ui';
@@ -112,11 +113,11 @@ export function DashboardView() {
     const supabase = sb();
     const row = { widgets: draft.widgets, theme: draft.theme, background: draft.background, dark_font: draft.dark_font };
     if (forAll && refs.me.role === 'admin') {
-      await supabase.from('dashboard_settings').delete().is('user_id', null);
-      await supabase.from('dashboard_settings').insert({ user_id: null, ...row });
-      await supabase.from('dashboard_settings').delete().not('user_id', 'is', null);
+      await ok(supabase.from('dashboard_settings').delete().is('user_id', null));
+      await ok(supabase.from('dashboard_settings').insert({ user_id: null, ...row }));
+      await ok(supabase.from('dashboard_settings').delete().not('user_id', 'is', null));
     } else {
-      await supabase.from('dashboard_settings').upsert({ user_id: refs.me.id, ...row }, { onConflict: 'user_id' });
+      await ok(supabase.from('dashboard_settings').upsert({ user_id: refs.me.id, ...row }, { onConflict: 'user_id' }));
     }
     setCfg(draft);
     setSavedWidgets(draft.widgets);
@@ -130,7 +131,6 @@ export function DashboardView() {
   const o = (k: string) => c.widgets.indexOf(k);
   const cur = (v: any) => money(Number(v ?? 0), refs.account.currency);
   const pct = (a: any, b: any) => (Number(b) > 0 ? Math.round((Number(a ?? 0) / Number(b)) * 100) : 0);
-  const fmtSec = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} ч ${Math.floor((s % 3600) / 60)} мин` : `${Math.floor(s / 60)} мин ${s % 60} с`);
 
   const list = (rows: { name: string; cnt: number; total?: number }[]) => (
     <div className="mt-2 space-y-1 text-sm">

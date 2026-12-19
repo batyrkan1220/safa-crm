@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -6,7 +7,7 @@ import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { MessengerIcon } from '../MessengerIcon';
 import { createLead } from '@/lib/crud';
-import { amoDate, dt, periodRange, PERIOD_OPTIONS } from '@/lib/format';
+import { amoDate, periodRange, PERIOD_OPTIONS } from '@/lib/format';
 import type { Channel, Conversation, Message } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
@@ -154,7 +155,7 @@ export function ImboxView() {
     const stage = refs.stagesOf(pipe ?? 0).find((s) => s.kind === 'open');
     if (!stage) return;
     const lead = await createLead({ name: `Заявка от (${c.external_user_name ?? c.number})`, stage_id: stage.id, responsible_id: refs.me.id });
-    await sb().from('conversations').update({ lead_id: lead.id }).eq('id', c.id);
+    await ok(sb().from('conversations').update({ lead_id: lead.id }).eq('id', c.id));
     if (c.contact_id) await sb().from('lead_contacts').upsert({ lead_id: lead.id, contact_id: c.contact_id, is_main: true });
     load();
   }

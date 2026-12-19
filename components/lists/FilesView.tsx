@@ -1,4 +1,5 @@
 'use client';
+import { ok } from '@/lib/db';
 import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,12 +40,12 @@ export function FilesView() {
     load();
   }
   async function restore(f: CrmFile) {
-    await sb().from('files').update({ deleted_at: null }).eq('id', f.id);
+    await ok(sb().from('files').update({ deleted_at: null }).eq('id', f.id));
     load();
   }
   async function remove(f: CrmFile) {
     if (!(await amoConfirm('Удалить файл?'))) return;
-    await sb().from('files').update({ deleted_at: new Date().toISOString() }).eq('id', f.id);
+    await ok(sb().from('files').update({ deleted_at: new Date().toISOString() }).eq('id', f.id));
     load();
   }
 
