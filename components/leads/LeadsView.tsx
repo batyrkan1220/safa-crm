@@ -4,6 +4,7 @@ import { ok } from '@/lib/db';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { humanError } from '@/lib/errors';
+import { PipelinesMenu } from '../settings/PipelineSettings';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
@@ -364,19 +365,13 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             {pipeline?.name}
           </button>
           {pipeMenu && (
-            <div className="absolute left-0 top-12 z-50 w-72 rounded border border-amo-border bg-white py-2 shadow-xl">
-              <div className="px-5 py-2 text-xs font-bold uppercase text-amo-muted">Сделки</div>
-              {refs.pipelines.filter((p) => !p.is_archive).map((p) => (
-                <Link key={p.id} href={`/leads/${mode === 'kanban' ? 'pipeline' : 'list'}/${p.id}`} onClick={() => setPipeMenu(false)} className={clsx('block px-5 py-2.5 hover:bg-gray-50', p.id === pipelineId && 'font-semibold text-amo-blue')}>
-                  {p.name}
-                </Link>
-              ))}
-              {refs.me.role === 'admin' && (
-                <Link href="/settings/pipelines/new" className="block border-t px-5 py-2.5 text-amo-muted hover:bg-gray-50">
-                  + Добавить воронку
-                </Link>
-              )}
-            </div>
+            // Воронкаларды басқару осы жерден: ауысу, ✎ атауын өзгерту / архив / жою, ⚙ этаптар, + қосу
+            <PipelinesMenu
+              currentId={pipelineId}
+              className="top-12"
+              onClose={() => setPipeMenu(false)}
+              hrefFor={(id) => `/leads/${mode === 'kanban' ? 'pipeline' : 'list'}/${id}`}
+            />
           )}
           <Link href={`/leads/pipeline/${pipelineId}`} className={clsx(mode === 'kanban' ? 'text-amo-blue' : 'text-amo-muted')} title="Воронка">
             <IconKanban />

@@ -369,8 +369,9 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
 }
 
 /** Воронкалар тізімі: қарындаш → атауын өзгерту, архив, жою, ✓; «Добавить воронку» */
-function PipelinesMenu({ currentId, onClose, onRenamed }: { currentId: number; onClose: () => void; onRenamed?: (id: number, name: string) => void }) {
+export function PipelinesMenu({ currentId, onClose, onRenamed, hrefFor, className }: { currentId: number; onClose: () => void; onRenamed?: (id: number, name: string) => void; hrefFor?: (id: number) => string; className?: string }) {
   const refs = useRefs();
+  const isAdmin = refs.me.role === 'admin';
   const router = useRouter();
   const [editing, setEditing] = useState<number | null>(null);
   const [name, setName] = useState('');
@@ -397,11 +398,11 @@ function PipelinesMenu({ currentId, onClose, onRenamed }: { currentId: number; o
     router.refresh();
   }
   return (
-    <div className="absolute left-0 top-16 z-50 w-[300px] border bg-white py-2 shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className={clsx('absolute left-0 z-50 w-[300px] rounded border border-amo-border bg-white py-2 shadow-xl', className ?? 'top-16')} onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between px-5 py-2 text-xs font-bold uppercase text-amo-muted">
         Сделки <button onClick={onClose}>×</button>
       </div>
-      {refs.pipelines.map((p) => (
+      {refs.pipelines.filter((p) => !hrefFor || !p.is_archive || p.id === currentId).map((p) => (
         <div key={p.id} className="group flex items-center gap-2 border-b px-5 py-2.5">
           {editing === p.id ? (
             <>
@@ -412,17 +413,22 @@ function PipelinesMenu({ currentId, onClose, onRenamed }: { currentId: number; o
             </>
           ) : (
             <>
-              <Link href={`/settings/pipelines/${p.id}`} onClick={onClose} className={clsx('flex-1 truncate', p.id === currentId && 'font-semibold text-amo-blue', p.is_archive && 'text-amo-muted line-through')}>
+              <Link href={hrefFor ? hrefFor(p.id) : `/settings/pipelines/${p.id}`} onClick={onClose} className={clsx('flex-1 truncate', p.id === currentId && 'font-semibold text-amo-blue', p.is_archive && 'text-amo-muted line-through')}>
                 {p.name}
               </Link>
-              <button onClick={() => { setEditing(p.id); setName(p.name); }} className="text-amo-muted opacity-60 hover:opacity-100">✎</button>
+              {isAdmin && <button onClick={() => { setEditing(p.id); setName(p.name); }} title="Переименовать, в архив, удалить" className="text-amo-muted opacity-60 hover:opacity-100">✎</button>}
+              {hrefFor && isAdmin && (
+                <Link href={`/settings/pipelines/${p.id}`} onClick={onClose} title="Этапы и автоматизация" className="text-amo-muted opacity-60 hover:opacity-100">⚙</Link>
+              )}
             </>
           )}
         </div>
       ))}
-      <Link href="/settings/pipelines/new" onClick={onClose} className="flex items-center justify-between px-5 py-2.5 text-amo-muted hover:bg-gray-50">
-        Добавить воронку <span className="rounded border px-1.5">+</span>
-      </Link>
+      {isAdmin && (
+        <Link href="/settings/pipelines/new" onClick={onClose} className="flex items-center justify-between px-5 py-2.5 text-amo-muted hover:bg-gray-50">
+          Добавить воронку <span className="rounded border px-1.5">+</span>
+        </Link>
+      )}
     </div>
   );
 }
