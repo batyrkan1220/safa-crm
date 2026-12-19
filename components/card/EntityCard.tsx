@@ -351,12 +351,6 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
               )}
               {entity === 'lead' && (
                 <>
-                  <Row label="Источник">
-                    <select value={rec.source_id ?? ''} onChange={(e) => change({ source_id: e.target.value ? Number(e.target.value) : null })} className="w-full bg-transparent outline-none">
-                      <option value="">—</option>
-                      {refs.sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                  </Row>
                   {stage?.kind === 'lost' && (
                     <Row label="Причина отказа">
                       <select value={rec.loss_reason_id ?? ''} onChange={(e) => change({ loss_reason_id: e.target.value ? Number(e.target.value) : null })} className="w-full bg-transparent outline-none">
@@ -368,6 +362,17 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
                 </>
               )}
               <LinkedBlock entity={entity} rec={rec} linked={linked} reload={() => { loadLinked(); reload(); setFeedKey((k) => k + 1); }} />
+              {/* Источник — контактілердің астында, төменде */}
+              {entity === 'lead' && (
+                <div className="-mx-6 border-t border-amo-border px-6 pt-3">
+                  <Row label="Источник">
+                    <select value={rec.source_id ?? ''} onChange={(e) => change({ source_id: e.target.value ? Number(e.target.value) : null })} className="w-full bg-transparent outline-none">
+                      <option value="">—</option>
+                      {refs.sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </Row>
+                </div>
+              )}
             </div>
           )}
           {tab.startsWith('g') && (
