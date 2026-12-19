@@ -142,7 +142,7 @@ export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: strin
     const handle = t.closest('[data-drag]') as HTMLElement | null;
     if (handle) {
       const k = handle.dataset.drag!;
-      const p = posOf(k, k === '_trig' ? { x: 40, y: 40 } : k === '_start' ? { x: 60, y: 300 } : { x: 400, y: 80 });
+      const p = posOf(k, k === '_trig' ? { x: 40, y: 40 } : k === '_start' ? { x: 60, y: 460 } : { x: 400, y: 80 });
       drag.current = { kind: 'node', id: k, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y };
     } else if (t === canvas.current || t === inner.current || t.dataset.bg) {
       drag.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
@@ -195,7 +195,7 @@ export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: strin
   });
   function fit() {
     if (!bot || !canvas.current) return;
-    const ps = [posOf('_trig', { x: 40, y: 40 }), posOf('_start', { x: 60, y: 300 }), ...Object.keys(bot.graph.steps).map((k) => posOf(k, { x: 400, y: 80 }))];
+    const ps = [posOf('_trig', { x: 40, y: 40 }), posOf('_start', { x: 60, y: 460 }), ...Object.keys(bot.graph.steps).map((k) => posOf(k, { x: 400, y: 80 }))];
     const minX = Math.min(...ps.map((p) => p.x)) - 40;
     const minY = Math.min(...ps.map((p) => p.y)) - 40;
     const maxX = Math.max(...ps.map((p) => p.x)) + NODE_W + 60;
@@ -245,7 +245,7 @@ export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: strin
     setGraph((g) => {
       const steps = { ...g.steps, [s.id]: s };
       // Жаңа блок көз блоктың оң жағына, басқа блоктардың үстіне түспейтіндей орналасады
-      const src = step === '_start' ? (g.pos?._start ?? { x: 60, y: 300 }) : (g.pos?.[step] ?? { x: 400, y: 80 });
+      const src = step === '_start' ? (g.pos?._start ?? { x: 60, y: 460 }) : (g.pos?.[step] ?? { x: 400, y: 80 });
       const x = Math.round(src.x + (step === '_start' ? 260 : NODE_W + 90));
       let y = Math.round(Math.max(0, menu.y - 30));
       const busy = (yy: number) => Object.entries(g.pos ?? {}).some(([k, p]) => !k.startsWith('_') && Math.abs(p.x - x) < NODE_W + 20 && Math.abs(p.y - yy) < 300);
@@ -346,7 +346,7 @@ export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: strin
   const ids = Object.keys(g.steps);
   const num = (sid: string) => ids.indexOf(sid) + 1;
   const trigPos = posOf('_trig', { x: 40, y: 40 });
-  const startPos = posOf('_start', { x: 60, y: 300 });
+  const startPos = posOf('_start', { x: 60, y: 460 });
 
   const edges: { from: string; to: string; key: string; color: string }[] = [];
   if (g.start) edges.push({ from: '_start|start', to: g.start, key: 'start', color: '#22c55e' });
