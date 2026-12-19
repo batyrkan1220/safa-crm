@@ -137,14 +137,27 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
 
   // Карточка басқа бағанға ауысқанда элемент қайта құрылады да, onDragEnd шықпай қалады —
   // сондықтан төменгі «Удалить / Закрыто / Успешно» панелі қалып қоймауы үшін жалпы тыңдаушы
+  // Тастау, тышқанды жіберу, Esc, терезеден шығу — қай жағдайда да сүйреу күйі тазаланады
   useEffect(() => {
     if (dragId === null) return;
     const clear = () => setDragId(null);
-    window.addEventListener('dragend', clear);
-    window.addEventListener('drop', clear);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && clear();
+    const evs = ['dragend', 'drop', 'mouseup', 'pointerup'] as const;
+    evs.forEach((ev) => window.addEventListener(ev, clear, true));
+    window.addEventListener('keydown', esc, true);
+    // Терезе фокусын жоғалтса (басқа бағдарламаға ауысу) — capture емес, тек терезенің өзі
+    window.addEventListener('blur', clear);
+    // Сүйреу басталған соң тышқан қозғалса, бірақ dragover келмесе (браузер сүйреуді тоқтатқан) — тазалау
+    let last = Date.now();
+    const alive = () => { last = Date.now(); };
+    window.addEventListener('dragover', alive, true);
+    const t = setInterval(() => { if (Date.now() - last > 4000) clear(); }, 500);
     return () => {
-      window.removeEventListener('dragend', clear);
-      window.removeEventListener('drop', clear);
+      evs.forEach((ev) => window.removeEventListener(ev, clear, true));
+      window.removeEventListener('keydown', esc, true);
+      window.removeEventListener('blur', clear);
+      window.removeEventListener('dragover', alive, true);
+      clearInterval(t);
     };
   }, [dragId]);
 
@@ -450,8 +463,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             <div
               key={s.id}
               className="kanban-col flex flex-col"
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => { const id = dragId; setDragId(null); if (id) moveLead(id, s.id); }}
+              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+              onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); if (id) moveLead(id, s.id); }}
             >
               <div className="pb-2 text-center">
                 <div className="group/h flex items-center justify-center gap-1.5">
@@ -489,7 +502,16 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                   <div
                     key={l.id}
                     draggable
-                    onDragStart={() => { cancelPress(); setDragId(l.id); }}
+                    onDragStart={(e) => {
+                      cancelPress();
+                      // Сүйрелетін сурет — бүкіл карточка, курсор тұрған жерден (сілтеме емес)
+                      const el = e.currentTarget as HTMLElement;
+                      const r = el.getBoundingClientRect();
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', String(l.id));
+                      e.dataTransfer.setDragImage(el, e.clientX - r.left, e.clientY - r.top);
+                      setDragId(l.id);
+                    }}
                     onDragEnd={() => setDragId(null)}
                     onPointerDown={(e) => startPress(e, l.id, s.id)}
                     onPointerUp={cancelPress}
@@ -513,7 +535,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       <span className="flex-1 truncate">{cardOpts.contact ? l.x?.contactName ?? '' : ''}</span>
                       {cardOpts.date && <span className="shrink-0 text-amo-muted">{amoDate(l.created_at)}</span>}
                     </div>
-                    <Link href={`/leads/${l.id}`} className="mt-0.5 block truncate text-[14px] text-amo-link hover:underline">{l.name}</Link>
+                    <Link href={`/leads/${l.id}`} draggable={false} className="mt-0.5 block truncate text-[14px] text-amo-link hover:underline">{l.name}</Link>
                     {cardOpts.phone && l.x?.contactPhone && <div className="truncate text-[12.5px] text-amo-muted">+{l.x.contactPhone}</div>}
                     {cardOpts.message && l.x?.lastText && (
                       <div className={clsx('mt-0.5 truncate text-[12.5px]', l.x.needsReply ? 'text-amo-text' : 'text-amo-muted')} title={l.x.lastText}>
@@ -551,16 +573,16 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           ))}
           {dragId && (
             <div className="fixed bottom-0 left-[65px] right-0 z-40 flex h-20 text-sm font-bold uppercase text-white">
-              <div className="flex flex-1 items-center justify-center bg-gray-500" onDragOver={(e) => e.preventDefault()} onDrop={() => { const id = dragId; setDragId(null); deleteLead(id); }}>
+              <div className="flex flex-1 items-center justify-center bg-gray-500" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); deleteLead(id); }}>
                 Удалить
               </div>
               {stages.filter((s) => s.kind === 'lost').map((s) => (
-                <div key={s.id} className="flex flex-1 items-center justify-center bg-red-400" onDragOver={(e) => e.preventDefault()} onDrop={() => { const id = dragId; setDragId(null); moveLead(id, s.id); }}>
+                <div key={s.id} className="flex flex-1 items-center justify-center bg-red-400" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); moveLead(id, s.id); }}>
                   {s.name}
                 </div>
               ))}
               {stages.filter((s) => s.kind === 'won').map((s) => (
-                <div key={s.id} className="flex flex-1 items-center justify-center bg-lime-500" onDragOver={(e) => e.preventDefault()} onDrop={() => { const id = dragId; setDragId(null); moveLead(id, s.id); }}>
+                <div key={s.id} className="flex flex-1 items-center justify-center bg-lime-500" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); moveLead(id, s.id); }}>
                   {s.name}
                 </div>
               ))}
