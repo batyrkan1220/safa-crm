@@ -48,12 +48,15 @@ export function BulkActions({
     const supabase = sb();
     let n = ids.length;
     try {
-      const upd = async (patch: Record<string, unknown>) => {
-        for (const part of chunks(ids)) {
-          const { error } = await supabase.from(table).update(patch).in('id', part);
-          if (error) throw error;
+      // Бөліктер 4-тен параллель жіберіледі — мыңдаған жазба да тез өзгереді
+      const parallel = async <T,>(parts: T[][], fn: (p: T[]) => Promise<{ error: any }>) => {
+        for (let i = 0; i < parts.length; i += 4) {
+          const rs = await Promise.all(parts.slice(i, i + 4).map(fn));
+          const e = rs.find((r) => r.error)?.error;
+          if (e) throw e;
         }
       };
+      const upd = (patch: Record<string, unknown>) => parallel(chunks(ids, 300), (part) => supabase.from(table).update(patch).in('id', part) as any);
       if (kind === 'resp') {
         if (!val.user) throw new Error('Выберите ответственного');
         await upd({ responsible_id: val.user });

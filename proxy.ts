@@ -25,8 +25,9 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) {
+  // getClaims: JWT-ті жергілікті тексереді (қажет болса сессияны жаңартады) — әр навигацияда Auth-қа бармайды
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims?.sub) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     url.searchParams.set('next', path);

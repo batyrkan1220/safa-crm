@@ -45,7 +45,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const ctx = { meId: refs.me.id, stages: refs.stages };
 
   const loadStage = useCallback(
-    async (stage: Stage, offset = 0) => {
+    async (stage: Stage, offset = 0, skipEnrich = false) => {
       const supabase = sb();
       if (filter.stageIds?.length && !filter.stageIds.includes(stage.id)) return { rows: [] as Row[], cnt: 0 };
       let q = supabase.from('leads').select('*', { count: 'exact' });
@@ -53,8 +53,10 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       q = (await applyFilter(supabase, q, 'lead', { ...filter, stageIds: [stage.id] }, ctx)).q;
       const { data, count } = await q.order('created_at', { ascending: false }).range(offset, offset + PAGE - 1);
       const rows: Row[] = data ?? [];
-      const x = await enrich(supabase, 'lead', rows.map((r) => r.id));
-      rows.forEach((r) => (r.x = x[r.id]));
+      if (!skipEnrich) {
+        const x = await enrich(supabase, 'lead', rows.map((r) => r.id));
+        rows.forEach((r) => (r.x = x[r.id]));
+      }
       return { rows, cnt: count ?? 0 };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,14 +66,30 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const loadKanban = useCallback(async () => {
     const supabase = sb();
     const empty = isFilterEmpty(filter) && (filter.preset === 'open' || !filter.preset);
-    if (empty) {
-      const { data } = await supabase.rpc('stage_stats', { p_pipeline: pipelineId });
-      const st: Record<number, { cnt: number; total: number }> = {};
-      (data ?? []).forEach((r: any) => (st[r.stage_id] = { cnt: Number(r.cnt), total: Number(r.total) }));
-      setStats(st);
-    }
     const targets = stages.filter((s) => s.kind === 'open' || s.kind === 'unsorted');
-    const res = await Promise.all(targets.map((s) => loadStage(s)));
+    if (empty) {
+      // Жылдам жол: бүкіл канбан + санауыштар — 2 параллель сұраныс
+      const [board, st] = await Promise.all([
+        supabase.rpc('kanban_board', { p_pipeline: pipelineId, p_limit: PAGE }),
+        supabase.rpc('stage_stats', { p_pipeline: pipelineId }),
+      ]);
+      const stt: Record<number, { cnt: number; total: number }> = {};
+      (st.data ?? []).forEach((r: any) => (stt[r.stage_id] = { cnt: Number(r.cnt), total: Number(r.total) }));
+      if (!board.error) {
+        const next: Record<number, Row[]> = {};
+        targets.forEach((s) => (next[s.id] = []));
+        for (const r of (board.data ?? []) as Row[]) (next[r.stage_id] ??= []).push(r);
+        setCols(next);
+        setStats(stt);
+        return;
+      }
+      setStats(stt);
+    }
+    // Сүзгі бар: этаптар параллель, байытуы — бір рет барлығына
+    const res = await Promise.all(targets.map((s) => loadStage(s, 0, true)));
+    const all = res.flatMap((r) => r.rows);
+    const x = await enrich(supabase, 'lead', all.map((r) => r.id));
+    all.forEach((r) => (r.x = x[r.id]));
     const next: Record<number, Row[]> = {};
     const st2: Record<number, { cnt: number; total: number }> = {};
     targets.forEach((s, i) => {

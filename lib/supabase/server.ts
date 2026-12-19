@@ -25,6 +25,8 @@ export async function sbServer() {
 
 export async function requireUser() {
   const supabase = await sbServer();
-  const { data } = await supabase.auth.getUser();
-  return { supabase, user: data.user };
+  // getClaims: JWT жергілікті тексеріледі (Auth серверіне әр бетте сұраныс жібермейді) — беттер тезірек ашылады
+  const { data } = await supabase.auth.getClaims();
+  const c = data?.claims;
+  return { supabase, user: c?.sub ? { id: c.sub as string, email: (c.email as string | undefined) ?? null } : null };
 }
