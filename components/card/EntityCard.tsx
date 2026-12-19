@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { kickBots } from '@/lib/bots/kick';
 import { ok } from '@/lib/db';
 import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
@@ -108,6 +109,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
     setDraft({});
     setSaved({ ...recRef.current });
     setFeedKey((k) => k + 1);
+    if (entity === 'lead' && ('stage_id' in all || 'responsible_id' in all)) kickBots();
     toast('Сохранено');
   }
   function cancelDraft() {

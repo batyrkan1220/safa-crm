@@ -1,5 +1,6 @@
 import { cronAllowed, json } from '@/lib/server/auth';
 import { applyFileRules, dispatchWebhooks, runPendingJobs, scanTimeTriggers } from '@/lib/server/automation';
+import { processDueRuns } from '@/lib/server/salesbot';
 import { logServerError } from '@/lib/server/errors';
 import { sbAdmin } from '@/lib/supabase/admin';
 
@@ -9,12 +10,14 @@ async function run(req: Request) {
   try {
     const queued = await scanTimeTriggers();
     const done = await runPendingJobs(200);
+    // Salesbot: пауза бітті / «Нет ответа» уақыты өтті
+    const bots = await processDueRuns(200);
     const hooks = await dispatchWebhooks();
     const minute = new Date().getMinutes();
     if (minute < 5) await applyFileRules();
     // Мониторинг: cron соңғы рет қашан жұмыс істегені
-    await sbAdmin().from('system_state').upsert({ key: 'cron_last_run', value: { at: new Date().toISOString(), queued, done } });
-    return json({ ok: true, queued, done, hooks });
+    await sbAdmin().from('system_state').upsert({ key: 'cron_last_run', value: { at: new Date().toISOString(), queued, done, bots } });
+    return json({ ok: true, queued, done, hooks, bots });
   } catch (e) {
     await logServerError('cron', e);
     return json({ ok: false }, 500);

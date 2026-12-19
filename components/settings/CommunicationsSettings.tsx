@@ -5,7 +5,8 @@ import { amoConfirm } from '@/lib/confirm';
 import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import { editable } from '@/lib/crud';
-import type { Channel, SalesbotStep } from '@/lib/types';
+import type { Channel } from '@/lib/types';
+import Link from 'next/link';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
 import { MessengerIcon } from '../MessengerIcon';
@@ -27,37 +28,24 @@ const WZ_STATE: Record<string, [string, string]> = {
 };
 const WZ_TRANSPORT: Record<string, string> = { whatsapp: 'WhatsApp', wapi: 'WhatsApp (WABA)', telegram: 'Telegram', tgapi: 'Telegram', instagram: 'Instagram', vk: 'ВКонтакте', avito: 'Авито', viber: 'Viber', max: 'MAX' };
 
-const STEP_TYPES: [SalesbotStep['type'], string][] = [
-  ['send_message', 'Отправить сообщение'],
-  ['wait', 'Пауза'],
-  ['change_stage', 'Сменить этап'],
-  ['add_tag', 'Добавить тег'],
-  ['change_responsible', 'Сменить ответственного'],
-  ['webhook', 'Отправить webhook'],
-];
-
 export function CommunicationsSettings() {
   const refs = useRefs();
   const { toast, toastNode } = useToast();
   const [tab, setTab] = useState('channels');
   const [channels, setChannels] = useState<Channel[]>([]);
   const [templates, setTemplates] = useState<any[]>([]);
-  const [bots, setBots] = useState<any[]>([]);
   const [ch, setCh] = useState<Partial<Channel> | null>(null);
   const [tpl, setTpl] = useState<any>(null);
-  const [bot, setBot] = useState<any>(null);
   const base = typeof window !== 'undefined' ? window.location.origin : '';
 
   const load = useCallback(async () => {
     const supabase = sb();
-    const [a, b, c] = await Promise.all([
+    const [a, b] = await Promise.all([
       supabase.rpc('admin_channels'),
       supabase.from('reply_templates').select('*').order('id'),
-      supabase.from('salesbots').select('*').order('id'),
     ]);
     setChannels(a.data ?? []);
     setTemplates(b.data ?? []);
-    setBots(c.data ?? []);
   }, []);
 
   useEffect(() => {
@@ -98,17 +86,10 @@ export function CommunicationsSettings() {
     setTpl(null);
     load();
   }
-  async function saveBot() {
-    const { error } = bot.id ? await sb().from('salesbots').update(editable(bot)).eq('id', bot.id) : await sb().from('salesbots').insert(editable(bot));
-    if (error) return toast(error.message, true);
-    setBot(null);
-    load();
-  }
 
   const webhookUrl = (c: Partial<Channel>) =>
     c.kind === 'wazzup' ? `${base}/api/webhooks/wazzup/${c.id}` : c.kind === 'whatsapp_cloud' ? `${base}/api/webhooks/whatsapp/${c.id}` : c.kind === 'telegram_bot' ? `${base}/api/webhooks/telegram/${c.id}` : `${base}/api/webhooks/chat/${c.id}`;
 
-  const setStep = (i: number, s: any) => setBot({ ...bot, steps: bot.steps.map((x: any, j: number) => (j === i ? s : x)) });
 
   return (
     <SettingsShell title="Чаты и мессенджеры">
@@ -162,14 +143,9 @@ export function CommunicationsSettings() {
           </Card>
         )}
         {tab === 'bots' && (
-          <Card title="Список ботов (Salesbot)" actions={<Button variant="primary" onClick={() => setBot({ name: '', steps: [{ type: 'send_message', text: '' }], is_active: true })}>+ Создать бота</Button>}>
-            <p className="mb-3 text-sm text-amo-muted">Ботов можно запускать из триггеров воронки и командой «/имя бота» в чате.</p>
-            {bots.map((b) => (
-              <div key={b.id} className="flex items-center justify-between border-b py-2">
-                <button className="text-amo-link" onClick={() => setBot({ ...b })}>{b.name}</button>
-                <span className="text-xs text-amo-muted">{b.steps.length} шагов · {b.is_active ? 'активен' : 'выключен'}</span>
-              </div>
-            ))}
+          <Card title="Список ботов (Salesbot)">
+            <p className="mb-3 text-sm text-amo-muted">Боты теперь собираются в визуальном конструкторе: сообщения с кнопками, ожидание ответа, условия, действия.</p>
+            <Link href="/settings/salesbot" className="inline-flex rounded-md bg-amo-blue px-4 py-2 text-sm font-semibold text-white">Открыть Salesbot →</Link>
           </Card>
         )}
       </AdminOnly>
@@ -287,34 +263,6 @@ export function CommunicationsSettings() {
         )}
       </Modal>
 
-      <Modal open={!!bot} onClose={() => setBot(null)} title="Salesbot" width={720}>
-        {bot && (
-          <div className="space-y-3">
-            <Input placeholder="Название бота" value={bot.name} onChange={(e) => setBot({ ...bot, name: e.target.value })} />
-            {bot.steps.map((s: any, i: number) => (
-              <div key={i} className="rounded border p-3">
-                <div className="mb-2 flex items-center gap-2">
-                  <span className="text-xs text-amo-muted">Шаг {i + 1}</span>
-                  <Select className="w-60" value={s.type} onChange={(e) => setStep(i, { type: e.target.value })} options={STEP_TYPES} />
-                  <button className="ml-auto text-red-500" onClick={() => setBot({ ...bot, steps: bot.steps.filter((_: any, j: number) => j !== i) })}>×</button>
-                </div>
-                {s.type === 'send_message' && <Textarea rows={2} value={s.text ?? ''} onChange={(e) => setStep(i, { ...s, text: e.target.value })} placeholder="Текст сообщения" />}
-                {s.type === 'wait' && <Input type="number" placeholder="Минут" value={s.minutes ?? ''} onChange={(e) => setStep(i, { ...s, minutes: Number(e.target.value) })} />}
-                {s.type === 'change_stage' && <Select value={s.stage_id ?? ''} onChange={(e) => setStep(i, { ...s, stage_id: Number(e.target.value) })} placeholder="Этап" options={refs.stages.map((x) => [x.id, `${refs.pipeline(x.pipeline_id)?.name} → ${x.name}`])} />}
-                {s.type === 'add_tag' && <Input placeholder="Тег" value={s.tag ?? ''} onChange={(e) => setStep(i, { ...s, tag: e.target.value })} />}
-                {s.type === 'change_responsible' && <Select value={s.user_id ?? ''} onChange={(e) => setStep(i, { ...s, user_id: e.target.value })} options={refs.profiles.map((u) => [u.id, u.full_name])} />}
-                {s.type === 'webhook' && <Input placeholder="https://..." value={s.url ?? ''} onChange={(e) => setStep(i, { ...s, url: e.target.value })} />}
-              </div>
-            ))}
-            <Button onClick={() => setBot({ ...bot, steps: [...bot.steps, { type: 'send_message', text: '' }] })}>+ Шаг</Button>
-            <Checkbox label="Активен" checked={bot.is_active} onChange={(e) => setBot({ ...bot, is_active: e.target.checked })} />
-            <div className="flex gap-2">
-              <Button variant="primary" disabled={!bot.name} onClick={saveBot}>Сохранить</Button>
-              {bot.id && <Button variant="ghost" className="ml-auto text-red-500" onClick={async () => { await sb().from('salesbots').delete().eq('id', bot.id); setBot(null); load(); }}>Удалить</Button>}
-            </div>
-          </div>
-        )}
-      </Modal>
       {toastNode}
     </SettingsShell>
   );

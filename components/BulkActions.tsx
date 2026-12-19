@@ -1,4 +1,5 @@
 'use client';
+import { kickBots } from '@/lib/bots/kick';
 import { startJob } from '@/lib/progress';
 import { humanError } from '@/lib/errors';
 import { useState } from 'react';
@@ -152,6 +153,7 @@ export function BulkActions({
       }
       const label = { resp: 'Ответственный изменён', stage: 'Этап изменён', delete: 'Перемещено в «Удаленные»', task: 'Задачи поставлены', field: 'Поле изменено', tags: 'Теги обновлены', message: 'Сообщения отправлены' }[k!];
       setVal({});
+      if (entity === 'lead' && (k === 'stage' || k === 'resp')) kickBots();
       job.finish(`${label}: ${n}${n < ids.length && ["resp","stage","delete","field"].includes(k!) ? ` из ${ids.length} (на остальные нет прав)` : ""}`);
       onDone(`${label}: ${n}${n < ids.length && ["resp","stage","delete","field"].includes(k!) ? ` из ${ids.length} (на остальные нет прав)` : ""}`);
     } catch (e) {

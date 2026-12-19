@@ -11,6 +11,7 @@ const ITEMS: [string, string, boolean][] = [
   ['/settings', 'Общие настройки', true],
   ['/settings/users', 'Пользователи', true],
   ['/settings/communications', 'Чаты и мессенджеры', true],
+  ['/settings/salesbot', 'Salesbot', true],
   ['/settings/security', 'Безопасность', true],
   ['/settings/dictionaries', 'Справочники', true],
   ['/settings/tags', 'Теги', true],

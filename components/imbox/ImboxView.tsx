@@ -1,4 +1,5 @@
 'use client';
+import { kickBots } from '@/lib/bots/kick';
 import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
@@ -320,6 +321,7 @@ export function ImboxView() {
   async function changeStage(c: Conv, stageId: number) {
     setSel((s) => (s?.id === c.id && s.lead ? { ...s, lead: { ...s.lead, stage_id: stageId } } : s));
     await ok(sb().from('leads').update({ stage_id: stageId }).eq('id', c.lead.id));
+    kickBots();
     load();
   }
   function toggleMute() {

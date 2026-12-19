@@ -65,6 +65,8 @@ export async function createLead(input: {
     .single();
   if (error) throw error;
   if (contact_id) await supabase.from('lead_contacts').insert({ lead_id: lead.id, contact_id, is_main: true });
+  // «Сделка создана в этапе» триггері бар боттар бірден іске қосылсын
+  import('./bots/kick').then((m) => m.kickBots());
   return lead;
 }
 

@@ -1,4 +1,5 @@
 'use client';
+import { kickBots } from '@/lib/bots/kick';
 import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
@@ -200,6 +201,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     });
     const { error } = await sb().from('leads').update(patch).eq('id', leadId);
     if (error) toast(humanError(error.message), true);
+    else kickBots();
     loadKanban(); // қате болса да сделка өз орнына қайтады
 
   }
@@ -210,12 +212,14 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     if (!first) return;
     const lead = Object.values(cols).flat().find((x) => x.id === leadId);
     await ok(sb().from('leads').update({ stage_id: first.id, unsorted_category: null, ...(lead?.responsible_id ? {} : { responsible_id: refs.me.id }) }).eq('id', leadId));
+    kickBots();
     loadKanban();
   }
   async function declineUnsorted(leadId: number) {
     const lost = stages.find((x) => x.kind === 'lost');
     if (!lost) return;
     await ok(sb().from('leads').update({ stage_id: lost.id }).eq('id', leadId));
+    kickBots();
     loadKanban();
   }
 

@@ -255,6 +255,14 @@ export async function handleInbound(m: InboundMessage) {
     if (target) await admin.from('files').update(target).in('storage_path', paths);
   }
   await triggerConversationAutomations(conv, isNew);
+  // Salesbot: жауап күтіп тұрған бот жалғасады / беседа триггерлері. Бот қатесі хабарды қабылдауды бұзбайды.
+  try {
+    const { botsOnIncoming } = await import('./salesbot');
+    await botsOnIncoming(conv, isNew, m.text ?? '');
+  } catch (e) {
+    const { logServerError } = await import('./errors');
+    await logServerError('salesbot', e, { conversation_id: conv.id });
+  }
   return { conversation: conv, created: isNew };
 }
 

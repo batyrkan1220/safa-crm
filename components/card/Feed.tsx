@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { useRefs } from '../RefsProvider';
+import { BotControl } from '../salesbot/BotControl';
 import { dt, humanDay, time } from '@/lib/format';
 import { EVENT_LABELS, type Call, type Conversation, type CrmEvent, type Message, type Note } from '@/lib/types';
 import { Button, Dropdown, MenuItem, StagePill } from '../ui';
@@ -286,6 +287,7 @@ export function Feed({
               )}
             </>
           )}
+          {entity === 'lead' && <BotControl leadId={entityId} onStarted={load} />}
         </div>
         <textarea
           ref={textRef}
@@ -501,6 +503,11 @@ function FeedItem({ item, avatar }: { item: Item; avatar?: string | null }) {
         ) : null}
       </>
     );
+  } else if (e.type === 'automation_run') {
+    // Salesbot: «Salesbot «Аты» запущен / завершён / әрекет»
+    icon = '🤖';
+    tone = 'bg-cyan-500/15 text-cyan-500';
+    body = <span className="text-amo-text">{typeof e.value_after === 'string' ? e.value_after : `${EVENT_LABELS[e.type]}: ${show(e.value_after)}`}</span>;
   } else if (e.type === 'contact_linked' || e.type === 'contact_unlinked') {
     icon = '🔗';
   }

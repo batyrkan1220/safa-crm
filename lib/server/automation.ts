@@ -106,7 +106,11 @@ export async function runPendingJobs(limit = 100) {
     if (!claimed?.length) continue;
     try {
       if (job.salesbot_id && job.salesbot) {
-        await runSalesbot(admin, job);
+        // Жаңа Salesbot (блок-схема): триггер / «/Бот» / автоматтандыру арқылы іске қосу
+        if (job.step_index === -1 || job.salesbot.graph?.start) {
+          const { startRun } = await import('./salesbot');
+          await startRun({ botId: job.salesbot_id, leadId: job.lead_id, trigger: job.automation_id ? 'automation' : 'trigger' });
+        } else await runSalesbot(admin, job);
       } else if (job.automation) {
         const a = job.automation;
         if (a.works === 'work_hours' && !inWorkHours()) {
