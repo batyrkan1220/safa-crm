@@ -654,13 +654,11 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
       if (data) await link(data.id);
     }
   }
-  /** «Открепить» — тек байланысты үзеді, контакт/компания өшпейді */
+  /** Компания картасында ғана: контактіні компаниядан ажырату (контакт өшпейді) */
   async function unlinkContact(id: number) {
     const { amoConfirm } = await import('@/lib/confirm');
-    const where = entity === 'lead' ? 'этой сделки' : 'этой компании';
-    if (!(await amoConfirm(`Открепить контакт от ${where}? Сам контакт и его переписка останутся в CRM.`, 'Открепить'))) return;
-    if (entity === 'lead') await ok(sb().from('lead_contacts').delete().eq('lead_id', rec.id).eq('contact_id', id));
-    else await ok(sb().from('contacts').update({ company_id: null }).eq('id', id));
+    if (!(await amoConfirm('Открепить контакт от этой компании? Сам контакт останется в CRM.', 'Открепить'))) return;
+    await ok(sb().from('contacts').update({ company_id: null }).eq('id', id));
     reload();
   }
   async function unlinkCompany() {
@@ -674,31 +672,14 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
     <div className="-mx-6 mt-4 border-t border-amo-border px-6 pt-4">
       {(entity === 'lead' || entity === 'company') &&
         linked.contacts.map((c) => (
-          <div key={c.id} className="mb-4">
-            <div className="flex items-center gap-3">
-              <Avatar name={c.name} size={40} url={avatars[c.id]} />
-              <div className="min-w-0 flex-1">
-                <Link href={`/contacts/${c.id}`} className="block truncate font-semibold hover:underline">{c.name}</Link>
-                {c.messenger_ids && Object.entries(c.messenger_ids).map(([k, v]) => (
-                  <span key={k} className="mr-1 rounded border border-green-400 px-1 text-[11px] text-green-700">[{k}] {v}</span>
-                ))}
-              </div>
-              <Dropdown trigger={<button className="text-amo-muted"><IconDots size={18} /></button>}>
-                {(close) => <MenuItem onClick={() => { close(); unlinkContact(c.id); }}>Открепить</MenuItem>}
-              </Dropdown>
-            </div>
-            <div className="ml-[52px] mt-1 space-y-0.5 text-sm">
-              {c.phones.map((p) => (
-                <div key={p}>
-                  <span className="text-amo-muted">Раб. тел. </span>
-                  <a href={`tel:+${p}`} className="link">{phoneFmt(p)}</a>
-                </div>
-              ))}
-              {c.emails.map((e) => (
-                <div key={e}><span className="text-amo-muted">Email </span>{e}</div>
-              ))}
-            </div>
-          </div>
+          <ContactInline
+            key={c.id}
+            c={c}
+            avatar={avatars[c.id]}
+            reload={reload}
+            // Сделкада контакт бекітулі: «Открепить» жоқ, тек өңдеу. Компанияда — қалады.
+            onUnlink={entity === 'company' ? () => unlinkContact(c.id) : undefined}
+          />
         ))}
 
       {entity !== 'company' && (
@@ -739,6 +720,137 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Сделка ішіндегі контакт: аты мен телефондарын орнында өңдеу, «+ Добавить номер» */
+function ContactInline({ c, avatar, reload, onUnlink }: { c: Contact; avatar?: string; reload: () => void; onUnlink?: () => void }) {
+  const [nameEdit, setNameEdit] = useState(false);
+  const [name, setName] = useState(c.name);
+  /** өңделіп жатқан телефонның индексі; 'new' — жаңа нөмір */
+  const [phEdit, setPhEdit] = useState<number | 'new' | null>(null);
+  const [ph, setPh] = useState('');
+  const [mailEdit, setMailEdit] = useState<number | 'new' | null>(null);
+  const [mail, setMail] = useState('');
+  const phones = c.phones ?? [];
+  const emails = c.emails ?? [];
+
+  async function save(patch: Partial<Contact>) {
+    await ok(sb().from('contacts').update(patch).eq('id', c.id));
+    reload();
+  }
+  async function saveName() {
+    setNameEdit(false);
+    const v = name.trim();
+    if (!v || v === c.name) return setName(c.name);
+    await save({ name: v });
+  }
+  async function savePhone() {
+    const i = phEdit;
+    setPhEdit(null);
+    const digits = ph.replace(/\D/g, '');
+    const next = [...phones];
+    if (i === 'new') {
+      if (!digits) return;
+      next.push(normalizePhone(ph));
+    } else if (i !== null) {
+      if (!digits) {
+        const { amoConfirm } = await import('@/lib/confirm');
+        if (!(await amoConfirm(`Удалить номер ${phoneFmt(phones[i])} у контакта?`, 'Удалить'))) return;
+        next.splice(i, 1);
+      } else next[i] = normalizePhone(ph);
+    }
+    const uniq = [...new Set(next)];
+    if (JSON.stringify(uniq) === JSON.stringify(phones)) return;
+    await save({ phones: uniq });
+  }
+  async function saveMail() {
+    const i = mailEdit;
+    setMailEdit(null);
+    const v = mail.trim();
+    const next = [...emails];
+    if (i === 'new') { if (!v) return; next.push(v); }
+    else if (i !== null) { if (!v) next.splice(i, 1); else next[i] = v; }
+    const uniq = [...new Set(next)];
+    if (JSON.stringify(uniq) === JSON.stringify(emails)) return;
+    await save({ emails: uniq });
+  }
+  const inp = 'w-full rounded border border-amo-blue bg-transparent px-1.5 py-0.5 text-sm outline-none';
+  const keys = (commit: () => void, cancel: () => void) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') commit();
+    if (e.key === 'Escape') cancel();
+  };
+
+  return (
+    <div className="mb-4">
+      <div className="flex items-center gap-3">
+        <Avatar name={c.name} size={40} url={avatar} />
+        <div className="min-w-0 flex-1">
+          {nameEdit ? (
+            <input autoFocus className={inp + ' font-semibold'} value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={keys(saveName, () => { setName(c.name); setNameEdit(false); })} />
+          ) : (
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Link href={`/contacts/${c.id}`} className="truncate font-semibold hover:underline">{c.name}</Link>
+              <button onClick={() => setNameEdit(true)} title="Изменить имя" className="shrink-0 text-xs text-amo-muted hover:text-amo-link">✎</button>
+            </div>
+          )}
+          {c.messenger_ids && Object.entries(c.messenger_ids).map(([k, v]) => (
+            <span key={k} className="mr-1 rounded border border-green-400 px-1 text-[11px] text-green-700">[{k}] {v}</span>
+          ))}
+        </div>
+        {onUnlink && (
+          <Dropdown trigger={<button className="text-amo-muted"><IconDots size={18} /></button>}>
+            {(close) => <MenuItem onClick={() => { close(); onUnlink(); }}>Открепить</MenuItem>}
+          </Dropdown>
+        )}
+      </div>
+      <div className="ml-[52px] mt-1.5 space-y-1 text-sm">
+        {phones.map((p, i) => (
+          <div key={p} className="grid grid-cols-[70px_1fr] items-center gap-2">
+            <span className="text-amo-muted">{i === 0 ? 'Телефон' : 'Доп. тел.'}</span>
+            {phEdit === i ? (
+              <input autoFocus className={inp} value={ph} onChange={(e) => setPh(e.target.value)} onBlur={savePhone} onKeyDown={keys(savePhone, () => setPhEdit(null))} placeholder="Пусто — удалить номер" />
+            ) : (
+              <span className="flex min-w-0 items-center gap-1.5">
+                <a href={`tel:+${p}`} className="link truncate">{phoneFmt(p)}</a>
+                <button onClick={() => { setPh(phoneFmt(p)); setPhEdit(i); }} title="Изменить номер" className="shrink-0 text-xs text-amo-muted hover:text-amo-link">✎</button>
+              </span>
+            )}
+          </div>
+        ))}
+        {phEdit === 'new' ? (
+          <div className="grid grid-cols-[70px_1fr] items-center gap-2">
+            <span className="text-amo-muted">{phones.length ? 'Доп. тел.' : 'Телефон'}</span>
+            <input autoFocus className={inp} value={ph} onChange={(e) => setPh(e.target.value)} onBlur={savePhone} onKeyDown={keys(savePhone, () => setPhEdit(null))} placeholder="+7 7XX XXX XX XX" inputMode="tel" />
+          </div>
+        ) : (
+          <button onClick={() => { setPh(''); setPhEdit('new'); }} className="text-xs text-amo-link hover:underline">
+            + {phones.length ? 'Добавить доп. номер' : 'Добавить номер'}
+          </button>
+        )}
+        {emails.map((m, i) => (
+          <div key={m} className="grid grid-cols-[70px_1fr] items-center gap-2">
+            <span className="text-amo-muted">Email</span>
+            {mailEdit === i ? (
+              <input autoFocus className={inp} value={mail} onChange={(e) => setMail(e.target.value)} onBlur={saveMail} onKeyDown={keys(saveMail, () => setMailEdit(null))} placeholder="Пусто — удалить" />
+            ) : (
+              <span className="flex min-w-0 items-center gap-1.5">
+                <a href={`mailto:${m}`} className="link truncate">{m}</a>
+                <button onClick={() => { setMail(m); setMailEdit(i); }} title="Изменить email" className="shrink-0 text-xs text-amo-muted hover:text-amo-link">✎</button>
+              </span>
+            )}
+          </div>
+        ))}
+        {mailEdit === 'new' ? (
+          <div className="grid grid-cols-[70px_1fr] items-center gap-2">
+            <span className="text-amo-muted">Email</span>
+            <input autoFocus type="email" className={inp} value={mail} onChange={(e) => setMail(e.target.value)} onBlur={saveMail} onKeyDown={keys(saveMail, () => setMailEdit(null))} placeholder="name@mail.kz" />
+          </div>
+        ) : (
+          !emails.length && <button onClick={() => { setMail(''); setMailEdit('new'); }} className="ml-3 text-xs text-amo-muted hover:text-amo-link">+ Email</button>
+        )}
+      </div>
     </div>
   );
 }
