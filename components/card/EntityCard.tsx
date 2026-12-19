@@ -47,6 +47,13 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const recRef = useRef<any>(null);
+  // Тақырыптағы клиент фотосы (мессенджер беседасынан)
+  const [headAvatar, setHeadAvatar] = useState<string | null>(null);
+  useEffect(() => {
+    if (entity !== 'lead') return;
+    sb().from('conversations').select('avatar_url').eq('lead_id', initial.id).not('avatar_url', 'is', null).limit(1).maybeSingle()
+      .then(({ data }: any) => setHeadAvatar(data?.avatar_url ?? null));
+  }, [entity, initial.id]);
   recRef.current = rec;
   useEffect(() => {
     if (!dirty) return;
@@ -229,6 +236,17 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
               #тегировать
             </button>
           </div>
+          {entity === 'lead' && linked.contacts[0] && (
+            <div className="mt-3 flex items-center gap-2.5 rounded-lg bg-white/10 px-2.5 py-2">
+              <Avatar name={linked.contacts[0].name} size={34} url={headAvatar} />
+              <div className="min-w-0 flex-1">
+                <Link href={`/contacts/${linked.contacts[0].id}`} className="block truncate text-sm font-semibold text-white hover:underline">{linked.contacts[0].name}</Link>
+                {linked.contacts[0].phones?.[0] && (
+                  <a href={`tel:+${linked.contacts[0].phones[0]}`} className="text-xs text-white/70 hover:text-white">+{linked.contacts[0].phones[0]}</a>
+                )}
+              </div>
+            </div>
+          )}
           {rec.deleted_at && <div className="mt-2 rounded bg-red-500/30 px-2 py-1 text-xs">Удалено {dt(rec.deleted_at)}</div>}
           {entity === 'lead' && stage && (
             <div className="relative mt-4">

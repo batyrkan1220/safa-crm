@@ -122,19 +122,45 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
 
   const lastConv = useRef<number | null>(null);
   lastConv.current = null;
+  // Лента сүзгісі: барлығы / тек чат (Wazzup хаттары, қоңыраулар) / примечаниелер / тарих
+  const [view, setView] = useState<'all' | 'chat' | 'notes' | 'events'>('all');
   const grouped = useMemo(() => {
     const g: { day: string; items: Item[] }[] = [];
-    for (const it of items) {
+    const shown = items.filter((it) =>
+      view === 'all' ? true : view === 'chat' ? it.kind === 'msg' || it.kind === 'call' : view === 'notes' ? it.kind === 'note' : it.kind === 'event',
+    );
+    for (const it of shown) {
       const day = humanDay(it.at);
       if (!g.length || g[g.length - 1].day !== day) g.push({ day, items: [] });
       g[g.length - 1].items.push(it);
     }
     return g;
-  }, [items]);
+  }, [items, view]);
+  const counts = useMemo(
+    () => ({
+      chat: items.filter((i) => i.kind === 'msg' || i.kind === 'call').length,
+      notes: items.filter((i) => i.kind === 'note').length,
+      events: items.filter((i) => i.kind === 'event').length,
+    }),
+    [items],
+  );
 
   return (
     <div className="flex h-full flex-col bg-amo-bg">
-      <div className="flex-1 overflow-y-auto px-8 py-4">
+      <div className="flex shrink-0 items-center gap-1 border-b border-amo-border bg-amo-panel px-4 py-1.5 text-[13px]">
+        {([['all', 'Все', items.length], ['chat', 'Чат', counts.chat], ['notes', 'Примечания', counts.notes], ['events', 'История', counts.events]] as const).map(([k, l, n]) => (
+          <button
+            key={k}
+            onClick={() => setView(k)}
+            className={clsx('rounded-full px-3 py-1 transition', view === k ? 'bg-amo-blue text-white' : 'text-amo-muted hover:bg-amo-link/10 hover:text-amo-text')}
+          >
+            {l}
+            {n > 0 && <span className={clsx('ml-1.5 text-[11px]', view === k ? 'text-white/80' : 'opacity-70')}>{n}</span>}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-y-auto px-4 py-3 md:px-8">
+        {grouped.length === 0 && <div className="mt-10 text-center text-sm text-amo-muted">Здесь пока пусто</div>}
         {grouped.map((g) => (
           <div key={g.day}>
             <div className="my-3 text-center">
@@ -211,10 +237,14 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
+            // Чатта Enter — жіберу, Shift+Enter — жаңа жол; примечаниеде Ctrl/⌘+Enter
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (mode === 'chat' && !e.shiftKey))) {
+              e.preventDefault();
+              submit();
+            }
           }}
           rows={2}
-          placeholder="введите текст ..."
+          placeholder={mode === 'chat' ? 'Сообщение клиенту… (Enter — отправить, Shift+Enter — новая строка)' : 'введите текст ...'}
           className="w-full resize-y text-sm outline-none"
         />
         {text && (
