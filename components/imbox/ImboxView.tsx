@@ -197,14 +197,14 @@ export function ImboxView() {
       const { data: fv } = await supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id);
       qb = qb.in('id', (fv ?? []).map((r: any) => r.conversation_id).concat(0));
     }
-    return qb;
+    return { qb }; // builder-ді орап қайтару: async қайтарса, then-able болғандықтан орындалып кетеді
   }, [filter, search, refs.me.id]);
 
   const load = useCallback(async () => {
     const my = ++seq.current;
     const supabase = sb();
     let qb = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
-    qb = await applyF(qb);
+    qb = (await applyF(qb)).qb;
     const [{ data: fv }, { count: wcount }] = await Promise.all([
       supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id),
       supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true),
@@ -213,7 +213,7 @@ export function ImboxView() {
     qb = filter.sort === 'unanswered' ? qb.order('needs_reply', { ascending: false }).order('last_message_at', { ascending: false }) : qb.order('last_message_at', { ascending: false, nullsFirst: false });
     const [{ data, count }, { count: wf }] = await Promise.all([
       qb.limit(limit),
-      (await applyF(supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true))),
+      (await applyF(supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true))).qb,
     ]);
     if (my !== seq.current) return; // ескі жауап — жаңасын бұзбасын
     let rows: Conv[] = data ?? [];
@@ -365,7 +365,7 @@ export function ImboxView() {
       // Сүзгіге сай, оқылмаған барлық чаттың id-ін беттеп жинау
       const all: number[] = [];
       for (let from = 0; ; from += 1000) {
-        const qb = await applyF(sb().from('conversations').select('id').eq('needs_reply', true).order('id'));
+        const { qb } = await applyF(sb().from('conversations').select('id').eq('needs_reply', true).order('id'));
         const { data } = await qb.range(from, from + 999);
         all.push(...(data ?? []).map((r: any) => r.id));
         if (!data || data.length < 1000) break;
