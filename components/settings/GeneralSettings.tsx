@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { sb } from '@/lib/supabase/client';
 import { amoConfirm } from '@/lib/confirm';
 import { useRefs } from '../RefsProvider';
-import { AdminOnly, SettingsShell } from './SettingsShell';
+import { AdminOnly, FormRow, SettingsShell } from './SettingsShell';
 import { Button, Card, Field, Input, Select, Toggle, useToast } from '../ui';
 
 const MENU_ITEMS: [string, string][] = [
@@ -65,30 +65,37 @@ export function GeneralSettings() {
   return (
     <SettingsShell title="Общие настройки" actions={<Button variant="primary" onClick={save}>Сохранить</Button>}>
       <AdminOnly>
-        <Card title="Основные настройки">
-          <div className="grid max-w-xl gap-3">
-            <Field label="Название аккаунта"><Input value={s.name} onChange={(e) => set('name', e.target.value)} /></Field>
-            <Field label="Адрес (субдомен)"><Input value={s.subdomain} onChange={(e) => set('subdomain', e.target.value.replace(/[^a-z0-9]/gi, ''))} /></Field>
-            <Field label="Часовой пояс">
-              <Select value={s.timezone} onChange={(e) => set('timezone', e.target.value)} options={[['Asia/Almaty', '(GMT +05:00) Алматы'], ['Asia/Aqtobe', '(GMT +05:00) Актобе'], ['Asia/Tashkent', '(GMT +05:00) Ташкент'], ['Europe/Moscow', '(GMT +03:00) Москва'], ['Asia/Bishkek', '(GMT +06:00) Бишкек']]} />
-            </Field>
-            <Field label="Страна"><Select value={s.country} onChange={(e) => set('country', e.target.value)} options={[['KZ', 'Казахстан'], ['UZ', 'Узбекистан'], ['KG', 'Кыргызстан'], ['RU', 'Россия']]} /></Field>
-            <Field label="Формат даты"><Select value={s.date_format} onChange={(e) => set('date_format', e.target.value)} options={[['DD.MM.YYYY', '31.12.2026'], ['YYYY-MM-DD', '2026-12-31'], ['MM/DD/YYYY', '12/31/2026']]} /></Field>
-            <Field label="Формат времени"><Select value={s.time_format} onChange={(e) => set('time_format', e.target.value)} options={[['24', '24 часа'], ['12', '12 часов']]} /></Field>
-            <Field label="Валюта"><Select value={s.currency} onChange={(e) => set('currency', e.target.value)} options={[['KZT', 'Казахский тенге'], ['USD', 'Доллар США'], ['RUB', 'Российский рубль'], ['UZS', 'Узбекский сум']]} /></Field>
-            <Field label="Порядок имен контактов"><Select value={s.name_order} onChange={(e) => set('name_order', e.target.value)} options={[['first_last', 'Имя, Фамилия'], ['last_first', 'Фамилия, Имя']]} /></Field>
-          </div>
-        </Card>
-        <Card title="Периодические покупки и товары">
+        <Card
+          title="Основные настройки"
+          description="Вы можете изменить адрес cубдомена для вашего аккаунта. Используйте только буквы и цифры. Специальные символы и пробелы не допускаются."
+        >
           <div className="space-y-3">
-            <Toggle checked={s.periodic_sales} onChange={(v) => set('periodic_sales', v)} label="Периодические покупки (повторные продажи)" />
-            <Toggle checked={s.products_enabled} onChange={(v) => set('products_enabled', v)} label="Товары — каталог и анализ продаж по товарам" />
+            <FormRow label="Название аккаунта"><Input value={s.name} onChange={(e) => set('name', e.target.value)} /></FormRow>
+            <FormRow label="Адрес"><Input value={s.subdomain} onChange={(e) => set('subdomain', e.target.value.replace(/[^a-z0-9]/gi, ''))} /></FormRow>
+            <FormRow label="Часовой пояс">
+              <Select value={s.timezone} onChange={(e) => set('timezone', e.target.value)} options={[['Asia/Almaty', '(GMT +05:00) Алматы'], ['Asia/Aqtobe', '(GMT +05:00) Актобе'], ['Asia/Tashkent', '(GMT +05:00) Ташкент'], ['Europe/Moscow', '(GMT +03:00) Москва'], ['Asia/Bishkek', '(GMT +06:00) Бишкек']]} />
+            </FormRow>
+            <FormRow label="Страна"><Select value={s.country} onChange={(e) => set('country', e.target.value)} options={[['KZ', 'Казахстан'], ['UZ', 'Узбекистан'], ['KG', 'Кыргызстан'], ['RU', 'Россия']]} /></FormRow>
+            <FormRow label="Формат даты"><Select value={s.date_format} onChange={(e) => set('date_format', e.target.value)} options={[['DD.MM.YYYY', '31.12.2026'], ['YYYY-MM-DD', '2026-12-31'], ['MM/DD/YYYY', '12/31/2026']]} /></FormRow>
+            <FormRow label="Формат времени"><Select value={s.time_format} onChange={(e) => set('time_format', e.target.value)} options={[['24', '24 часа'], ['12', '12 часов']]} /></FormRow>
+            <FormRow label="Валюта"><Select value={s.currency} onChange={(e) => set('currency', e.target.value)} options={[['KZT', 'Казахский тенге'], ['USD', 'Доллар США'], ['RUB', 'Российский рубль'], ['UZS', 'Узбекский сум']]} /></FormRow>
+            <FormRow label="Порядок имен контактов"><Select value={s.name_order} onChange={(e) => set('name_order', e.target.value)} options={[['first_last', 'Имя, Фамилия'], ['last_first', 'Фамилия, Имя']]} /></FormRow>
           </div>
         </Card>
-        <Card title="Личные чаты">
-          <Field label="Создание группового чата">
-            <Select value={s.group_chats} onChange={(e) => set('group_chats', e.target.value)} options={[['all', 'Все'], ['admins', 'Только администраторы'], ['none', 'Никто']]} />
-          </Field>
+        <Card
+          title="Периодические покупки"
+          titleExtra={<Toggle checked={s.periodic_sales} onChange={(v) => set('periodic_sales', v)} />}
+          description="Включите, чтобы попробовать механизм работы с повторными и периодическими продажами."
+        />
+        <Card
+          title="Товары"
+          titleExtra={<Toggle checked={s.products_enabled} onChange={(v) => set('products_enabled', v)} />}
+          description="Включите, чтобы использовать каталог товаров и анализировать продажи по каждому товару."
+        />
+        <Card title="Личные чаты" description="Вы можете запретить использование личных чатов для пользователей, а также ограничить возможность создания групповых чатов.">
+          <FormRow label="Создание группового чата">
+            <Select value={s.group_chats} onChange={(e) => set('group_chats', e.target.value)} options={[['all', 'Все'], ['admins', 'Администратор'], ['none', 'Никто']]} />
+          </FormRow>
         </Card>
         <Card title="Настройка левого меню с учетом роли пользователя">
           <div className="grid grid-cols-3 gap-6">
@@ -112,7 +119,10 @@ export function GeneralSettings() {
             ))}
           </div>
         </Card>
-        <Card title="Автоматическая загрузка больших файлов">
+        <Card
+          title="Автоматическая загрузка больших файлов"
+          description="Чтобы контролировать место в файловом хранилище, настройте параметры автоматической загрузки файлов из подключенных источников чатов (для файлов больше 5 МБ)."
+        >
           <div className="space-y-2 text-sm">
             {[
               ['none', 'Для всех источников — не загружать файлы автоматически'],
@@ -125,11 +135,7 @@ export function GeneralSettings() {
             ))}
           </div>
         </Card>
-        <Card title="Резервное копирование" actions={<Button onClick={backup}>Скачать резервную копию</Button>}>
-          <p className="text-sm text-amo-muted">Все данные аккаунта (сделки, контакты, компании, задачи, примечания, события, беседы) выгружаются в JSON-файл. Файлы хранятся в Supabase Storage.</p>
-        </Card>
-        <Card title="Удаление файлов">
-          <p className="mb-3 text-sm text-amo-muted">Правила автоматического удаления. Удаленные файлы можно восстановить в течение 30 дней в разделе «Файлы».</p>
+        <Card title="Удаление файлов" description="Вы можете указать правила, по которым будут удаляться файлы. Удаленные файлы можно будет восстановить через список файлов в течение 30 дней после удаления.">
           <table className="amo-table">
             <thead><tr><th>Название правила</th><th>Удалять через, дн</th><th>Размер от, МБ</th><th>Кем создан</th><th>Тип файла</th><th /></tr></thead>
             <tbody>

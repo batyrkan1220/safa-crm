@@ -244,15 +244,35 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <div className="py-16 text-center text-sm text-amo-muted">{children}</div>;
 }
 
-export function Card({ title, children, className, actions }: { title?: React.ReactNode; children: React.ReactNode; className?: string; actions?: React.ReactNode }) {
+export function Card({
+  title,
+  children,
+  className,
+  actions,
+  description,
+  titleExtra,
+}: {
+  title?: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+  actions?: React.ReactNode;
+  /** amo-дағыдай тақырып астындағы сұр түсіндірме */
+  description?: React.ReactNode;
+  /** тақырыптың жанындағы элемент (мысалы, ауыстырғыш) */
+  titleExtra?: React.ReactNode;
+}) {
   return (
-    <div className={clsx('rounded border border-amo-border bg-white p-5', className)}>
+    <div className={clsx('rounded-sm bg-white p-6 shadow-sm', className)}>
       {(title || actions) && (
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-semibold">{title}</h3>
+        <div className={clsx('flex items-start justify-between gap-4', description ? 'mb-1' : 'mb-4')}>
+          <h3 className="flex items-center gap-3 text-[17px] font-normal">
+            {title}
+            {titleExtra}
+          </h3>
           {actions}
         </div>
       )}
+      {description && <div className="mb-4 max-w-4xl text-sm text-amo-muted">{description}</div>}
       {children}
     </div>
   );
