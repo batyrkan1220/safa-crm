@@ -400,7 +400,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
         <>
         <div
           ref={boardRef}
-          className="no-scrollbar flex flex-1 gap-3 overflow-x-auto overflow-y-hidden px-4 pt-3"
+          className="no-scrollbar flex flex-1 gap-2 overflow-x-auto overflow-y-hidden px-3 pt-2"
           onDragOver={(e) => {
             // Карточканы шетке апарғанда тақта өзі жылжиды
             const el = boardRef.current;
@@ -432,14 +432,14 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       className="h-3.5 w-3.5 cursor-pointer"
                     />
                   )}
-                  <div className="truncate text-xs font-bold uppercase tracking-wide">{s.name}</div>
+                  <div className="truncate text-[11px] font-bold uppercase tracking-wide">{s.name}</div>
                 </div>
                 <div className="text-xs text-amo-muted">
                   {stats[s.id]?.cnt ?? 0} сделок: {money(stats[s.id]?.total ?? 0, refs.account.currency)}
                 </div>
                 <div className="mt-2 h-1 rounded-full" style={{ background: s.color, boxShadow: `0 0 12px ${s.color}55` }} />
               </div>
-              <div className="flex-1 space-y-1.5 overflow-y-auto pb-24">
+              <div className="flex-1 space-y-1 overflow-y-auto pb-24">
                 {quick === s.id ? (
                   <QuickAdd stage={s} onClose={() => setQuick(null)} onCreated={() => { setQuick(null); loadKanban(); }} />
                 ) : (
@@ -458,12 +458,12 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     onPointerLeave={cancelPress}
                     onClickCapture={(e) => cardClick(e, l.id, s.id)}
                     className={clsx(
-                      'group relative cursor-pointer rounded-lg border bg-white p-3 text-sm shadow-sm transition hover:-translate-y-px hover:border-amo-link/60 hover:shadow-md active:cursor-grabbing',
+                      'group relative cursor-pointer rounded-md border bg-white px-2.5 py-2 text-[13px] leading-snug shadow-sm transition hover:border-amo-link/60 hover:shadow-md active:cursor-grabbing',
                       selected.includes(l.id) ? 'border-amo-blue bg-blue-50/60' : 'border-amo-border',
                       dragId === l.id && 'opacity-50',
                     )}
                   >
-                    <div className="flex items-center justify-between gap-1.5 text-xs text-amo-muted">
+                    <div className="flex items-center justify-between gap-1.5 text-[11px] text-amo-muted">
                       <input
                         type="checkbox"
                         title="Выбрать"
@@ -475,17 +475,17 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       <span className="flex-1 truncate">{l.x?.contactName ?? ''}</span>
                       <span className="shrink-0">{amoDate(l.created_at)}</span>
                     </div>
-                    <Link href={`/leads/${l.id}`} className="mt-0.5 block truncate font-semibold text-amo-link hover:underline">
+                    <Link href={`/leads/${l.id}`} className="block truncate font-medium text-amo-link hover:underline">
                       {l.name}
                     </Link>
-                    {Number(l.price) > 0 && <div className="text-xs">{money(l.price, refs.account.currency)}</div>}
+                    {Number(l.price) > 0 && <div className="text-[11px]">{money(l.price, refs.account.currency)}</div>}
                     {s.kind === 'unsorted' && (
                       <div className="mt-2 flex gap-2">
                         <button onClick={() => acceptUnsorted(l.id)} className="flex-1 rounded bg-lime-500 py-1 text-xs font-semibold text-white hover:bg-lime-600">Принять</button>
                         <button onClick={() => declineUnsorted(l.id)} className="flex-1 rounded border border-amo-border py-1 text-xs text-amo-muted hover:bg-gray-50">Отклонить</button>
                       </div>
                     )}
-                    <div className="mt-1 flex items-center justify-between">
+                    <div className="mt-0.5 flex items-center justify-between">
                       <div className="flex flex-wrap gap-1">
                         {l.x?.tags.slice(0, 3).map((t) => (
                           <span key={t} className="rounded border border-amo-border px-1 text-[11px] text-amo-muted">

@@ -26,7 +26,7 @@ a { color: inherit; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 /* Бағандар экран енін толтырады; көп этап болса — көлденең айналдыру */
-.kanban-col { flex: 1 1 0; min-width: 270px; }
+.kanban-col { flex: 1 1 0; min-width: 232px; max-width: 340px; }
 table.amo-table { @apply w-full border-collapse bg-white text-sm; }
 table.amo-table th { @apply sticky top-0 z-10 border-b border-amo-border bg-white px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-amo-muted; }
 table.amo-table td { @apply border-b border-amo-border px-3 py-2.5 align-middle; }
