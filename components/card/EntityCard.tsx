@@ -28,6 +28,15 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   const [fieldsMode, setFieldsMode] = useState(false);
   const [fieldEdit, setFieldEdit] = useState<number | 'new' | null>(null);
   const fieldsChanged = () => { setFieldEdit(null); router.refresh(); };
+  // Өрісті сделкадан тікелей өшіру (тек әкімші). Мәндер жазбада сақталады, өріс тек көрінбейді.
+  async function deleteField(f: { id: number; name: string }) {
+    const { amoConfirm } = await import('@/lib/confirm');
+    if (!(await amoConfirm(`Удалить поле «${f.name}» из всех сделок? Восстановить будет нельзя.`, 'Удалить'))) return;
+    const { error } = await sb().from('custom_fields').delete().eq('id', f.id);
+    if (error) return toast(humanError(error.message), true);
+    toast('Поле удалено');
+    fieldsChanged();
+  }
   const { toast, toastNode } = useToast();
   const [rec, setRec] = useState<any>(initial);
   const [tab, setTab] = useState('main');
@@ -332,7 +341,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
                 fieldEdit === f.id ? (
                   <FieldEditor key={f.id} compact entity={entity} initial={f} groups={refs.fieldGroups.filter((g) => g.entity === entity)} sortBase={f.sort} onSaved={fieldsChanged} onCancel={() => setFieldEdit(null)} onDeleted={fieldsChanged} />
                 ) : (
-                  <Row key={f.id} label={f.name} muted={f.is_api_only} onEdit={fieldsMode ? () => setFieldEdit(f.id) : undefined}>
+                  <Row key={f.id} label={f.name} muted={f.is_api_only} onEdit={refs.me.role === 'admin' ? () => setFieldEdit(f.id) : undefined} onDelete={refs.me.role === 'admin' ? () => deleteField(f) : undefined}>
                     <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
                   </Row>
                 ),
@@ -378,7 +387,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
           {tab.startsWith('g') && (
             <div className="space-y-2.5 text-sm">
               {fields.filter((f) => 'g' + f.group_id === tab).map((f) => (
-                <Row key={f.id} label={f.name}>
+                <Row key={f.id} label={f.name} onDelete={refs.me.role === 'admin' ? () => deleteField(f) : undefined}>
                   <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
                 </Row>
               ))}
@@ -460,12 +469,13 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   );
 }
 
-function Row({ label, children, muted, onEdit }: { label: string; children: React.ReactNode; muted?: boolean; onEdit?: () => void }) {
+function Row({ label, children, muted, onEdit, onDelete }: { label: string; children: React.ReactNode; muted?: boolean; onEdit?: () => void; onDelete?: () => void }) {
   return (
-    <div className="grid min-h-[26px] grid-cols-[42%_1fr] items-center gap-2">
+    <div className="group/row grid min-h-[26px] grid-cols-[42%_1fr] items-center gap-2">
       <div className={(muted ? 'text-amo-muted/60' : 'text-amo-muted') + ' flex min-w-0 items-center gap-1'} title={label}>
         <span className="truncate">{label}</span>
-        {onEdit && <button onClick={onEdit} title="Изменить поле" className="shrink-0 text-amo-blue">✎</button>}
+        {onEdit && <button onClick={onEdit} title="Изменить поле" className="shrink-0 text-amo-blue opacity-0 transition group-hover/row:opacity-100">✎</button>}
+        {onDelete && <button onClick={onDelete} title="Удалить поле" className="shrink-0 text-[13px] text-red-500 opacity-0 transition group-hover/row:opacity-100">🗑</button>}
       </div>
       <div className="min-w-0">{children}</div>
     </div>
