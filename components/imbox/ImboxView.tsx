@@ -21,12 +21,14 @@ interface F {
   stageIds?: number[];
   status?: 'open' | 'closed' | 'all';
   reply?: string[];
-  channels?: number[];
+  /** 'l:<channel_label>' — нақты нөмір (Wazzup номері), 'c:<channel_id>' — нөмірсіз арна */
+  channels?: string[];
   responsible?: string[];
   participants?: string[];
   lastAuthor?: string;
   sort?: 'new' | 'unanswered' | 'favorites';
 }
+const MSG_NAME: Record<string, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', instagram: 'Instagram', viber: 'Viber', vk: 'VK', avito: 'Avito' };
 const PRESETS: [F['preset'], string][] = [
   ['open', 'Открытые беседы'],
   ['needs_reply', 'Требует ответа'],
@@ -46,6 +48,7 @@ export function ImboxView() {
   const [total, setTotal] = useState(0);
   const [sel, setSel] = useState<Conv | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [labels, setLabels] = useState<{ label: string; messenger: string | null; channel_id: number }[]>([]);
   const [fOpen, setFOpen] = useState(false);
   const [mute, setMute] = useState(false);
   const [bulk, setBulk] = useState(false);
@@ -62,7 +65,15 @@ export function ImboxView() {
     if (filter.preset === 'needs_reply' || filter.reply?.includes('needs')) q = q.eq('needs_reply', true);
     if (filter.reply?.length === 1 && filter.reply[0] === 'no') q = q.eq('needs_reply', false);
     if (filter.number) q = q.eq('id', Number(filter.number.replace(/\D/g, '')) || 0);
-    if (filter.channels?.length) q = q.in('channel_id', filter.channels);
+    if (filter.channels?.length) {
+      const keys = filter.channels.map(String);
+      const labels = keys.filter((k) => k.startsWith('l:')).map((k) => k.slice(2));
+      const ids = keys.filter((k) => k.startsWith('c:') || /^\d+$/.test(k)).map((k) => Number(k.replace('c:', '')));
+      const ors: string[] = [];
+      if (labels.length) ors.push(`channel_label.in.(${labels.map((l) => `"${l.replace(/"/g, '')}"`).join(',')})`);
+      if (ids.length) ors.push(`channel_id.in.(${ids.join(',')})`);
+      if (ors.length) q = q.or(ors.join(','));
+    }
     if (filter.lastAuthor) q = q.ilike('last_message_author', `%${filter.lastAuthor}%`);
     if (filter.period) {
       const [a, b] = periodRange(filter.period);
@@ -97,6 +108,18 @@ export function ImboxView() {
   useEffect(() => {
     load();
     sb().from('channels').select('id, kind, name, is_active, pipeline_id').then(({ data }: any) => setChannels(data ?? []));
+    // Каналдар сүзгісі: әр Wazzup нөмірі жеке (беседалардағы channel_label бойынша)
+    sb()
+      .from('conversations')
+      .select('channel_id, channel_label, messenger')
+      .not('channel_label', 'is', null)
+      .order('last_message_at', { ascending: false })
+      .limit(5000)
+      .then(({ data }: any) => {
+        const m = new Map<string, { label: string; messenger: string | null; channel_id: number }>();
+        (data ?? []).forEach((r: any) => !m.has(r.channel_label) && m.set(r.channel_label, { label: r.channel_label, messenger: r.messenger, channel_id: r.channel_id }));
+        setLabels([...m.values()]);
+      });
   }, [load]);
 
   // Жаңа хабар келгенде тізімді жаңарту + дыбыс
@@ -182,7 +205,15 @@ export function ImboxView() {
                 <MultiSelect placeholder="Воронки, этапы" options={refs.stages.map((s) => [s.id, `${refs.pipeline(s.pipeline_id)?.name}: ${s.name}`])} value={filter.stageIds ?? []} onChange={(v) => setFilter({ ...filter, stageIds: v })} />
                 <Select value={filter.status ?? 'all'} onChange={(e) => setFilter({ ...filter, status: e.target.value as F['status'] })} options={[['all', 'Все беседы'], ['open', 'Открытые'], ['closed', 'Закрытые']]} />
                 <MultiSelect placeholder="Статус отвеченности" options={[['no', 'Не требует ответа'], ['needs', 'Требует ответа']]} value={filter.reply ?? []} onChange={(v) => setFilter({ ...filter, reply: v })} />
-                <MultiSelect placeholder="Каналы" options={channels.map((c) => [c.id, c.name])} value={filter.channels ?? []} onChange={(v) => setFilter({ ...filter, channels: v })} />
+                <MultiSelect
+                  placeholder="Каналы"
+                  options={[
+                    ...labels.map((l) => [`l:${l.label}`, [channels.find((c) => c.id === l.channel_id)?.name, MSG_NAME[l.messenger ?? ''] ?? l.messenger, l.label].filter(Boolean).join(' · ')] as [string, string]),
+                    ...channels.filter((c) => !labels.some((l) => l.channel_id === c.id)).map((c) => [`c:${c.id}`, c.name] as [string, string]),
+                  ]}
+                  value={(filter.channels ?? []).map(String)}
+                  onChange={(v) => setFilter({ ...filter, channels: v })}
+                />
                 <MultiSelect placeholder="Ответственный за сделку" options={refs.profiles.map((p) => [p.id, p.full_name])} value={filter.responsible ?? []} onChange={(v) => setFilter({ ...filter, responsible: v })} />
                 <MultiSelect placeholder="Участники" options={refs.profiles.map((p) => [p.id, p.full_name])} value={filter.participants ?? []} onChange={(v) => setFilter({ ...filter, participants: v })} />
                 <Input placeholder="Автор последнего сообщения" value={filter.lastAuthor ?? ''} onChange={(e) => setFilter({ ...filter, lastAuthor: e.target.value })} />
