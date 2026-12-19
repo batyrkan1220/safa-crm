@@ -65,7 +65,9 @@ export function TasksView() {
     return [s, e] as const;
   }, [cursor, view]);
 
+  const reqSeq = useRef(0);
   const load = useCallback(async () => {
+    const my = ++reqSeq.current;
     const supabase = sb();
     let q = supabase.from('tasks').select('*', { count: 'exact' });
     q = filter.preset === 'deleted' ? q.not('deleted_at', 'is', null) : q.is('deleted_at', null);
@@ -75,7 +77,22 @@ export function TasksView() {
     if (filter.responsible?.length) q = q.in('responsible_id', filter.responsible);
     if (filter.authors?.length) q = q.in('created_by', filter.authors);
     if (filter.types?.length) q = q.in('type_id', filter.types);
-    if (filter.q) q = q.ilike('text', `%${filter.q}%`);
+    const term = filter.q?.trim().replace(/[%,()*]/g, ' ');
+    if (term) {
+      // Задача мәтіні + байланысқан сделка/контакт/компания аты, поля мәндері, телефон
+      const like = `%${term}%`;
+      const [l, c, co] = await Promise.all([
+        supabase.from('leads').select('id').ilike('search_text', like).limit(500),
+        supabase.from('contacts').select('id').ilike('search_text', like).limit(500),
+        supabase.from('companies').select('id').ilike('search_text', like).limit(500),
+      ]);
+      const ors = [`text.ilike.${like}`];
+      const add = (ent: string, r: { data: any[] | null }) => r.data?.length && ors.push(`and(entity.eq.${ent},entity_id.in.(${r.data.map((x) => x.id).join(',')}))`);
+      add('lead', l);
+      add('contact', c);
+      add('company', co);
+      q = q.or(ors.join(','));
+    }
     const st = new Set(filter.statuses ?? []);
     if (st.size && st.size < 3) {
       const ors: string[] = [];
@@ -104,13 +121,15 @@ export function TasksView() {
       const m = new Map((ps ?? []).map((p: any) => [p.id, p.name]));
       list.forEach((t) => t.entity === ent && (t.parentName = m.get(t.entity_id!) as string));
     }
+    if (my !== reqSeq.current) return; // ескі жауап жаңасын баспасын
     setRows(list);
     setTotal(count ?? 0);
   }, [filter, view, range]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const t = setTimeout(load, filter.q ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [load, filter.q]);
 
   useEffect(() => {
     const h = (e: MouseEvent) => panel.current && !panel.current.contains(e.target as Node) && setFilterOpen(false);

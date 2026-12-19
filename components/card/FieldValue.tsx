@@ -66,12 +66,12 @@ export function FieldValue({
 
   if (field.type === 'select' || field.type === 'radiobutton')
     return (
-      <div className="relative inline-flex max-w-full items-center">
+      <div className="relative flex w-full items-center">
         <select
           disabled={ro}
           value={String(value ?? '')}
           onChange={(e) => onSave(e.target.value)}
-          className={'max-w-full cursor-pointer appearance-none truncate bg-transparent pr-5 text-sm outline-none ' + (value ? '' : 'text-amo-muted')}
+          className={'w-full cursor-pointer appearance-none truncate bg-transparent pr-5 text-sm outline-none ' + (value ? '' : 'text-amo-muted')}
         >
           <option value="">Выбрать</option>
         {field.options.map((o) => (

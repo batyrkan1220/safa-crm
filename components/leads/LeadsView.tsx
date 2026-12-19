@@ -63,7 +63,10 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     [filter, pipelineId],
   );
 
+  const kSeq = useRef(0);
+  const lSeq = useRef(0);
   const loadKanban = useCallback(async () => {
+    const my = ++kSeq.current;
     const supabase = sb();
     const empty = isFilterEmpty(filter) && (filter.preset === 'open' || !filter.preset);
     const targets = stages.filter((s) => s.kind === 'open' || s.kind === 'unsorted');
@@ -79,6 +82,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
         const next: Record<number, Row[]> = {};
         targets.forEach((s) => (next[s.id] = []));
         for (const r of (board.data ?? []) as Row[]) (next[r.stage_id] ??= []).push(r);
+        if (my !== kSeq.current) return;
         setCols(next);
         setStats(stt);
         return;
@@ -96,12 +100,14 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       next[s.id] = res[i].rows;
       st2[s.id] = { cnt: res[i].cnt, total: res[i].rows.reduce((a, r) => a + Number(r.price), 0) };
     });
+    if (my !== kSeq.current) return;
     setCols(next);
     if (!empty) setStats(st2);
   }, [filter, pipelineId, stages, loadStage]);
 
   const loadList = useCallback(
     async (page = 0) => {
+      const my = page === 0 ? ++lSeq.current : lSeq.current;
       const supabase = sb();
       let q = supabase.from('leads').select('*', { count: 'exact' });
       q = (await applyFilter(supabase, q, 'lead', filter, ctx)).q;
@@ -109,6 +115,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       const rows: Row[] = data ?? [];
       const x = await enrich(supabase, 'lead', rows.map((r) => r.id));
       rows.forEach((r) => (r.x = x[r.id]));
+      if (my !== lSeq.current) return;
       setListRows((prev) => (page === 0 ? rows : [...prev, ...rows]));
       setListTotal(count ?? 0);
       setListPage(page);
