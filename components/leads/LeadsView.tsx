@@ -456,13 +456,15 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                 <div className="mt-2 h-1 rounded-full" style={{ background: s.color, boxShadow: `0 0 12px ${s.color}55` }} />
               </div>
               <div className="flex-1 space-y-1.5 overflow-y-auto pb-24 pt-1">
-                {quick === s.id ? (
-                  <QuickAdd stage={s} onClose={() => setQuick(null)} onCreated={() => { setQuick(null); loadKanban(); }} />
-                ) : (
-                  <button onClick={() => setQuick(s.id)} className="w-full rounded border border-dashed border-amo-border py-1 text-xs text-amo-muted opacity-0 hover:opacity-100">
-                    Быстрое добавление
-                  </button>
-                )}
+                {/* Жылдам қосу — тек бірінші этапта («Новая сделка»), amo-дағыдай */}
+                {s.id === visibleStages.find((x) => x.kind === 'open')?.id &&
+                  (quick === s.id ? (
+                    <QuickAdd stage={s} onClose={() => setQuick(null)} onCreated={() => { setQuick(null); loadKanban(); }} />
+                  ) : (
+                    <button onClick={() => setQuick(s.id)} className="w-full rounded-sm border border-dashed border-amo-border py-2 text-[13px] text-amo-muted hover:border-amo-link hover:text-amo-link">
+                      Быстрое добавление
+                    </button>
+                  ))}
                 {(cols[s.id] ?? []).map((l) => (
                   <div
                     key={l.id}
