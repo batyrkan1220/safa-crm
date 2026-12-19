@@ -4,7 +4,7 @@ import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FieldEditor } from '../settings/FieldEditor';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import { setTags, downloadCsv } from '@/lib/crud';
 import { daysSince, dt, money, phoneFmt, normalizePhone } from '@/lib/format';
@@ -42,19 +42,36 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [saved, setSaved] = useState<any>(initial);
   const dirty = Object.keys(draft).length > 0;
+  // Өрісті өңдей бастағанда-ақ «Сохранить / Отмена» көрінеді
+  const [editingField, setEditingField] = useState(false);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const recRef = useRef<any>(null);
+  recRef.current = rec;
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
   const change = (p: Record<string, unknown>) => {
     setRec((r: any) => ({ ...r, ...p }));
     setDraft((d) => ({ ...d, ...p }));
   };
   async function saveDraft() {
-    const { error } = await sb().from(TABLE[entity]).update(draft).eq('id', rec.id);
+    setEditingField(false);
+    const d = draftRef.current;
+    if (!Object.keys(d).length) return;
+    const { error } = await sb().from(TABLE[entity]).update(d).eq('id', rec.id);
     if (error) return toast(error.message, true);
     setDraft({});
-    setSaved({ ...rec });
+    setSaved({ ...recRef.current });
     setFeedKey((k) => k + 1);
     toast('Сохранено');
   }
   function cancelDraft() {
+    setEditingField(false);
+    (document.activeElement as HTMLElement | null)?.blur?.();
     setRec(saved);
     setDraft({});
   }
@@ -254,7 +271,13 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
 
         <div className="flex-1 px-6 py-4">
           {tab === 'main' && (
-            <div className="space-y-2.5 text-sm">
+            <div
+              className="space-y-2.5 text-sm"
+              onFocusCapture={(e) => {
+                const t = e.target as HTMLElement;
+                if (t.matches('input:not([type=checkbox]):not([type=file]), textarea')) setEditingField(true);
+              }}
+            >
               <Row label="Отв-ный">
                 <select value={rec.responsible_id ?? ''} onChange={(e) => change({ responsible_id: e.target.value || null })} className="w-full bg-transparent outline-none">
                   <option value="">—</option>
@@ -386,10 +409,11 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
           )}
           {tab === 'files' && <FilesTab entity={entity} entityId={rec.id} />}
         </div>
-        {dirty && (
-          <div className="sticky bottom-0 flex items-center gap-2 border-t border-amo-border bg-white px-6 py-3 shadow-[0_-4px_10px_rgba(0,0,0,0.05)]">
-            <Button variant="primary" onClick={saveDraft}>Сохранить</Button>
-            <Button variant="ghost" onClick={cancelDraft}>Отмена</Button>
+        {(dirty || editingField) && (
+          <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t-2 border-amo-link bg-amo-panel px-6 py-3 shadow-[0_-6px_14px_rgba(0,0,0,0.12)]">
+            <Button variant="primary" onMouseDown={(e) => e.preventDefault()} onClick={() => { (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(saveDraft, 0); }}>Сохранить</Button>
+            <Button variant="ghost" onMouseDown={(e) => e.preventDefault()} onClick={cancelDraft}>Отмена</Button>
+            <span className="ml-auto text-xs text-amo-muted">{dirty ? 'Изменения не сохранены' : 'Редактирование'}</span>
           </div>
         )}
       </div>
