@@ -179,6 +179,16 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     const { data } = await q.limit(10000);
     setSelected((data ?? []).map((r: any) => r.id));
   }
+  // Жылдам таңдау: сүзгі бойынша алғашқы N сделка (канбанда — қажет болса бір этаптан)
+  const [selStage, setSelStage] = useState<number | 0>(0);
+  async function selectFirst(n: number) {
+    const supabase = sb();
+    let q = supabase.from('leads').select('id');
+    const f = mode === 'kanban' ? { ...filter, pipelineId, ...(selStage ? { stageIds: [selStage] } : {}) } : filter;
+    q = (await applyFilter(supabase, q, 'lead', f, ctx)).q;
+    const { data } = await q.order('created_at', { ascending: false }).limit(n);
+    setSelected((data ?? []).map((r: any) => r.id));
+  }
   const totalForSelect = mode === 'kanban' ? visibleStages.reduce((a, s) => a + (stats[s.id]?.cnt ?? 0), 0) : listTotal;
   function afterBulk(msg?: string) {
     setSelected([]);
@@ -283,6 +293,41 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           total={`${totalCount} сделок${mode === 'kanban' ? ': ' + money(totalSum, refs.account.currency) : ''}`}
         />
         <div className="flex items-center gap-2 px-4">
+          <Dropdown trigger={<button className="rounded border border-amo-border px-3 py-1.5 text-xs font-bold uppercase text-amo-text hover:bg-gray-50" title="Массовое выделение">☐ Выбрать ▾</button>}>
+            {(close) => (
+              <div className="w-64 px-4 py-2">
+                {mode === 'kanban' && (
+                  <div className="mb-3">
+                    <div className="mb-1 text-[11px] uppercase text-amo-muted">Откуда</div>
+                    <select value={selStage} onChange={(e) => setSelStage(Number(e.target.value))} className="w-full rounded border border-amo-border px-2 py-1.5 text-sm">
+                      <option value={0}>Все этапы</option>
+                      {visibleStages.map((st) => (
+                        <option key={st.id} value={st.id}>{st.name} ({stats[st.id]?.cnt ?? 0})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="mb-1 text-[11px] uppercase text-amo-muted">Сколько выбрать</div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[30, 50, 100].map((n) => (
+                    <button key={n} onClick={() => { close(); selectFirst(n); }} className="rounded border border-amo-border py-1.5 text-sm hover:border-amo-blue hover:text-amo-blue">
+                      {n}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => { close(); if (selStage) selectFirst(stats[selStage]?.cnt ?? 10000); else selectAllByFilter(); }}
+                    className="rounded border border-amo-border py-1.5 text-sm hover:border-amo-blue hover:text-amo-blue"
+                  >
+                    Все
+                  </button>
+                </div>
+                <div className="mt-2 text-[11px] text-amo-muted">Берутся последние сделки с учётом текущего фильтра.</div>
+                {selected.length > 0 && (
+                  <button onClick={() => { close(); setSelected([]); }} className="mt-2 text-xs text-amo-muted underline">Снять выделение</button>
+                )}
+              </div>
+            )}
+          </Dropdown>
           <Dropdown trigger={<button className="p-2 text-amo-muted"><IconDots /></button>}>
             {(close) => (
               <>
@@ -447,7 +492,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
 
       <NewLeadModal open={newOpen} onClose={() => setNewOpen(false)} stages={stages} onCreated={(id) => router.push(`/leads/${id}`)} />
       {!dragId && (
-        <BulkBar count={selected.length} total={totalForSelect} onSelectAll={selectAllByFilter} onClear={() => setSelected([])}>
+        <BulkBar count={selected.length} total={totalForSelect} onSelectAll={selectAllByFilter} onSelectCount={selectFirst} onClear={() => setSelected([])}>
           <BulkActions entity="lead" ids={selected} pipelineId={pipelineId} onExport={exportCsv} onDone={afterBulk} />
         </BulkBar>
       )}

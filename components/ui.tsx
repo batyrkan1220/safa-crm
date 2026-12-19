@@ -111,8 +111,8 @@ export function Modal({
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-6" onMouseDown={onClose}>
-      <div className="mt-10 rounded bg-white p-6 shadow-xl" style={{ width }} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 sm:p-6" onMouseDown={onClose}>
+      <div className="mt-6 max-w-full rounded bg-white p-4 shadow-xl sm:mt-10 sm:p-6" style={{ width }} onMouseDown={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold">{title}</h3>
           <button onClick={onClose} className="text-2xl leading-none text-amo-muted hover:text-amo-text">

@@ -134,14 +134,23 @@ export function BulkActions({
   const userOpts = refs.profiles.filter((p) => p.is_active).map((p) => [p.id, p.full_name] as [string, string]);
   const chosenStage = refs.stage(Number(val.stage));
 
-  const btn = (k: Kind, label: string, danger = false) => (
-    <button onClick={() => { setErr(''); setKind(k); }} className={danger ? 'text-sm text-red-600 hover:underline' : 'text-sm text-amo-text hover:text-amo-blue'}>
-      {label}
-    </button>
-  );
+  // Кіші экранда тек белгіше, үлкенде — белгіше + мәтін
+  const btn = (k: Kind, label: string, danger = false) => {
+    const [icon, ...rest] = label.split(' ');
+    return (
+      <button
+        title={rest.join(' ')}
+        onClick={() => { setErr(''); setKind(k); }}
+        className={(danger ? 'text-red-600 hover:bg-red-50' : 'text-amo-text hover:bg-gray-100 hover:text-amo-blue') + ' shrink-0 rounded px-2 py-1 text-sm'}
+      >
+        <span>{icon}</span>
+        <span className="ml-1 hidden xl:inline">{rest.join(' ')}</span>
+      </button>
+    );
+  };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+    <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
       {btn('resp', '⟳ Сменить ответственного')}
       {entity === 'lead' && btn('stage', '◑ Сменить этап')}
       {btn('task', '⊕ Поставить задачу')}
@@ -149,8 +158,8 @@ export function BulkActions({
       {btn('tags', '# Теги')}
       {entity !== 'company' && btn('message', '✉ Написать в мессенджеры')}
       {onExport && (
-        <button onClick={onExport} className="text-sm hover:text-amo-blue">
-          ⤓ Экспорт
+        <button onClick={onExport} title="Экспорт" className="shrink-0 rounded px-2 py-1 text-sm hover:bg-gray-100 hover:text-amo-blue">
+          ⤓<span className="ml-1 hidden xl:inline">Экспорт</span>
         </button>
       )}
       {btn('delete', '🗑 Удалить', true)}
@@ -229,21 +238,45 @@ export function BulkActions({
   );
 }
 
-/** amo-дағыдай төменгі бекітілген панель */
-export function BulkBar({ count, total, onSelectAll, onClear, children }: { count: number; total?: number; onSelectAll?: () => void; onClear: () => void; children: React.ReactNode }) {
+/** amo-дағыдай төменгі бекітілген панель: саны, жылдам таңдау 30/50/100/барлығы, әрекеттер */
+export function BulkBar({
+  count,
+  total,
+  onSelectAll,
+  onSelectCount,
+  onClear,
+  children,
+}: {
+  count: number;
+  total?: number;
+  onSelectAll?: () => void;
+  onSelectCount?: (n: number) => void;
+  onClear: () => void;
+  children: React.ReactNode;
+}) {
   if (!count) return null;
   return (
-    <div className="fixed bottom-0 left-[65px] right-0 z-40 border-t border-amo-border bg-white px-6 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <span className="text-sm font-semibold">Выбрано: {count}</span>
-        {onSelectAll && total !== undefined && total > count && (
-          <button onClick={onSelectAll} className="text-sm text-amo-link underline">
-            Выбрать все {total}
-          </button>
+    <div className="fixed bottom-0 left-[65px] right-0 z-40 border-t border-amo-border bg-white px-3 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] sm:px-6 sm:py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="shrink-0 text-sm font-semibold">Выбрано: {count}</span>
+        {(onSelectCount || onSelectAll) && (
+          <div className="flex shrink-0 items-center overflow-hidden rounded border border-amo-border text-xs">
+            {onSelectCount &&
+              [30, 50, 100].map((n) => (
+                <button key={n} onClick={() => onSelectCount(n)} className={'px-2.5 py-1 hover:bg-gray-100 ' + (count === n ? 'bg-blue-50 font-semibold text-amo-blue' : '')}>
+                  {n}
+                </button>
+              ))}
+            {onSelectAll && total !== undefined && (
+              <button onClick={onSelectAll} className={'border-l border-amo-border px-2.5 py-1 hover:bg-gray-100 ' + (count === total ? 'bg-blue-50 font-semibold text-amo-blue' : '')}>
+                Все {total}
+              </button>
+            )}
+          </div>
         )}
-        <div className="flex-1">{children}</div>
-        <button onClick={onClear} className="text-sm text-amo-muted hover:text-amo-text">
-          ✕ Снять выделение
+        <div className="order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">{children}</div>
+        <button onClick={onClear} title="Снять выделение" className="ml-auto shrink-0 text-sm text-amo-muted hover:text-amo-text sm:ml-0">
+          ✕<span className="ml-1 hidden md:inline">Снять выделение</span>
         </button>
       </div>
     </div>

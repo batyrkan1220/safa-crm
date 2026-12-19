@@ -78,6 +78,16 @@ export function ListsView({ kind }: { kind: Kind }) {
     load(0);
   }, [load]);
 
+  // Жылдам таңдау 30/50/100/барлығы (сүзгі бойынша)
+  async function selectFirst(n: number) {
+    if (kind === 'all') return;
+    const supabase = sb();
+    let q = supabase.from(kind === 'contact' ? 'contacts' : 'companies').select('id');
+    q = (await applyFilter(supabase, q, kind, filter, ctx)).q;
+    const { data } = await q.order('created_at', { ascending: false }).limit(n);
+    setSelected((data ?? []).map((r: any) => r.id));
+  }
+
   const companyName = (id: number | null) => (id ? `#${id}` : '');
   const columns: Column<any>[] = [
     {
@@ -151,7 +161,7 @@ export function ListsView({ kind }: { kind: Kind }) {
         />
       </div>
       {kind !== 'all' && (
-        <BulkBar count={selected.length} onClear={() => setSelected([])}>
+        <BulkBar count={selected.length} total={total} onSelectAll={() => selectFirst(10000)} onSelectCount={selectFirst} onClear={() => setSelected([])}>
           <BulkActions entity={entity} ids={selected} onExport={exportCsv} onDone={() => { setSelected([]); load(0); }} />
         </BulkBar>
       )}
