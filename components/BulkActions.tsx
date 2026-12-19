@@ -177,29 +177,39 @@ export function BulkActions({
       <button
         title={rest.join(' ')}
         onClick={() => { setErr(''); setKind(k); }}
-        className={(danger ? 'text-red-600 hover:bg-red-50' : 'text-amo-text hover:bg-gray-100 hover:text-amo-blue') + ' shrink-0 rounded px-2 py-1 text-sm'}
+        className={
+          'inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[13px] font-medium transition ' +
+          (danger
+            ? 'border-red-500/40 text-red-500 hover:bg-red-500/10'
+            : 'border-amo-border bg-amo-panel text-amo-text hover:border-amo-blue hover:text-amo-link')
+        }
       >
-        <span>{icon}</span>
-        <span className="ml-1 hidden xl:inline">{rest.join(' ')}</span>
+        <span className="text-[15px] leading-none">{icon}</span>
+        <span className="hidden md:inline">{rest.join(' ')}</span>
       </button>
     );
   };
 
   return (
-    <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+    <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto whitespace-nowrap">
       {btn('resp', '⟳ Сменить ответственного')}
       {entity === 'lead' && btn('stage', '◑ Сменить этап')}
       {btn('field', '✎ Изменить поле')}
       {btn('tags', '# Теги')}
       {entity !== 'company' && btn('message', '✉ Написать в мессенджеры')}
       {onExport && (
-        <button onClick={onExport} title="Экспорт" className="shrink-0 rounded px-2 py-1 text-sm hover:bg-gray-100 hover:text-amo-blue">
-          ⤓<span className="ml-1 hidden xl:inline">Экспорт</span>
+        <button onClick={onExport} title="Экспорт" className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amo-border bg-amo-panel px-2.5 py-1.5 text-[13px] font-medium text-amo-text transition hover:border-amo-blue hover:text-amo-link">
+          <span className="text-[15px] leading-none">⤓</span><span className="hidden md:inline">Экспорт</span>
         </button>
       )}
       {btn('delete', '🗑 Удалить', true)}
 
-      <Modal open={kind !== null} onClose={() => setKind(null)} title={`Массовое действие · выбрано ${ids.length}`}>
+      <Modal open={kind !== null} onClose={() => setKind(null)} title={
+          <span className="flex items-center gap-2">
+            {({ resp: 'Сменить ответственного', stage: 'Сменить этап', field: 'Изменить поле', tags: 'Теги', message: 'Написать в мессенджеры', delete: 'Удалить', task: 'Задача' } as Record<string, string>)[kind ?? ''] ?? 'Массовое действие'}
+            <span className="rounded-full bg-amo-blue/15 px-2 py-0.5 text-xs font-semibold text-amo-link">{ids.length}</span>
+          </span>
+        }>
         <div className="space-y-3">
           {kind === 'resp' && (
             <>
@@ -283,30 +293,36 @@ export function BulkBar({
 }) {
   if (!count) return null;
   return (
-    <div className="fixed bottom-0 left-[65px] right-0 z-40 border-t border-amo-border bg-white px-3 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] sm:px-6 sm:py-3">
+    <div className="fixed bottom-4 left-[calc(65px+1rem)] right-4 z-40 mx-auto max-w-6xl rounded-xl border border-amo-blue/40 bg-amo-panel px-3 py-2.5 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.45)] sm:px-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="shrink-0 text-sm font-semibold">Выбрано: {count}</span>
-        {scopeLabel && <span className="shrink-0 text-xs text-amo-muted">{scopeLabel}</span>}
-        {(onSelectCount || onSelectAll) && (
-          <div className="flex shrink-0 items-center overflow-hidden rounded border border-amo-border text-xs">
-            {onSelectCount &&
-              [30, 50, 100].map((n) => (
-                <button key={n} onClick={() => onSelectCount(n)} className={'px-2.5 py-1 hover:bg-gray-100 ' + (count === n ? 'bg-blue-50 font-semibold text-amo-blue' : '')}>
-                  {n}
-                </button>
-              ))}
-            {onSelectAll && total !== undefined && (
-              <button onClick={onSelectAll} className={'border-l border-amo-border px-2.5 py-1 hover:bg-gray-100 ' + (count === total ? 'bg-blue-50 font-semibold text-amo-blue' : '')}>
-                Все {total}
-              </button>
-            )}
+        <div className="flex shrink-0 items-center gap-2.5">
+          <span className="flex h-9 min-w-9 items-center justify-center rounded-full bg-amo-blue px-2.5 text-sm font-bold text-white shadow-sm shadow-amo-blue/40">{count}</span>
+          <div className="leading-tight">
+            <div className="text-sm font-semibold text-amo-text">выбрано</div>
+            {scopeLabel && <div className="text-[11.5px] text-amo-muted">{scopeLabel}</div>}
           </div>
-        )}
+        </div>
+        {(onSelectCount || onSelectAll) && <QuickPick count={count} total={total} onSelectAll={onSelectAll} onSelectCount={onSelectCount} />}
         <div className="order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">{children}</div>
-        <button onClick={onClear} title="Снять выделение" className="ml-auto shrink-0 text-sm text-amo-muted hover:text-amo-text sm:ml-0">
-          ✕<span className="ml-1 hidden md:inline">Снять выделение</span>
+        <button onClick={onClear} title="Снять выделение" className="ml-auto flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-sm text-amo-muted transition hover:bg-amo-border/60 hover:text-amo-text sm:ml-0">
+          ✕<span className="hidden md:inline">Снять</span>
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Жылдам таңдау: 30 / 50 / 100 / Все */
+function QuickPick({ count, total, onSelectAll, onSelectCount }: { count: number; total?: number; onSelectAll?: () => void; onSelectCount?: (n: number) => void }) {
+  const cls = (on: boolean) => 'rounded-full px-3 py-1 transition ' + (on ? 'bg-amo-blue font-semibold text-white' : 'text-amo-muted hover:bg-amo-border/60 hover:text-amo-text');
+  return (
+    <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-amo-border bg-amo-bg p-0.5 text-xs">
+      {onSelectCount && [30, 50, 100].map((n) => (
+        <button key={n} onClick={() => onSelectCount(n)} className={cls(count === n)}>{n}</button>
+      ))}
+      {onSelectAll && total !== undefined && (
+        <button onClick={onSelectAll} className={cls(count === total)}>Все {total}</button>
+      )}
     </div>
   );
 }
@@ -330,21 +346,7 @@ export function BulkInline({
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div className="min-w-0 flex-1">{children}</div>
-      {(onSelectCount || onSelectAll) && (
-        <div className="flex shrink-0 items-center overflow-hidden rounded border border-amo-border bg-white text-xs">
-          {onSelectCount &&
-            [30, 50, 100].map((n) => (
-              <button key={n} onClick={() => onSelectCount(n)} className={'px-2.5 py-1 hover:bg-gray-100 ' + (count === n ? 'bg-blue-50 font-semibold text-amo-blue' : '')}>
-                {n}
-              </button>
-            ))}
-          {onSelectAll && total !== undefined && (
-            <button onClick={onSelectAll} className={'border-l border-amo-border px-2.5 py-1 hover:bg-gray-100 ' + (count === total ? 'bg-blue-50 font-semibold text-amo-blue' : '')}>
-              Все {total}
-            </button>
-          )}
-        </div>
-      )}
+      {(onSelectCount || onSelectAll) && <QuickPick count={count} total={total} onSelectAll={onSelectAll} onSelectCount={onSelectCount} />}
       <span className="shrink-0 whitespace-nowrap text-sm text-amo-muted">
         Выбрано <b className="text-amo-text">{count}</b>
         {sumText ? <> на <b className="text-amo-text">{sumText}</b></> : null}

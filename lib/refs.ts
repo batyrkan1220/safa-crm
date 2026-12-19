@@ -43,7 +43,8 @@ export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
     groups: groups.data ?? [],
     roles: roles.data ?? [],
     pipelines: pipelines.data ?? [],
-    stages: stages.data ?? [],
+    // «Неразобранное» жүйеде қолданылмайды (жаңа заявкалар бірден бірінші этапқа түседі) — тізімдерде көрсетілмейді
+    stages: (stages.data ?? []).filter((s: { kind: string }) => s.kind !== 'unsorted'),
     fields: fields.data ?? [],
     fieldGroups: fieldGroups.data ?? [],
     taskTypes: taskTypes.data ?? [],
