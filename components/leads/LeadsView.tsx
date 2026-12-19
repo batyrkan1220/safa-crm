@@ -424,7 +424,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                 <div className="text-xs text-amo-muted">
                   {stats[s.id]?.cnt ?? 0} сделок: {money(stats[s.id]?.total ?? 0, refs.account.currency)}
                 </div>
-                <div className="mt-2 h-[3px]" style={{ background: s.color }} />
+                <div className="mt-2 h-1 rounded-full" style={{ background: s.color, boxShadow: `0 0 12px ${s.color}55` }} />
               </div>
               <div className="flex-1 space-y-1.5 overflow-y-auto pb-24">
                 {quick === s.id ? (
@@ -445,7 +445,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     onPointerLeave={cancelPress}
                     onClickCapture={(e) => cardClick(e, l.id, s.id)}
                     className={clsx(
-                      'group relative cursor-pointer rounded border bg-white p-2.5 text-sm shadow-sm hover:border-amo-link/60 hover:shadow active:cursor-grabbing',
+                      'group relative cursor-pointer rounded-lg border bg-white p-3 text-sm shadow-sm transition hover:-translate-y-px hover:border-amo-link/60 hover:shadow-md active:cursor-grabbing',
                       selected.includes(l.id) ? 'border-amo-blue bg-blue-50/60' : 'border-amo-border',
                       dragId === l.id && 'opacity-50',
                     )}
@@ -462,7 +462,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       <span className="flex-1 truncate">{l.x?.contactName ?? ''}</span>
                       <span className="shrink-0">{amoDate(l.created_at)}</span>
                     </div>
-                    <Link href={`/leads/${l.id}`} className="block truncate text-amo-link hover:underline">
+                    <Link href={`/leads/${l.id}`} className="mt-0.5 block truncate font-semibold text-amo-link hover:underline">
                       {l.name}
                     </Link>
                     {Number(l.price) > 0 && <div className="text-xs">{money(l.price, refs.account.currency)}</div>}

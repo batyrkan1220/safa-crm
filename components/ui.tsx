@@ -12,10 +12,10 @@ export function Button({
     <button
       {...props}
       className={clsx(
-        'inline-flex items-center justify-center gap-1 rounded px-3 py-1.5 text-sm font-semibold transition disabled:opacity-50',
-        variant === 'primary' && 'bg-amo-blue text-white hover:bg-blue-600',
-        variant === 'default' && 'border border-amo-border bg-white text-amo-text hover:bg-gray-50',
-        variant === 'danger' && 'bg-red-500 text-white hover:bg-red-600',
+        'inline-flex items-center justify-center gap-1 rounded-md px-3.5 py-1.5 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50',
+        variant === 'primary' && 'bg-amo-blue text-white shadow-sm shadow-amo-blue/30 hover:brightness-110',
+        variant === 'default' && 'border border-amo-border bg-white text-amo-text hover:border-amo-blue/60 hover:bg-gray-50',
+        variant === 'danger' && 'bg-red-500 text-white shadow-sm shadow-red-500/30 hover:bg-red-600',
         variant === 'link' && 'px-0 py-0 font-normal text-amo-link hover:underline',
         variant === 'ghost' && 'text-amo-muted hover:text-amo-text',
         className,
@@ -29,7 +29,7 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
     <input
       {...props}
       className={clsx(
-        'w-full rounded border border-amo-border bg-white px-2 py-1.5 text-sm outline-none focus:border-amo-blue',
+        'w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none transition focus:border-amo-blue',
         props.className,
       )}
     />
@@ -41,7 +41,7 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
     <textarea
       {...props}
       className={clsx(
-        'w-full rounded border border-amo-border bg-white px-2 py-1.5 text-sm outline-none focus:border-amo-blue',
+        'w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none transition focus:border-amo-blue',
         props.className,
       )}
     />
@@ -57,7 +57,7 @@ export function Select({
     <select
       {...props}
       className={clsx(
-        'w-full rounded border border-amo-border bg-white px-2 py-1.5 text-sm outline-none focus:border-amo-blue',
+        'w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none transition focus:border-amo-blue',
         props.className,
       )}
     >

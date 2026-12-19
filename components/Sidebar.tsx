@@ -67,13 +67,13 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
 
   const badge = (n: number) =>
     n > 0 ? (
-      <span className="absolute -right-2 -top-1 rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+      <span className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-gradient-to-br from-rose-500 to-red-600 px-1 text-center text-[10px] font-bold leading-[18px] text-white shadow-md ring-2 ring-side">
         {n > 999 ? '999+' : n}
       </span>
     ) : null;
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-[65px] flex-col bg-side text-white/70">
+    <aside className="fixed inset-y-0 left-0 z-40 flex w-[65px] flex-col border-r border-white/5 bg-side text-white/65">
       <div className="relative">
         <button onClick={() => setAccOpen((o) => !o)} className="flex w-full flex-col items-center py-2 hover:bg-sideHover">
           <IconUser size={30} />
@@ -109,7 +109,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
             <Link
               key={key}
               href={href}
-              className={clsx('flex flex-col items-center px-1 py-3 text-center text-[11px] leading-tight hover:bg-sideHover', active && 'bg-sideHover text-white')}
+              className={clsx('relative mx-1 my-0.5 flex flex-col items-center rounded-lg px-1 py-2.5 text-center text-[11px] font-medium leading-tight transition hover:bg-sideHover hover:text-white', active && 'bg-amo-blue/20 text-white before:absolute before:-left-1 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r before:bg-amo-link [&_svg]:text-amo-link')}
             >
               <span className="relative">
                 <Icon size={28} />

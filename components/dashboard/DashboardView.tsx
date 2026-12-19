@@ -13,7 +13,7 @@ import { IconSearch, IconList } from '../icons';
 
 const BACKGROUNDS: Record<string, string> = {
   // SAFA dark: біздің қараңғы тақырыпқа сай көк сәулелі фон (әдепкі)
-  safa: 'radial-gradient(900px 480px at 15% -5%, rgba(74,155,230,.22), transparent 60%), radial-gradient(800px 500px at 100% 0%, rgba(21,121,210,.16), transparent 55%), linear-gradient(180deg,#0f2231 0%,#0b1a26 100%)',
+  safa: 'radial-gradient(900px 480px at 15% -5%, rgba(96,172,255,.24), transparent 60%), radial-gradient(800px 500px at 100% 0%, rgba(37,132,255,.18), transparent 55%), linear-gradient(180deg,#0d1c2b 0%,#091522 100%)',
   mountains: 'linear-gradient(160deg,#5b7b93 0%,#9fb4c4 45%,#3f5466 100%)',
   ocean: 'linear-gradient(160deg,#1e88e5,#64b5f6)',
   light: 'linear-gradient(#f1f1f1,#f1f1f1)',
@@ -25,7 +25,7 @@ const BACKGROUNDS: Record<string, string> = {
   sand: 'linear-gradient(160deg,#c2a36b,#eedcb3)',
 };
 const THEMES: Record<string, string> = {
-  dark: 'border border-white/[0.06] bg-[#153043]/90 text-[#f2f2f2] shadow-[0_8px_24px_-12px_rgba(0,0,0,.6)] transition hover:border-[#4a9be6]/50',
+  dark: 'border border-white/[0.06] bg-[#152a3e]/90 text-[#f2f2f2] shadow-[0_8px_24px_-12px_rgba(0,0,0,.6)] transition hover:border-[#60acff]/50',
   light: 'bg-white/90 text-amo-text',
   black: 'bg-black/85 text-white',
   blue: 'bg-[#2f45b5]/85 text-white',
@@ -125,7 +125,7 @@ export function DashboardView() {
 
   const c = editing ? draft : cfg;
   const tile = clsx('block rounded-xl p-5 backdrop-blur [&>div:first-child]:text-[11px] [&>div:first-child]:tracking-wider [&>div:first-child]:text-[#8fa3bd]', THEMES[c.theme] ?? THEMES.dark);
-  const num = (v: any, color = 'text-[#4a9be6]') => <div className={clsx('mt-1 text-4xl font-light tracking-tight', c.theme === 'light' ? 'text-amo-blue' : color)}>{v ?? 0}</div>;
+  const num = (v: any, color = 'text-[#60acff]') => <div className={clsx('mt-1 text-4xl font-light tracking-tight', c.theme === 'light' ? 'text-amo-blue' : color)}>{v ?? 0}</div>;
   const has = (k: string) => c.widgets.includes(k);
   const o = (k: string) => c.widgets.indexOf(k);
   const cur = (v: any) => money(Number(v ?? 0), refs.account.currency);
@@ -147,25 +147,25 @@ export function DashboardView() {
   return (
     <div className="min-h-screen bg-cover bg-fixed" style={{ background: BACKGROUNDS[c.background] ?? BACKGROUNDS.safa, backgroundAttachment: 'fixed' }}>
       {editing ? (
-        <div className="sticky top-0 z-30 flex items-center gap-4 border-b border-white/10 bg-[#153043]/95 px-8 py-3 text-white backdrop-blur">
+        <div className="sticky top-0 z-30 flex items-center gap-4 border-b border-white/10 bg-[#152a3e]/95 px-8 py-3 text-white backdrop-blur">
           {refs.me.role === 'admin' && <Checkbox label="Применить настройки рабочего стола ко всем пользователям" checked={forAll} onChange={(e) => setForAll(e.target.checked)} />}
           <div className="flex-1" />
           <button onClick={() => { setDraft(cfg); setEditing(false); }} className="text-sm text-white/80">Отмена</button>
-          <button onClick={saveCfg} className="rounded-md bg-[#1579d2] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#4a9be6]">Сохранить</button>
+          <button onClick={saveCfg} className="rounded-md bg-[#2584ff] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#60acff]">Сохранить</button>
         </div>
       ) : (
         <div className="flex items-center gap-6 px-8 pb-4 pt-6">
           <div className={clsx('text-2xl font-bold italic', c.dark_font ? 'text-amo-text' : 'text-white')}>{refs.account.name}</div>
-          <form onSubmit={(e) => { e.preventDefault(); router.push(`/search?q=${encodeURIComponent(q)}`); }} className="flex flex-1 items-center gap-2 rounded-lg border border-white/10 bg-[#153043]/80 px-3 py-2 text-white focus-within:border-[#4a9be6]">
+          <form onSubmit={(e) => { e.preventDefault(); router.push(`/search?q=${encodeURIComponent(q)}`); }} className="flex flex-1 items-center gap-2 rounded-lg border border-white/10 bg-[#152a3e]/80 px-3 py-2 text-white focus-within:border-[#60acff]">
             <IconSearch size={18} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск" className="flex-1 bg-transparent outline-none placeholder:text-[#7f8ba4]" />
           </form>
           {scope && (
-            <span className="rounded-full bg-[#4a9be6]/15 px-3 py-1.5 text-sm font-semibold text-[#4a9be6]">
+            <span className="rounded-full bg-[#60acff]/15 px-3 py-1.5 text-sm font-semibold text-[#60acff]">
               {SCOPE_LABEL[scope.scope]}{scope.scope === 'group' && scope.group ? `: ${scope.group}` : ''}
             </span>
           )}
-          <Link href="/stats/events" className="flex items-center gap-2 rounded-lg bg-[#1579d2] px-4 py-2 text-sm font-bold uppercase text-white hover:bg-[#4a9be6]">
+          <Link href="/stats/events" className="flex items-center gap-2 rounded-lg bg-[#2584ff] px-4 py-2 text-sm font-bold uppercase text-white hover:bg-[#60acff]">
             <IconList size={18} /> События
           </Link>
         </div>
@@ -180,7 +180,7 @@ export function DashboardView() {
             <div className="mb-2 text-sm font-semibold">Тема виджетов</div>
             <div className="flex gap-3">
               {Object.keys(THEMES).map((t) => (
-                <button key={t} onClick={() => setDraft({ ...draft, theme: t })} className={clsx('h-14 w-20 rounded', THEMES[t], draft.theme === t && 'ring-4 ring-[#4a9be6]')} />
+                <button key={t} onClick={() => setDraft({ ...draft, theme: t })} className={clsx('h-14 w-20 rounded', THEMES[t], draft.theme === t && 'ring-4 ring-[#60acff]')} />
               ))}
             </div>
           </div>
@@ -188,7 +188,7 @@ export function DashboardView() {
             <div className="mb-2 text-sm font-semibold">Фоновое изображение</div>
             <div className="flex flex-wrap gap-3">
               {Object.entries(BACKGROUNDS).map(([k, v]) => (
-                <button key={k} onClick={() => setDraft({ ...draft, background: k })} className={clsx('h-20 w-24 rounded', draft.background === k && 'ring-4 ring-[#4a9be6]')} style={{ background: v }} />
+                <button key={k} onClick={() => setDraft({ ...draft, background: k })} className={clsx('h-20 w-24 rounded', draft.background === k && 'ring-4 ring-[#60acff]')} style={{ background: v }} />
               ))}
             </div>
           </div>
@@ -196,7 +196,7 @@ export function DashboardView() {
             <div className="mb-2 text-sm font-semibold">Виджеты</div>
             <div className="grid grid-cols-4 gap-2">
               {[...draft.widgets.map((k) => WIDGETS.find(([x]) => x === k)!).filter(Boolean), ...WIDGETS.filter(([k]) => !draft.widgets.includes(k) && !(scope?.scope === 'own' && ['managers', 'unsorted'].includes(k)))].map(([k, l]) => (
-                <label key={k} className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#153043] px-3 py-2 text-sm">
+                <label key={k} className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#152a3e] px-3 py-2 text-sm">
                   {draft.widgets.includes(k) && (
                     <span className="flex flex-col text-[10px] leading-none">
                       <button type="button" onClick={(e) => { e.preventDefault(); const i = draft.widgets.indexOf(k); if (i > 0) { const w = [...draft.widgets]; [w[i - 1], w[i]] = [w[i], w[i - 1]]; setDraft({ ...draft, widgets: w }); } }}>▲</button>
@@ -214,9 +214,9 @@ export function DashboardView() {
 
       {!editing && (
         <div className="flex flex-wrap items-center justify-center gap-3 px-8 pb-6 text-sm text-white">
-          <div className="flex overflow-hidden rounded-full border border-white/10 bg-[#153043]/80 p-0.5">
+          <div className="flex overflow-hidden rounded-full border border-white/10 bg-[#152a3e]/80 p-0.5">
             {[['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Неделя'], ['month', 'Месяц'], ['custom', 'Период']].map(([k, l]) => (
-              <button key={k} onClick={() => setPeriod(k)} className={clsx('rounded-full px-4 py-1.5 transition', period === k ? 'bg-[#1579d2] font-semibold text-white' : 'text-[#c9d3e0] hover:bg-white/5')}>
+              <button key={k} onClick={() => setPeriod(k)} className={clsx('rounded-full px-4 py-1.5 transition', period === k ? 'bg-[#2584ff] font-semibold text-white' : 'text-[#c9d3e0] hover:bg-white/5')}>
                 {l}
               </button>
             ))}
@@ -237,7 +237,7 @@ export function DashboardView() {
               />
             </div>
           )}
-          <button onClick={() => setEditing(true)} className="rounded-full border border-white/10 bg-[#153043]/80 px-4 py-1.5 text-[#c9d3e0] hover:border-[#4a9be6] hover:text-white">⚙ Настроить</button>
+          <button onClick={() => setEditing(true)} className="rounded-full border border-white/10 bg-[#152a3e]/80 px-4 py-1.5 text-[#c9d3e0] hover:border-[#60acff] hover:text-white">⚙ Настроить</button>
         </div>
       )}
 
@@ -249,7 +249,7 @@ export function DashboardView() {
               <>
                 <div className="mt-2 text-3xl font-light">{pct(stats?.month_won_sum, stats?.goal_sum)}%</div>
                 <div className="mt-2 h-2.5 rounded-full bg-white/10">
-                  <div className="h-2.5 rounded-full bg-gradient-to-r from-[#1579d2] to-[#4a9be6]" style={{ width: `${Math.min(100, pct(stats?.month_won_sum, stats?.goal_sum))}%` }} />
+                  <div className="h-2.5 rounded-full bg-gradient-to-r from-[#2584ff] to-[#60acff]" style={{ width: `${Math.min(100, pct(stats?.month_won_sum, stats?.goal_sum))}%` }} />
                 </div>
                 <div className="mt-2 text-xs opacity-80">{cur(stats?.month_won_sum)} из {cur(stats?.goal_sum)}</div>
               </>

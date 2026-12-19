@@ -17,7 +17,7 @@ module.exports = {
           panel: 'rgb(var(--amo-panel) / <alpha-value>)',
         },
       },
-      fontFamily: { sans: ['"PT Sans"', 'Arial', 'sans-serif'] },
+      fontFamily: { sans: ['Inter', '"PT Sans"', 'system-ui', 'Arial', 'sans-serif'] },
     },
   },
   plugins: [],
