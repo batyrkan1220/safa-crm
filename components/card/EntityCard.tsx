@@ -796,16 +796,6 @@ function ContactInline({ c, avatar, reload, onUnlink }: { c: Contact; avatar?: s
             )}
           </div>
         ))}
-        {phEdit === 'new' ? (
-          <div className="grid grid-cols-[70px_1fr] items-center gap-2">
-            <span className="text-amo-muted">{phones.length ? 'Доп. тел.' : 'Телефон'}</span>
-            <input autoFocus className={inp} value={ph} onChange={(e) => setPh(e.target.value)} onBlur={savePhone} onKeyDown={keys(savePhone, () => setPhEdit(null))} placeholder="+7 7XX XXX XX XX" inputMode="tel" />
-          </div>
-        ) : (
-          <button onClick={() => { setPh(''); setPhEdit('new'); }} className="text-xs text-amo-link hover:underline">
-            + {phones.length ? 'Добавить доп. номер' : 'Добавить номер'}
-          </button>
-        )}
         {emails.map((m, i) => (
           <div key={m} className="grid grid-cols-[70px_1fr] items-center gap-2">
             <span className="text-amo-muted">Email</span>
@@ -819,14 +809,6 @@ function ContactInline({ c, avatar, reload, onUnlink }: { c: Contact; avatar?: s
             )}
           </div>
         ))}
-        {mailEdit === 'new' ? (
-          <div className="grid grid-cols-[70px_1fr] items-center gap-2">
-            <span className="text-amo-muted">Email</span>
-            <input autoFocus type="email" className={inp} value={mail} onChange={(e) => setMail(e.target.value)} onBlur={saveMail} onKeyDown={keys(saveMail, () => setMailEdit(null))} placeholder="name@mail.kz" />
-          </div>
-        ) : (
-          !emails.length && <button onClick={() => { setMail(''); setMailEdit('new'); }} className="ml-3 text-xs text-amo-muted hover:text-amo-link">+ Email</button>
-        )}
       </div>
     </div>
   );
