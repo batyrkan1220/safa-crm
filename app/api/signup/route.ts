@@ -48,7 +48,7 @@ export async function POST(req: Request) {
   try {
     const { error: sErr } = await admin.rpc('seed_tenant', { p_tenant: tenant.id });
     if (sErr) throw new Error(sErr.message);
-    const { error: uErr } = await admin.auth.admin.createUser({
+    const { data: created, error: uErr } = await admin.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
@@ -59,6 +59,10 @@ export async function POST(req: Request) {
       const dup = /already|exists|registered/i.test(uErr.message);
       throw Object.assign(new Error(dup ? 'Этот e-mail уже зарегистрирован. Войдите или используйте другой.' : uErr.message), { user: true });
     }
+    // Профиль (триггерге сенбей, сервер өзі де жасайды)
+    const { data: role } = await admin.from('roles').select('id').eq('tenant_id', tenant.id).eq('name', 'Администратор').maybeSingle();
+    const { error: pErr } = await admin.from('profiles').upsert({ id: created.user.id, email, full_name: name, role: 'admin', role_id: role?.id ?? null, tenant_id: tenant.id, is_active: true });
+    if (pErr) throw new Error('profile: ' + pErr.message);
     return json({ ok: true, slug });
   } catch (e) {
     // Жартылай жасалған компания қалмасын

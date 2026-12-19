@@ -273,7 +273,7 @@ async function stepUsers(c: Ctx) {
       patch.role = isHead ? 'rop' : 'manager';
       patch.role_id = roleId(isHead ? 'РОП' : 'Менеджер');
     }
-    const { error } = await c.admin.from('profiles').update(patch).eq('id', pid);
+    const { error } = await c.admin.from('profiles').upsert({ id: pid, ...patch });
     if (error) { await c.err('user', id, error.message); continue; }
     pairs.push([id, pid]);
   }
