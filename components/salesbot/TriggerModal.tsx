@@ -54,7 +54,8 @@ export function TriggerModal({
   const conv = ['conversation_created', 'incoming_message', 'first_message_of_day'].includes(t.type);
   const needStage = ['stage_enter', 'stage_create', 'stage_enter_or_create'].includes(t.type);
   const stages = t.pipeline_id ? refs.stagesOf(t.pipeline_id).filter((s) => s.kind !== 'unsorted') : [];
-  const invalid = (needStage && (!t.pipeline_id || !t.stage_id)) || (!!pipelineMode && !botId);
+  // Этап триггерлеріне воронка міндетті; этап бос болса — воронканың кез келген этапы
+  const invalid = (needStage && !t.pipeline_id) || (!!pipelineMode && !botId);
   const stageName = pipelineMode ? refs.stage(pipelineMode.stageId)?.name : null;
 
   return (
@@ -92,7 +93,7 @@ export function TriggerModal({
 
         <div>
           <div className="mb-1 text-amo-muted">После события:</div>
-          <select value={t.type} onChange={(e) => setT({ ...t, type: e.target.value as TriggerType, stage_id: pipelineMode ? pipelineMode.stageId : null })} className="w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none focus:border-amo-blue">
+          <select value={t.type} onChange={(e) => setT({ ...t, type: e.target.value as TriggerType, stage_id: pipelineMode ? t.stage_id ?? null : null })} className="w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none focus:border-amo-blue">
             {GROUPS.map(([g, types]) => (
               <optgroup key={g} label={g}>
                 {types.map((x) => <option key={x} value={x}>{TRIGGER_LABEL[x]}</option>)}
@@ -101,6 +102,20 @@ export function TriggerModal({
           </select>
           {t.type === 'incoming_message' && <div className="mt-1 text-xs text-amo-muted">Если бот уже ждёт ответа клиента в этой сделке — сообщение уйдёт ему, новый запуск не произойдёт.</div>}
         </div>
+
+        {pipelineMode && (
+          <div>
+            <div className="mb-1 text-amo-muted">Для каких этапов</div>
+            <select
+              value={t.stage_id ? 'one' : 'all'}
+              onChange={(e) => setT({ ...t, pipeline_id: pipelineMode.pipelineId, stage_id: e.target.value === 'one' ? pipelineMode.stageId : null })}
+              className="w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none focus:border-amo-blue"
+            >
+              <option value="one">Только этап «{stageName}»</option>
+              <option value="all">Все этапы воронки</option>
+            </select>
+          </div>
+        )}
 
         {!pipelineMode && <div className="grid gap-2 sm:grid-cols-2">
           <div>
@@ -113,12 +128,12 @@ export function TriggerModal({
             />
           </div>
           <div>
-            <div className="mb-1 text-amo-muted">Этап {!needStage && <span className="text-xs">(необязательно)</span>}</div>
+            <div className="mb-1 text-amo-muted">Этап <span className="text-xs">(пусто — любой этап)</span></div>
             <Select
               value={t.stage_id ?? ''}
               disabled={!t.pipeline_id}
               onChange={(e) => setT({ ...t, stage_id: Number(e.target.value) || null })}
-              placeholder={needStage ? '— выберите этап —' : 'Любой этап'}
+              placeholder="Любой этап"
               options={stages.map((s) => [s.id, s.name])}
             />
           </div>
@@ -195,7 +210,7 @@ export function TriggerModal({
           </div>
         )}
 
-        {invalid && <div className="text-xs text-red-500">{pipelineMode && !botId ? 'Выберите бота.' : 'Выберите воронку и этап.'}</div>}
+        {invalid && <div className="text-xs text-red-500">{pipelineMode && !botId ? 'Выберите бота.' : 'Выберите воронку.'}</div>}
         <div className="flex gap-2">
           <Button variant="primary" disabled={invalid} onClick={() => onSave(t, h, keep, { botId, applyAll })}>Готово</Button>
           <Button variant="ghost" onClick={onClose}>Отменить</Button>

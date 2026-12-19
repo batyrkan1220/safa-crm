@@ -137,12 +137,13 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
     setBotTrig(null);
     loadBots();
   }
+  // Нақты этапқа, не «Любой этап» (осы воронка немесе кез келген воронка) триггерлері — бәрі көрінеді
   const botCards = (stageId: number) =>
-    salesbots.flatMap((b) => (b.triggers ?? []).filter((t) => t.stage_id === stageId).map((t) => (
+    salesbots.flatMap((b) => (b.triggers ?? []).filter((t) => t.stage_id === stageId || (!t.stage_id && (!t.pipeline_id || t.pipeline_id === pipelineId))).map((t) => (
       <button key={b.id + t.id} onClick={() => openBotTrig(stageId, b.id, t)} className={clsx('flex w-full items-start gap-2 rounded p-2 text-left text-xs text-white', b.is_active ? 'bg-[#3f5a9a]' : 'bg-[#3f5a9a]/50')}>
         <IconRobot size={20} className="shrink-0" />
         <span className="min-w-0">
-          <span className="text-white/70">{BOT_TRIG[t.type] ?? t.type}{t.delay_min ? ` (+${t.delay_min} мин)` : ''}{t.conds?.length ? ' · с условиями' : ''}</span>
+          <span className="text-white/70">{BOT_TRIG[t.type] ?? t.type}{t.delay_min ? ` (+${t.delay_min} мин)` : ''}{t.conds?.length ? ' · с условиями' : ''}{!t.stage_id ? (t.pipeline_id ? ' · все этапы' : ' · все воронки') : ''}{t.channels?.length ? ` · ${t.channels.length} ном.` : ''}</span>
           <br />
           <b className="break-words">Запуск Salesbot: {b.name}</b>
           {!b.is_active && <span className="block text-white/60">бот выключен</span>}
