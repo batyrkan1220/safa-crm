@@ -14,8 +14,7 @@ import { useRefs } from '../RefsProvider';
 import { FilterPanel } from '../FilterPanel';
 import { EntityTable, type Column } from '../EntityTable';
 import { BulkActions, BulkBar, BulkInline } from '../BulkActions';
-import { Avatar, Button, Dropdown, Input, MenuItem, Modal, Select, StagePill, useToast } from '../ui';
-import { MessengerIcon } from '../MessengerIcon';
+import { Button, Dropdown, Input, MenuItem, Modal, Select, StagePill, useToast } from '../ui';
 import { IconDots, IconKanban, IconList } from '../icons';
 
 const PAGE = 50;
@@ -414,7 +413,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           {visibleStages.map((s) => (
             <div
               key={s.id}
-              className="kanban-col flex flex-col rounded-xl bg-amo-border/40 px-1.5 pt-2.5"
+              className="kanban-col flex flex-col"
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => { const id = dragId; setDragId(null); if (id) moveLead(id, s.id); }}
             >
@@ -440,7 +439,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                 </div>
                 <div className="mt-2 h-1 rounded-full" style={{ background: s.color, boxShadow: `0 0 12px ${s.color}55` }} />
               </div>
-              <div className="flex-1 space-y-2 overflow-y-auto px-0.5 pb-24 pt-1">
+              <div className="flex-1 space-y-1.5 overflow-y-auto pb-24 pt-1">
                 {quick === s.id ? (
                   <QuickAdd stage={s} onClose={() => setQuick(null)} onCreated={() => { setQuick(null); loadKanban(); }} />
                 ) : (
@@ -459,60 +458,40 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     onPointerLeave={cancelPress}
                     onClickCapture={(e) => cardClick(e, l.id, s.id)}
                     className={clsx(
-                      'group relative cursor-pointer rounded-lg border bg-white px-2.5 py-2 text-[13px] leading-snug shadow-[0_1px_3px_rgba(16,24,40,0.10)] transition hover:border-amo-link/70 hover:shadow-md active:cursor-grabbing',
+                      'group relative cursor-pointer rounded-sm border bg-white px-2.5 py-2 leading-snug transition-colors hover:border-amo-link/70 active:cursor-grabbing',
                       selected.includes(l.id) ? 'border-amo-blue bg-blue-50/60' : 'border-amo-border',
-                      l.x?.needsReply && 'border-l-[3px] border-l-green-500',
                       dragId === l.id && 'opacity-50',
                     )}
                   >
-                    <div className="flex gap-2">
+                    <div className="flex items-center justify-between gap-2 text-[12.5px] text-amo-text/85">
                       <input
                         type="checkbox"
                         title="Выбрать"
                         checked={selected.includes(l.id)}
                         onChange={() => toggleSel(l.id)}
                         onClick={(e) => e.stopPropagation()}
-                        className={clsx('mt-2 h-3.5 w-3.5 shrink-0 cursor-pointer', selected.length ? 'block' : 'hidden')}
+                        className={clsx('h-3.5 w-3.5 shrink-0 cursor-pointer', selected.length ? 'block' : 'hidden')}
                       />
-                      <div className="relative mt-0.5 h-8 w-8 shrink-0 self-start">
-                        <Avatar name={l.x?.contactName || l.name} size={32} url={l.x?.avatar} />
-                        {l.x?.messenger && (
-                          <span className="absolute -bottom-1 -right-1 rounded-full ring-2 ring-amo-panel">
-                            <MessengerIcon messenger={l.x.messenger} size={14} />
-                          </span>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-1.5">
-                          <span className="truncate font-semibold text-amo-text">{l.x?.contactName || cleanLeadName(l.name)}</span>
-                          <span className="shrink-0 text-[10.5px] text-amo-muted">{amoDate(l.x?.lastAt ?? l.created_at)}</span>
-                        </div>
-                        {l.x?.contactName && cleanLeadName(l.name) === l.x.contactName ? (
-                          l.x?.contactPhone ? <div className="truncate text-[11.5px] text-amo-muted">+{l.x.contactPhone}</div> : null
-                        ) : (
-                          <Link href={`/leads/${l.id}`} className="block truncate text-[12px] text-amo-link hover:underline">{l.name}</Link>
-                        )}
-                        {l.x?.lastText && (
-                          <div className={clsx('mt-1 flex items-center gap-1 rounded px-1.5 py-0.5 text-[11.5px]', l.x.needsReply ? 'bg-green-500/10 text-amo-text' : 'bg-amo-bg text-amo-muted')}>
-                            {l.x.needsReply && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-green-500" title="Ждёт ответа" />}
-                            <span className="truncate">{l.x.lastText}</span>
-                          </div>
-                        )}
-                        {s.kind === 'unsorted' && (
-                          <div className="mt-2 flex gap-2">
-                            <button onClick={() => acceptUnsorted(l.id)} className="flex-1 rounded bg-lime-500 py-1 text-xs font-semibold text-white hover:bg-lime-600">Принять</button>
-                            <button onClick={() => declineUnsorted(l.id)} className="flex-1 rounded border border-amo-border py-1 text-xs text-amo-muted hover:bg-gray-50">Отклонить</button>
-                          </div>
-                        )}
-                        <div className="mt-1 flex items-center gap-1">
-                          {Number(l.price) > 0 && <span className="rounded bg-amo-blue/10 px-1.5 text-[11px] font-semibold text-amo-link">{money(l.price, refs.account.currency)}</span>}
-                          {l.x?.tags.slice(0, 2).map((t) => (
-                            <span key={t} className="truncate rounded border border-amo-border px-1 text-[10.5px] text-amo-muted">{t}</span>
-                          ))}
-                          {l.stage_changed_at && <span className="ml-auto whitespace-nowrap text-[10.5px] text-amo-muted" title="Дней в этапе">{daysSince(l.stage_changed_at)} дн</span>}
-                        </div>
-                      </div>
+                      <span className="flex-1 truncate">{l.x?.contactName ?? ''}</span>
+                      <span className="shrink-0 text-amo-muted">{amoDate(l.created_at)}</span>
                     </div>
+                    <Link href={`/leads/${l.id}`} className="mt-0.5 block truncate text-[14px] text-amo-link hover:underline">{l.name}</Link>
+                    {Number(l.price) > 0 && <div className="mt-0.5 text-[12.5px] text-amo-text/85">{money(l.price, refs.account.currency)}</div>}
+                    {s.kind === 'unsorted' && (
+                      <div className="mt-2 flex gap-2">
+                        <button onClick={() => acceptUnsorted(l.id)} className="flex-1 rounded bg-lime-500 py-1 text-xs font-semibold text-white hover:bg-lime-600">Принять</button>
+                        <button onClick={() => declineUnsorted(l.id)} className="flex-1 rounded border border-amo-border py-1 text-xs text-amo-muted hover:bg-gray-50">Отклонить</button>
+                      </div>
+                    )}
+                    {(l.x?.channel || l.x?.tags.length || l.x?.needsReply) ? (
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        {l.x?.channel && <span className="truncate rounded-sm border border-amo-border px-1.5 text-[12px] text-amo-muted">{channelChip(l.x.channel, l.x.messenger)}</span>}
+                        {l.x?.tags.slice(0, 2).map((t) => (
+                          <span key={t} className="truncate rounded-sm border border-amo-border px-1.5 text-[12px] text-amo-muted">{t}</span>
+                        ))}
+                        {l.x?.needsReply && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-[#f2526d]" title="Ждёт ответа" />}
+                      </div>
+                    ) : null}
                   </div>
                 ))}
                 {(cols[s.id]?.length ?? 0) < (stats[s.id]?.cnt ?? 0) && (
@@ -777,8 +756,10 @@ function KanbanScroller({ target, deps }: { target: React.RefObject<HTMLDivEleme
   );
 }
 
-/** «Заявка от (Аты)» → «Аты» */
-function cleanLeadName(n: string) {
-  const m = /^Заявка от \((.*)\)$/.exec(n ?? '');
-  return (m ? m[1] : n) || '—';
+/** amo-дағыдай арна белгісі: «WZ (77080295317 WABA)» */
+function channelChip(label: string, messenger?: string | null) {
+  const waba = /\[WABA\]/i.test(label);
+  const num = label.replace(/\[WABA\]/i, '').trim();
+  const pre = messenger && messenger !== 'web' ? 'WZ' : '';
+  return pre ? `${pre} (${num}${waba ? ' WABA' : ''})` : num;
 }

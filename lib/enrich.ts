@@ -13,6 +13,7 @@ export interface Enriched {
   lastAuthor?: string | null;
   lastAt?: string | null;
   needsReply?: boolean;
+  channel?: string | null;
 }
 
 export async function enrich(supabase: any, entity: 'lead' | 'contact' | 'company', ids: number[]): Promise<Record<number, Enriched>> {
@@ -38,14 +39,14 @@ export async function enrich(supabase: any, entity: 'lead' | 'contact' | 'compan
     jobs.push(
       supabase
         .from('conversations')
-        .select('lead_id, avatar_url, messenger, last_message_text, last_message_author, last_message_at, needs_reply')
+        .select('lead_id, avatar_url, messenger, last_message_text, last_message_author, last_message_at, needs_reply, channel_label')
         .in('lead_id', ids)
         .order('last_message_at', { ascending: false })
         .then(({ data }: any) => {
           (data ?? []).forEach((r: any) => {
             const e = out[r.lead_id];
             if (e && e.lastAt === undefined) {
-              Object.assign(e, { avatar: r.avatar_url, messenger: r.messenger, lastText: r.last_message_text, lastAuthor: r.last_message_author, lastAt: r.last_message_at, needsReply: r.needs_reply });
+              Object.assign(e, { avatar: r.avatar_url, messenger: r.messenger, lastText: r.last_message_text, lastAuthor: r.last_message_author, lastAt: r.last_message_at, needsReply: r.needs_reply, channel: r.channel_label });
             }
           });
         }),
