@@ -10,7 +10,6 @@ export type Rights = RoleDef['rights'];
 export const RIGHT_ENTITIES: [string, string][] = [
   ['lead', 'Сделки'],
   ['contact', 'Контакты'],
-  ['company', 'Компании'],
 ];
 export const RIGHT_ACTIONS: [string, string][] = [
   ['add', 'Создание'],

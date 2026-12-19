@@ -661,12 +661,6 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
     await ok(sb().from('contacts').update({ company_id: null }).eq('id', id));
     reload();
   }
-  async function unlinkCompany() {
-    const { amoConfirm } = await import('@/lib/confirm');
-    if (!(await amoConfirm('Открепить компанию? Сама компания останется в CRM.', 'Открепить'))) return;
-    await ok(sb().from(entity === 'lead' ? 'leads' : 'contacts').update({ company_id: null }).eq('id', rec.id));
-    reload();
-  }
 
   return (
     <div className="-mx-6 mt-4 border-t border-amo-border px-6 pt-4">
@@ -681,20 +675,6 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
             onUnlink={entity === 'company' ? () => unlinkContact(c.id) : undefined}
           />
         ))}
-
-      {entity !== 'company' && (
-        <div className="mb-3 text-sm">
-          <span className="text-amo-muted">Компания </span>
-          {linked.company ? (
-            <>
-              <Link href={`/companies/${linked.company.id}`} className="link">{linked.company.name}</Link>
-              <button onClick={unlinkCompany} className="ml-2 text-xs text-amo-muted">×</button>
-            </>
-          ) : (
-            <button onClick={() => setAdding('company')} className="text-amo-muted">...</button>
-          )}
-        </div>
-      )}
 
       {adding ? (
         <div className="space-y-2 rounded border border-amo-blue p-3">
@@ -714,9 +694,6 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
         <div className="flex gap-4 text-sm">
           {entity !== 'contact' && (
             <button onClick={() => setAdding('contact')} className="text-amo-muted hover:text-amo-text">⊕ Добавить контакт</button>
-          )}
-          {entity !== 'company' && !linked.company && (
-            <button onClick={() => setAdding('company')} className="text-amo-muted hover:text-amo-text">⊕ Добавить компанию</button>
           )}
         </div>
       )}

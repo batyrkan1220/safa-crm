@@ -21,8 +21,6 @@ type Kind = 'contact' | 'company' | 'all';
 export function ListsMenu({ current }: { current: string }) {
   const items: [string, string][] = [
     ['/contacts', 'Контакты'],
-    ['/companies', 'Компании'],
-    ['/lists/all', 'Все контакты и компании'],
     ['/files', 'Файлы'],
   ];
   return (
@@ -88,7 +86,6 @@ export function ListsView({ kind }: { kind: Kind }) {
     setSelected((data ?? []).map((r: any) => r.id));
   }
 
-  const companyName = (id: number | null) => (id ? `#${id}` : '');
   const columns: Column<any>[] = [
     {
       key: 'name', label: 'Наименование', width: 220,
@@ -98,11 +95,9 @@ export function ListsView({ kind }: { kind: Kind }) {
         </Link>
       ),
     },
-    { key: 'company', label: 'Компания', render: (r) => (r.company_id ? <Link href={`/companies/${r.company_id}`} className="link">{companyName(r.company_id)}</Link> : '') },
     { key: 'phone', label: 'Телефон', render: (r) => r.phones?.[0] ? <a href={`tel:+${r.phones[0]}`} className="underline">{phoneFmt(r.phones[0])}</a> : '' },
     { key: 'email', label: 'Email', render: (r) => r.emails?.[0] ?? '' },
     { key: 'position', label: 'Должность (контакт)', render: (r) => r.position ?? '' },
-    { key: 'web', label: 'Web (компания)', render: (r) => r.web ?? '' },
     { key: 'address', label: 'Адрес (компания)', render: (r) => r.address ?? '' },
     { key: 'responsible', label: 'Ответственный', render: (r) => refs.userName(r.responsible_id) },
     { key: 'created_at', label: 'Дата создания', render: (r) => dt(r.created_at) },

@@ -10,7 +10,7 @@ import { FieldEditor, FIELD_ICONS } from './FieldEditor';
 import { AdminOnly, SettingsShell } from './SettingsShell';
 import { Button, Card, Tabs } from '../ui';
 
-const ENT: [string, string][] = [['lead', 'Сделки'], ['contact', 'Контакты'], ['company', 'Компании']];
+const ENT: [string, string][] = [['lead', 'Сделки'], ['contact', 'Контакты']];
 
 /** Настройка свойств полей и групп */
 export function FieldsSettings() {

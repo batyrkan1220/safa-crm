@@ -122,7 +122,7 @@ export function EventsReport() {
           >
             <Select value={d.period} onChange={(e) => setD({ ...d, period: e.target.value })} placeholder="За все время" options={PERIOD_OPTIONS} />
             <MultiSelect placeholder="Менеджеры" options={refs.profiles.map((p) => [p.id, p.full_name])} value={d.users} onChange={(v) => setD({ ...d, users: v })} />
-            <MultiSelect placeholder="Все сущности" options={[['lead', 'Сделки'], ['contact', 'Контакты'], ['company', 'Компании'], ['conversation', 'Беседы'], ['file', 'Файлы'], ['user', 'Пользователи'], ['pipeline', 'Воронки'], ['stage', 'Этапы'], ['automation', 'Триггеры']]} value={d.entities} onChange={(v) => setD({ ...d, entities: v })} />
+            <MultiSelect placeholder="Все сущности" options={[['lead', 'Сделки'], ['contact', 'Контакты'], ['conversation', 'Беседы'], ['file', 'Файлы'], ['user', 'Пользователи'], ['pipeline', 'Воронки'], ['stage', 'Этапы'], ['automation', 'Триггеры']]} value={d.entities} onChange={(v) => setD({ ...d, entities: v })} />
             <MultiSelect placeholder="Типы событий" options={Object.entries(EVENT_LABELS)} value={d.types} onChange={(v) => setD({ ...d, types: v })} />
             <Input placeholder="Значение до" value={d.before} onChange={(e) => setD({ ...d, before: e.target.value })} />
             <Input placeholder="Значение после" value={d.after} onChange={(e) => setD({ ...d, after: e.target.value })} />

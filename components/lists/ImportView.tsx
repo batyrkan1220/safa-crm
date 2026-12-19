@@ -34,7 +34,7 @@ export function ImportView() {
     setRows(out);
   }
 
-  const targets: [string, string][] = [['name', 'Название сделки'], ['price', 'Бюджет'], ['contact', 'Контакт: Имя'], ['phone', 'Телефон'], ['email', 'Email'], ['company', 'Компания']];
+  const targets: [string, string][] = [['name', 'Название сделки'], ['price', 'Бюджет'], ['contact', 'Контакт: Имя'], ['phone', 'Телефон'], ['email', 'Email']];
   const header = rows[0] ?? [];
 
   async function run() {

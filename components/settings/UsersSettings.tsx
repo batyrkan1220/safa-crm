@@ -115,7 +115,7 @@ export function UsersSettings() {
           <thead>
             <tr>
               <th>Имя</th><th>Группа</th><th>E-mail</th><th>Дата добавления / деактивации</th>
-              <th>Сделки</th><th>Контакты</th><th>Компании</th><th>Этапы</th>
+              <th>Сделки</th><th>Контакты</th><th>Этапы</th>
             </tr>
           </thead>
           <tbody>
@@ -136,7 +136,6 @@ export function UsersSettings() {
                   <td className={u.is_active ? '' : 'text-red-500'}>{d(u.created_at)}{u.deactivated_at ? ' / ' + d(u.deactivated_at) : ''}</td>
                   <td>{cell('lead')}</td>
                   <td>{cell('contact')}</td>
-                  <td>{cell('company')}</td>
                   <td>{isAdmin(u) || !denied ? '' : <span className="text-amo-blue">● {denied}</span>}</td>
                 </tr>
               );

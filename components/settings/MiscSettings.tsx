@@ -102,7 +102,7 @@ export function TagsSettings() {
   return (
     <SettingsShell title="Управление тегами">
       <AdminOnly>
-        <Tabs tabs={[['lead', 'Сделки'], ['contact', 'Контакты'], ['company', 'Компании']]} value={entity} onChange={setEntity} />
+        <Tabs tabs={[['lead', 'Сделки'], ['contact', 'Контакты']]} value={entity} onChange={setEntity} />
         <Input placeholder="Найти тег" value={q} onChange={(e) => setQ(e.target.value)} />
         <Card>
           {tags.filter((t) => t.name.toLowerCase().includes(q.toLowerCase())).map((t) => (

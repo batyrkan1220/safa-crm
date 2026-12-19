@@ -695,7 +695,6 @@ function QuickAdd({ stage, onClose, onCreated }: { stage: Stage; onClose: () => 
       <Input placeholder="Бюджет" value={v.price} onChange={(e) => setV({ ...v, price: e.target.value })} />
       <Input placeholder="Контакт: Имя" value={v.contact} onChange={(e) => setV({ ...v, contact: e.target.value })} />
       <Input placeholder="Контакт: Телефон" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />
-      <Input placeholder="Компания" value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} />
       <div className="flex gap-2">
         <Button variant="primary" disabled={busy} onClick={save}>Добавить</Button>
         <Button variant="ghost" onClick={onClose}>Отменить</Button>
@@ -738,7 +737,6 @@ export function NewLeadModal({ open, onClose, stages, onCreated }: { open: boole
         <Input placeholder="Контакт: Имя" value={v.contact ?? ''} onChange={(e) => setV({ ...v, contact: e.target.value })} />
         <Input placeholder="Телефон" value={v.phone ?? ''} onChange={(e) => setV({ ...v, phone: e.target.value })} />
         <Input placeholder="Email" value={v.email ?? ''} onChange={(e) => setV({ ...v, email: e.target.value })} />
-        <Input placeholder="Компания" value={v.company ?? ''} onChange={(e) => setV({ ...v, company: e.target.value })} />
       </div>
       {err && <div className="mt-2 text-sm text-red-600">{err}</div>}
       <div className="mt-4 flex gap-2">

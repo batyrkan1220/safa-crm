@@ -7,15 +7,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const supabase = await sbServer();
   const s = q.trim();
   const digits = s.replace(/\D/g, '');
-  const [leads, contacts, companies] = s
+  const [leads, contacts] = s
     ? await Promise.all([
         supabase.from('leads').select('id,name').is('deleted_at', null).or(/^\d+$/.test(s) ? `id.eq.${s},name.ilike.%${s}%` : `name.ilike.%${s}%`).limit(30),
         digits.length >= 5
           ? supabase.from('contacts').select('id,name').is('deleted_at', null).contains('phones', [digits.length === 10 ? '7' + digits : digits]).limit(30)
           : supabase.from('contacts').select('id,name').is('deleted_at', null).ilike('name', `%${s}%`).limit(30),
-        supabase.from('companies').select('id,name').is('deleted_at', null).ilike('name', `%${s}%`).limit(30),
       ])
-    : [{ data: [] }, { data: [] }, { data: [] }];
+    : [{ data: [] }, { data: [] }];
   const block = (title: string, base: string, rows: { id: number; name: string }[] | null) => (
     <div className="rounded border bg-white p-4">
       <h3 className="mb-2 font-semibold">{title} ({rows?.length ?? 0})</h3>
@@ -30,13 +29,12 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     <div>
       <TopBar>
         <form className="flex-1">
-          <input name="q" defaultValue={q} placeholder="Поиск по сделкам, контактам, компаниям" className="w-full outline-none" autoFocus />
+          <input name="q" defaultValue={q} placeholder="Поиск по сделкам и контактам" className="w-full outline-none" autoFocus />
         </form>
       </TopBar>
-      <div className="grid gap-4 p-6 md:grid-cols-3">
+      <div className="grid gap-4 p-6 md:grid-cols-2">
         {block('Сделки', '/leads', leads.data)}
         {block('Контакты', '/contacts', contacts.data)}
-        {block('Компании', '/companies', companies.data)}
       </div>
     </div>
   );

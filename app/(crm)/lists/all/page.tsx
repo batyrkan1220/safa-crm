@@ -1,4 +1,5 @@
-import { ListsView } from '@/components/lists/ListsView';
+import { redirect } from 'next/navigation';
+// Компаниялар қолданылмайды — Контакттарға бағыттау
 export default function Page() {
-  return <ListsView kind="all" />;
+  redirect('/contacts');
 }
