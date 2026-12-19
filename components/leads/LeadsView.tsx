@@ -41,6 +41,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const [dragId, setDragId] = useState<number | null>(null);
   /** Сүйреп келе жатқан карточка қай этаптың үстінде тұр — сол этап белгіленеді */
   const [overStage, setOverStage] = useState<number | null>(null);
+  /** Сүйреліп жатқан сделка — ref-те: тастау кезінде state әлі тазаланып үлгерсе де жоғалмайды */
+  const dragging = useRef<{ id: number; from: number } | null>(null);
   useEffect(() => { if (dragId === null) setOverStage(null); }, [dragId]);
   const [lossFor, setLossFor] = useState<{ lead: number; stage: number } | null>(null);
   const [quick, setQuick] = useState<number | null>(null);
@@ -144,10 +146,11 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   // Тастау, тышқанды жіберу, Esc, терезеден шығу — қай жағдайда да сүйреу күйі тазаланады
   useEffect(() => {
     if (dragId === null) return;
-    const clear = () => setDragId(null);
+    // Тастау өңделіп болған соң ғана тазалау (бағананың onDrop-ы бірінші орындалсын)
+    const clear = () => setTimeout(() => { dragging.current = null; setDragId(null); }, 0);
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && clear();
     const evs = ['dragend', 'drop', 'mouseup', 'pointerup'] as const;
-    evs.forEach((ev) => window.addEventListener(ev, clear, true));
+    evs.forEach((ev) => window.addEventListener(ev, clear));
     window.addEventListener('keydown', esc, true);
     // Терезе фокусын жоғалтса (басқа бағдарламаға ауысу) — capture емес, тек терезенің өзі
     window.addEventListener('blur', clear);
@@ -157,7 +160,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     window.addEventListener('dragover', alive, true);
     const t = setInterval(() => { if (Date.now() - last > 4000) clear(); }, 500);
     return () => {
-      evs.forEach((ev) => window.removeEventListener(ev, clear, true));
+      evs.forEach((ev) => window.removeEventListener(ev, clear));
       window.removeEventListener('keydown', esc, true);
       window.removeEventListener('blur', clear);
       window.removeEventListener('dragover', alive, true);
@@ -480,7 +483,14 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
               )}
               onDragEnter={() => dragId !== null && setOverStage(s.id)}
               onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overStage !== s.id) setOverStage(s.id); }}
-              onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); setOverStage(null); if (id && dragFrom !== s.id) moveLead(id, s.id); }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const d = dragging.current ?? (dragId !== null ? { id: dragId, from: dragFrom ?? -1 } : null);
+                dragging.current = null;
+                setDragId(null);
+                setOverStage(null);
+                if (d && d.from !== s.id) moveLead(d.id, s.id);
+              }}
             >
               <div className="pb-2 text-center">
                 <div className="group/h flex items-center justify-center gap-1.5">
@@ -531,6 +541,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       e.dataTransfer.effectAllowed = 'move';
                       e.dataTransfer.setData('text/plain', String(l.id));
                       e.dataTransfer.setDragImage(el, e.clientX - r.left, e.clientY - r.top);
+                      dragging.current = { id: l.id, from: s.id };
                       setDragId(l.id);
                     }}
                     onDragEnd={() => setDragId(null)}
