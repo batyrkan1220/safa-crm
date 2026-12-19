@@ -514,7 +514,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                 </div>
                 <div className="mt-2 h-1 rounded-full" style={{ background: s.color, boxShadow: `0 0 12px ${s.color}55` }} />
               </div>
-              <div className="flex-1 space-y-1.5 overflow-y-auto pb-24 pt-1">
+              <div className="flex-1 space-y-2 overflow-y-auto pb-24 pt-1">
                 {dragId !== null && overStage === s.id && dragFrom !== s.id && (
                   <div className="flex h-16 items-center justify-center rounded-sm border-2 border-dashed border-amo-blue bg-amo-blue/5 text-[13px] font-semibold text-amo-link">
                     Переместить в «{s.name}»
@@ -550,12 +550,12 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     onPointerLeave={cancelPress}
                     onClickCapture={(e) => cardClick(e, l.id, s.id)}
                     className={clsx(
-                      'group relative cursor-pointer rounded-sm border bg-white px-2.5 py-2 leading-snug transition-colors hover:border-amo-link/70 active:cursor-grabbing',
+                      'group relative cursor-pointer rounded-md border bg-white px-3.5 py-3 leading-snug transition-colors hover:border-amo-link/70 active:cursor-grabbing',
                       selected.includes(l.id) ? 'border-amo-blue bg-blue-50/60' : 'border-amo-border',
                       dragId === l.id && 'opacity-50',
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[12.5px] text-amo-text/85">
+                    <div className="flex items-center justify-between gap-2 text-[13.5px] text-amo-text/85">
                       <input
                         type="checkbox"
                         title="Выбрать"
@@ -567,15 +567,15 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       <span className="flex-1 truncate">{cardOpts.contact ? l.x?.contactName ?? '' : ''}</span>
                       {cardOpts.date && <span className="shrink-0 text-amo-muted">{amoDate(l.created_at)}</span>}
                     </div>
-                    <Link href={`/leads/${l.id}`} draggable={false} className="mt-0.5 block truncate text-[14px] text-amo-link hover:underline">{l.name}</Link>
-                    {cardOpts.phone && l.x?.contactPhone && <div className="truncate text-[12.5px] text-amo-muted">+{l.x.contactPhone}</div>}
+                    <Link href={`/leads/${l.id}`} draggable={false} className="mt-1 block truncate text-[15.5px] font-medium text-amo-link hover:underline">{l.name}</Link>
+                    {cardOpts.phone && l.x?.contactPhone && <div className="truncate text-[13.5px] text-amo-muted">+{l.x.contactPhone}</div>}
                     {cardOpts.message && l.x?.lastText && (
-                      <div className={clsx('mt-0.5 truncate text-[12.5px]', l.x.needsReply ? 'text-amo-text' : 'text-amo-muted')} title={l.x.lastText}>
+                      <div className={clsx('mt-1 truncate text-[13.5px]', l.x.needsReply ? 'text-amo-text' : 'text-amo-muted')} title={l.x.lastText}>
                         {l.x.lastAuthor ? <span className="text-amo-muted">{l.x.lastAuthor}: </span> : null}
                         {l.x.lastText}
                       </div>
                     )}
-                    {cardOpts.price && Number(l.price) > 0 && <div className="mt-0.5 text-[12.5px] text-amo-text/85">{money(l.price, refs.account.currency)}</div>}
+                    {cardOpts.price && Number(l.price) > 0 && <div className="mt-1 text-[13.5px] text-amo-text/85">{money(l.price, refs.account.currency)}</div>}
                     {s.kind === 'unsorted' && (
                       <div className="mt-2 flex gap-2">
                         <button onClick={() => acceptUnsorted(l.id)} className="flex-1 rounded bg-lime-500 py-1 text-xs font-semibold text-white hover:bg-lime-600">Принять</button>
@@ -583,8 +583,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       </div>
                     )}
                     {((cardOpts.channel && l.x?.channel) || (cardOpts.tags && l.x?.tags.length) || (cardOpts.unread && l.x?.needsReply) || cardOpts.days) ? (
-                      <div className="mt-1.5 flex items-center gap-1.5">
-                        {cardOpts.channel && l.x?.channel && <span className="truncate rounded-sm border border-amo-border px-1.5 text-[12px] text-amo-muted">{channelChip(l.x.channel, l.x.messenger)}</span>}
+                      <div className="mt-2 flex items-center gap-1.5">
+                        {cardOpts.channel && l.x?.channel && <span className="truncate rounded-sm border border-amo-border px-1.5 py-0.5 text-[12.5px] text-amo-muted">{channelChip(l.x.channel, l.x.messenger)}</span>}
                         {cardOpts.tags && l.x?.tags.slice(0, 2).map((t) => (
                           <span key={t} className="truncate rounded-sm border border-amo-border px-1.5 text-[12px] text-amo-muted">{t}</span>
                         ))}

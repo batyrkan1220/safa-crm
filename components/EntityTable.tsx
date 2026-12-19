@@ -124,7 +124,7 @@ export function EntityTable<T extends { id: number }>({
         </div>
       )}
       <div className="scroll-x px-4 pb-8">
-        <table className="amo-table">
+        <table className="amo-table amo-table-lg">
           <thead>
             {selected.length > 0 && bulkBar ? (
               // amo-дағыдай: белгіленгенде тақырып жолының орнына массалық әрекеттер панелі

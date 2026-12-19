@@ -26,11 +26,15 @@ a { color: inherit; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 /* Бағандар экран енін толтырады; көп этап болса — көлденең айналдыру */
-.kanban-col { flex: 1 1 0; min-width: 232px; max-width: 340px; }
+.kanban-col { flex: 1 1 0; min-width: 262px; max-width: 380px; }
 table.amo-table { @apply w-full border-collapse bg-white text-sm; }
 table.amo-table th { @apply sticky top-0 z-10 border-b border-amo-border bg-white px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-amo-muted; }
 table.amo-table td { @apply border-b border-amo-border px-3 py-2.5 align-middle; }
 table.amo-table tr:hover td { @apply bg-gray-50; }
+/* Сделкалар / контакттар тізімі — сәл үлкенірек */
+table.amo-table.amo-table-lg { @apply text-[15px]; }
+table.amo-table.amo-table-lg td { @apply py-3.5; }
+table.amo-table.amo-table-lg th { @apply text-[12px]; }
 @media print { aside, .no-print { display: none !important; } main { margin-left: 0 !important; } }
 
 
