@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { sb } from '@/lib/supabase/client';
+import { amoConfirm } from '@/lib/confirm';
 import { useRefs } from '../RefsProvider';
 import { AdminOnly, SettingsShell } from './SettingsShell';
 import { Button, Card, Field, Input, Select, Toggle, useToast } from '../ui';
@@ -145,6 +146,22 @@ export function GeneralSettings() {
               </tr>
             </tbody>
           </table>
+        </Card>
+        <Card title="Тестовые данные">
+          <div className="mb-3 text-sm text-amo-muted">
+            Удаляет все записи с тегом «ТЕСТ» (сделки, контакты, компании, их задачи, примечания и историю). Ваши настоящие данные не затрагиваются.
+          </div>
+          <Button
+            onClick={async () => {
+              if (!(await amoConfirm('Удалить все тестовые данные без возможности восстановления?', 'Удалить'))) return;
+              const { data, error } = await sb().rpc('delete_test_data');
+              if (error) toast(error.message);
+              else toast(`Удалено: сделок ${data?.leads ?? 0}, контактов ${data?.contacts ?? 0}, компаний ${data?.companies ?? 0}`);
+              router.refresh();
+            }}
+          >
+            Удалить тестовые данные
+          </Button>
         </Card>
         <div className="text-xs text-amo-muted">Аккаунт: {refs.account.name}</div>
       </AdminOnly>
