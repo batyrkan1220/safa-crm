@@ -4,8 +4,15 @@ export interface Enriched {
   contactPhone?: string;
   companyName?: string;
   tags: string[];
-  nextTaskAt?: string;      // ең жақын ашық тапсырма
+  nextTaskAt?: string;
   overdue: boolean;
+  // Мессенджер беседасы (канбан карточкасы үшін)
+  avatar?: string | null;
+  messenger?: string | null;
+  lastText?: string | null;
+  lastAuthor?: string | null;
+  lastAt?: string | null;
+  needsReply?: boolean;
 }
 
 export async function enrich(supabase: any, entity: 'lead' | 'contact' | 'company', ids: number[]): Promise<Record<number, Enriched>> {
@@ -28,6 +35,21 @@ export async function enrich(supabase: any, entity: 'lead' | 'contact' | 'compan
 
 
   if (entity === 'lead') {
+    jobs.push(
+      supabase
+        .from('conversations')
+        .select('lead_id, avatar_url, messenger, last_message_text, last_message_author, last_message_at, needs_reply')
+        .in('lead_id', ids)
+        .order('last_message_at', { ascending: false })
+        .then(({ data }: any) => {
+          (data ?? []).forEach((r: any) => {
+            const e = out[r.lead_id];
+            if (e && e.lastAt === undefined) {
+              Object.assign(e, { avatar: r.avatar_url, messenger: r.messenger, lastText: r.last_message_text, lastAuthor: r.last_message_author, lastAt: r.last_message_at, needsReply: r.needs_reply });
+            }
+          });
+        }),
+    );
     jobs.push(
       supabase
         .from('lead_contacts')
