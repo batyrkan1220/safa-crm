@@ -107,6 +107,11 @@ export function ImboxView() {
   const [draft, setDraft] = useState<F>(filter);
   const [mute, setMute] = useState(false);
   const [favs, setFavs] = useState<number[]>([]);
+  /** Shift / Cmd(Ctrl) арқылы белгіленген чаттар — тек санын көрсету үшін, әрекетсіз */
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const anchor = useRef<number | null>(null);
+  // Сүзгі не іздеу өзгерсе — белгілеу тазаланады
+  useEffect(() => { setPicked(new Set()); anchor.current = null; }, [filter, search]);
   const [now, setNow] = useState(() => Date.now());
   const fRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -278,7 +283,7 @@ export function ImboxView() {
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFOpen(false);
+      if (e.key === 'Escape') { setFOpen(false); setPicked(new Set()); }
       const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '');
       if (e.key === '/' && !typing) { e.preventDefault(); searchRef.current?.focus(); return; }
       if (!e.altKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
@@ -455,6 +460,12 @@ export function ImboxView() {
           )}
         </div>
 
+        {picked.size > 0 && (
+          <div className="flex items-center gap-2 border-b border-amo-blue/40 bg-amo-blue/10 px-3 py-2 text-[13px]">
+            <span className="flex-1 font-semibold text-amo-link">Выбрано: {picked.size}</span>
+            <button onClick={() => setPicked(new Set())} className="text-amo-muted hover:text-amo-text" title="Снять выделение (Esc)">× Снять</button>
+          </div>
+        )}
         <div ref={listRef} className="flex-1 overflow-y-auto">
           {loading && !list.length && (
             <div className="space-y-px">
@@ -486,10 +497,29 @@ export function ImboxView() {
               <div
                 id={`conv-${c.id}`}
                 key={c.id}
-                onClick={() => setSel(c)}
+                onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); /* мәтін белгіленіп кетпесін */ }}
+                onClick={(e) => {
+                  const idx = list.findIndex((x) => x.id === c.id);
+                  if (e.shiftKey) {
+                    // Shift: соңғы басылған чаттан осыған дейінгі аралық
+                    const from = anchor.current ?? list.findIndex((x) => x.id === sel?.id);
+                    const a = from < 0 ? idx : Math.min(from, idx);
+                    const b = from < 0 ? idx : Math.max(from, idx);
+                    setPicked((p) => { const n = new Set(p); list.slice(a, b + 1).forEach((x) => n.add(x.id)); return n; });
+                    return;
+                  }
+                  if (e.metaKey || e.ctrlKey) {
+                    anchor.current = idx;
+                    setPicked((p) => { const n = new Set(p); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; });
+                    return;
+                  }
+                  anchor.current = idx;
+                  setPicked(new Set());
+                  setSel(c);
+                }}
                 className={clsx(
                   'group relative flex cursor-pointer gap-2.5 border-b px-3 py-2.5 text-[13px] transition-colors',
-                  on ? 'bg-amo-blue text-white' : c.needs_reply ? 'bg-green-500/[0.06] hover:bg-gray-50' : 'hover:bg-gray-50',
+                  picked.has(c.id) && !on ? 'bg-amo-blue/15 ring-1 ring-inset ring-amo-blue/50' : on ? 'bg-amo-blue text-white' : c.needs_reply ? 'bg-green-500/[0.06] hover:bg-gray-50' : 'hover:bg-gray-50',
                 )}
               >
                 {c.needs_reply && !on && <span className="absolute inset-y-0 left-0 w-[3px] bg-green-500" />}
