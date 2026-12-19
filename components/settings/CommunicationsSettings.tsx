@@ -9,11 +9,19 @@ import { AdminOnly, SettingsShell } from './SettingsShell';
 import { Button, Card, Checkbox, Field, Input, Modal, Select, Tabs, Textarea, useToast } from '../ui';
 
 const KINDS: [Channel['kind'], string][] = [
+  ['wazzup', 'Wazzup (WhatsApp, Telegram, Instagram, VK, Avito, MAX)'],
   ['whatsapp_cloud', 'WhatsApp (Cloud API / WABA)'],
   ['telegram_bot', 'Telegram бот'],
   ['web_chat', 'Онлайн-чат / форма на сайте'],
   ['custom', 'Свой канал (API)'],
 ];
+
+const WZ_STATE: Record<string, [string, string]> = {
+  active: ['Активен', 'text-lime-500'], qr: ['Нужно отсканировать QR', 'text-amber-400'], phoneUnavailable: ['Нет связи с телефоном', 'text-amber-400'],
+  openElsewhere: ['Открыт в другом месте', 'text-amber-400'], notEnoughMoney: ['Не оплачен', 'text-red-400'], unauthorized: ['Не авторизован', 'text-red-400'],
+  disabled: ['Выключен', 'text-amo-muted'],
+};
+const WZ_TRANSPORT: Record<string, string> = { whatsapp: 'WhatsApp', wapi: 'WhatsApp (WABA)', telegram: 'Telegram', tgapi: 'Telegram', instagram: 'Instagram', vk: 'ВКонтакте', avito: 'Авито', viber: 'Viber', max: 'MAX' };
 
 const STEP_TYPES: [SalesbotStep['type'], string][] = [
   ['send_message', 'Отправить сообщение'],
@@ -41,7 +49,7 @@ export function CommunicationsSettings() {
   const load = useCallback(async () => {
     const supabase = sb();
     const [a, b, c] = await Promise.all([
-      supabase.from('channels').select('*').order('id'),
+      supabase.rpc('admin_channels'),
       supabase.from('reply_templates').select('*').order('id'),
       supabase.from('salesbots').select('*').order('id'),
     ]);
@@ -58,8 +66,13 @@ export function CommunicationsSettings() {
     const row: any = { ...ch };
     if (row.kind === 'whatsapp_cloud' && !row.config?.verify_token) row.config = { ...row.config, verify_token: crypto.randomUUID() };
     if (row.kind === 'web_chat' && !row.config?.public_key) row.config = { ...row.config, public_key: crypto.randomUUID() };
-    const { data, error } = row.id ? await sb().from('channels').update(row).eq('id', row.id).select().single() : await sb().from('channels').insert(row).select().single();
+    const { data, error } = row.id ? await sb().from('channels').update(row).eq('id', row.id).select('id').single() : await sb().from('channels').insert(row).select('id').single();
     if (error) return toast(error.message, true);
+    if (row.kind === 'wazzup' && row.config?.api_key) {
+      const r = await fetch('/api/admin/wazzup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: data.id }) });
+      const j = await r.json();
+      toast(j.ok ? `Wazzup подключен: каналов — ${j.channels.length}` : 'Wazzup: ' + j.error, !j.ok);
+    }
     if (row.kind === 'telegram_bot' && row.config?.bot_token) {
       const r = await fetch('/api/admin/telegram-webhook', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: data.id }) });
       const j = await r.json();
@@ -88,7 +101,7 @@ export function CommunicationsSettings() {
   }
 
   const webhookUrl = (c: Partial<Channel>) =>
-    c.kind === 'whatsapp_cloud' ? `${base}/api/webhooks/whatsapp/${c.id}` : c.kind === 'telegram_bot' ? `${base}/api/webhooks/telegram/${c.id}` : `${base}/api/webhooks/chat/${c.id}`;
+    c.kind === 'wazzup' ? `${base}/api/webhooks/wazzup/${c.id}` : c.kind === 'whatsapp_cloud' ? `${base}/api/webhooks/whatsapp/${c.id}` : c.kind === 'telegram_bot' ? `${base}/api/webhooks/telegram/${c.id}` : `${base}/api/webhooks/chat/${c.id}`;
 
   const setStep = (i: number, s: any) => setBot({ ...bot, steps: bot.steps.map((x: any, j: number) => (j === i ? s : x)) });
 
@@ -97,13 +110,24 @@ export function CommunicationsSettings() {
       <AdminOnly>
         <Tabs tabs={[['channels', 'Каналы'], ['templates', 'Шаблоны ответов'], ['bots', 'Список ботов']]} value={tab} onChange={setTab} />
         {tab === 'channels' && (
-          <Card title="Подключенные каналы" actions={<Button variant="primary" onClick={() => setCh({ kind: 'whatsapp_cloud', name: '', config: {}, is_active: true })}>+ Подключить</Button>}>
+          <Card title="Подключенные каналы" actions={<Button variant="primary" onClick={() => setCh({ kind: 'wazzup', name: 'Wazzup', config: {}, is_active: true })}>+ Подключить</Button>}>
             <p className="mb-3 text-sm text-amo-muted">Все входящие сообщения сохраняются в Supabase (беседы, сообщения, файлы) и создают сделку в выбранной воронке («Неразобранное» или первый этап).</p>
             {channels.map((c) => (
               <div key={c.id} className="flex items-center justify-between border-b py-3">
                 <div>
                   <div className="font-semibold">{c.name}</div>
-                  <div className="text-xs text-amo-muted">{KINDS.find(([k]) => k === c.kind)?.[1]} · Webhook: <code>{webhookUrl(c)}</code></div>
+                  <div className="text-xs text-amo-muted">{KINDS.find(([k]) => k === c.kind)?.[1]}{c.kind !== 'wazzup' && <> · Webhook: <code>{webhookUrl(c)}</code></>}</div>
+                  {c.kind === 'wazzup' && (
+                    <div className="mt-1 space-y-0.5 text-xs">
+                      {(((c.config as any)?.wz_channels ?? []) as any[]).map((w: any) => (
+                        <div key={w.channelId}>
+                          {WZ_TRANSPORT[w.transport] ?? w.transport} · {w.plainId || w.name || w.channelId.slice(0, 8)} ·{' '}
+                          <span className={(WZ_STATE[w.state] ?? ['', ''])[1]}>{(WZ_STATE[w.state] ?? [w.state])[0]}</span>
+                        </div>
+                      ))}
+                      {!((c.config as any)?.wz_channels ?? []).length && <div className="text-amber-400">Каналы не загружены — откройте «Настроить» и сохраните</div>}
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-3">
                   <span className={c.is_active ? 'text-lime-600' : 'text-amo-muted'}>{c.is_active ? 'Активен' : 'Выключен'}</span>
@@ -149,6 +173,28 @@ export function CommunicationsSettings() {
             <Field label="Воронка для новых сделок">
               <Select value={ch.pipeline_id ?? ''} onChange={(e) => setCh({ ...ch, pipeline_id: e.target.value ? Number(e.target.value) : null })} placeholder="Основная" options={refs.pipelines.map((p) => [p.id, p.name])} />
             </Field>
+            {ch.kind === 'wazzup' && (
+              <>
+                <Field label="Ключ API Wazzup">
+                  <Input type="password" autoComplete="off" value={ch.config?.api_key ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, api_key: e.target.value.trim() } })} placeholder="Вставьте ключ из личного кабинета Wazzup" />
+                </Field>
+                <div className="rounded bg-gray-50 p-3 text-xs leading-relaxed">
+                  Где взять ключ: личный кабинет Wazzup → «Интеграция с CRM» → API → «Подключить» → скопируйте ключ
+                  (потом он доступен во вкладке «Дополнительно»).<br />
+                  После сохранения CRM сама загрузит список ваших каналов (WhatsApp, Telegram, Instagram и др.) и подключит вебхук —
+                  входящие сообщения будут создавать сделки и попадать в imBox, а ответы из CRM уйдут клиенту через Wazzup.<br />
+                  Ключ виден только администраторам.
+                </div>
+                {((ch.config as any)?.wz_channels ?? []).length > 0 && (
+                  <div className="text-xs">
+                    <div className="mb-1 font-semibold">Каналы Wazzup:</div>
+                    {((ch.config as any).wz_channels as any[]).map((w: any) => (
+                      <div key={w.channelId}>{WZ_TRANSPORT[w.transport] ?? w.transport} · {w.plainId || w.channelId} · {(WZ_STATE[w.state] ?? [w.state])[0]}</div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
             {ch.kind === 'whatsapp_cloud' && (
               <>
                 <Field label="Phone number ID (Meta)"><Input value={ch.config?.phone_number_id ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, phone_number_id: e.target.value } })} /></Field>

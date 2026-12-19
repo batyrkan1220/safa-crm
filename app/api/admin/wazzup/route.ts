@@ -1,0 +1,26 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { randomBytes } from 'crypto';
+import { json, requireAdmin } from '@/lib/server/auth';
+import { sbAdmin } from '@/lib/supabase/admin';
+import { wzChannels, wzSetWebhook } from '@/lib/server/wazzup';
+
+/** Wazzup-ты қосу: кілтті тексеру, арналар тізімін алу, вебхукты тіркеу (тек әкімші) */
+export async function POST(req: Request) {
+  if (!(await requireAdmin())) return json({ error: 'Только для администратора' }, 403);
+  const { channel_id } = await req.json();
+  const admin = sbAdmin();
+  const { data: ch } = await admin.from('channels').select('*').eq('id', channel_id).eq('kind', 'wazzup').single();
+  if (!ch?.config?.api_key) return json({ error: 'Укажите ключ API Wazzup' }, 400);
+  try {
+    const list = await wzChannels(ch.config.api_key);
+    const secret = ch.config.secret ?? randomBytes(16).toString('hex');
+    const base = process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
+    const uri = `${base}/api/webhooks/wazzup/${ch.id}?s=${secret}`;
+    // Алдымен secret-ті сақтаймыз — Wazzup тест сұранысы бірден келеді
+    await admin.from('channels').update({ config: { ...ch.config, secret, wz_channels: list, connected_at: new Date().toISOString() } }).eq('id', ch.id);
+    await wzSetWebhook(ch.config.api_key, uri);
+    return json({ ok: true, channels: list });
+  } catch (e: any) {
+    return json({ error: e.message }, 502);
+  }
+}

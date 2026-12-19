@@ -509,7 +509,7 @@ function DuplicatesModal({ open, onClose }: { open: boolean; onClose: () => void
   useEffect(() => {
     if (!open) return;
     sb().from('duplicate_settings').select('*').eq('id', 1).single().then(({ data }: any) => setS(data));
-    sb().from('channels').select('*').then(({ data }: any) => setChannels(data ?? []));
+    sb().from('channels').select('id, kind, name, is_active, pipeline_id').then(({ data }: any) => setChannels(data ?? []));
   }, [open]);
   async function save() {
     await sb().from('duplicate_settings').update(s).eq('id', 1);

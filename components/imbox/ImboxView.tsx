@@ -93,7 +93,7 @@ export function ImboxView() {
 
   useEffect(() => {
     load();
-    sb().from('channels').select('*').then(({ data }: any) => setChannels(data ?? []));
+    sb().from('channels').select('id, kind, name, is_active, pipeline_id').then(({ data }: any) => setChannels(data ?? []));
   }, [load]);
 
   // Жаңа хабар келгенде тізімді жаңарту + дыбыс

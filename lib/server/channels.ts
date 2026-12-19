@@ -43,6 +43,12 @@ export async function deliver(channel: any, chatId: string, text: string, attach
       }
       return { ok: true, external_id: id };
     }
+    if (channel.kind === 'wazzup') {
+      if (!cfg.api_key) throw new Error('Wazzup: не указан ключ API');
+      const { wzSend } = await import('./wazzup');
+      const id = await wzSend(cfg.api_key, chatId, text, attachments);
+      return { ok: true, external_id: id };
+    }
     // web_chat / custom: клиент GET арқылы сұрап алады (polling)
     return { ok: true, external_id: null };
   } catch (e: any) {

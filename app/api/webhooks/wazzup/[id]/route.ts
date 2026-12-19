@@ -1,0 +1,78 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { sbAdmin } from '@/lib/supabase/admin';
+import { handleInbound } from '@/lib/server/inbound';
+import { storeRemoteFile } from '@/lib/server/channels';
+import { wzChatKey } from '@/lib/server/wazzup';
+
+const STATUS: Record<string, string> = { sent: 'sent', delivered: 'delivered', read: 'read', error: 'error', edited: 'sent' };
+const MESSENGER: Record<string, string> = { whatsapp: 'whatsapp', whatsgroup: 'whatsapp', telegram: 'telegram', telegroup: 'telegram', instagram: 'instagram', vk: 'vk', avito: 'avito', viber: 'viber', max: 'max', maxgroup: 'max' };
+
+/** Wazzup вебхуктары: жаңа хабарлар, шығыс хабар статустары, арна күйі */
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const admin = sbAdmin();
+  const { data: ch } = await admin.from('channels').select('*').eq('id', Number(id)).eq('kind', 'wazzup').maybeSingle();
+  if (!ch) return new Response('ok');
+  const secret = new URL(req.url).searchParams.get('s');
+  if (!ch.config?.secret || secret !== ch.config.secret) return new Response('forbidden', { status: 403 });
+
+  const body = await req.json().catch(() => ({}));
+  if (body.test) return Response.json({ ok: true }); // тіркеу кезіндегі тексеру
+  if (!ch.is_active) return new Response('ok');
+
+  // Шығыс хабарлардың статусы
+  for (const st of body.statuses ?? []) {
+    if (!st.messageId) continue;
+    await admin
+      .from('messages')
+      .update({ status: STATUS[st.status] ?? st.status, ...(st.error ? { error: st.error.description ?? st.error.error } : {}) })
+      .eq('external_id', st.messageId);
+  }
+
+  // Арна күйі (QR, телефон қолжетімсіз т.б.) — баптауда көрсету үшін
+  if (body.channelsUpdates?.length) {
+    const list = (ch.config.wz_channels ?? []).map((c: any) => {
+      const u = body.channelsUpdates.find((x: any) => x.channelId === c.channelId);
+      return u ? { ...c, state: u.state } : c;
+    });
+    await admin.from('channels').update({ config: { ...ch.config, wz_channels: list } }).eq('id', ch.id);
+  }
+
+  for (const m of body.messages ?? []) {
+    if (m.isDeleted || m.type === 'system') continue;
+    const chatKey = wzChatKey(m.channelId, m.chatType, m.chatId);
+    const attachments: any[] = [];
+    if (m.contentUri) {
+      const f = await storeRemoteFile(m.contentUri, m.contentUri.split('/').pop()?.split('?')[0] || `${m.type}`);
+      if (f) attachments.push(f);
+    }
+    const text = m.text ?? (m.type === 'missing_call' ? '📞 Пропущенный звонок' : m.contentUri ? '' : `[${m.type}]`);
+
+    if (m.isEcho) {
+      // Менеджер телефоннан/Wazzup-тан жазды — CRM-де бізден жіберілмесе, тарихқа қосамыз
+      const { data: ex } = await admin.from('messages').select('id').eq('external_id', m.messageId).maybeSingle();
+      if (ex) continue;
+      const { data: conv } = await admin.from('conversations').select('id').eq('channel_id', ch.id).eq('external_chat_id', chatKey).maybeSingle();
+      if (!conv) continue;
+      await admin.from('messages').insert({
+        conversation_id: conv.id, direction: 'out', author_name: m.authorName ?? 'Wazzup', body: text, attachments,
+        status: STATUS[m.status] ?? 'sent', external_id: m.messageId,
+      });
+      continue;
+    }
+
+    const phone = ['whatsapp', 'viber'].includes(m.chatType) ? m.chatId : m.contact?.phone;
+    await handleInbound({
+      channel: ch,
+      chatId: chatKey,
+      userName: m.contact?.name || m.contact?.username || phone || m.chatId,
+      phone: phone ?? undefined,
+      text,
+      attachments,
+      externalId: m.messageId,
+      messengerKey: MESSENGER[m.chatType] ?? m.chatType,
+      messengerId: m.chatId,
+    });
+  }
+  return new Response('ok');
+}

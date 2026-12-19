@@ -216,7 +216,7 @@ export interface CrmFile {
 
 export interface Channel {
   id: number;
-  kind: 'whatsapp_cloud' | 'telegram_bot' | 'web_chat' | 'email' | 'instagram' | 'custom';
+  kind: 'whatsapp_cloud' | 'telegram_bot' | 'web_chat' | 'email' | 'instagram' | 'custom' | 'wazzup';
   name: string;
   config: Record<string, string>;
   is_active: boolean;
