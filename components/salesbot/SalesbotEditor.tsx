@@ -9,7 +9,7 @@ import { useRefs } from '../RefsProvider';
 import { Button, Dropdown, MenuItem, Modal, Toggle } from '../ui';
 import { TEMPLATES } from '@/lib/bots/templates';
 import {
-  STEP_LABEL, lint, outputs, setOutput, uid, TRIGGER_LABEL,
+  STEP_LABEL, lint, outputs, setOutput, trigStages, uid, TRIGGER_LABEL,
   type Graph, type Hours, type Step, type StepType, type Trigger,
 } from '@/lib/bots/engine';
 import { StepBody, STEP_STYLE, type EditorCtx } from './StepBody';
@@ -86,7 +86,7 @@ export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: strin
         const t = TEMPLATES.find((x) => x.key === tpl) ?? TEMPLATES[0];
         // Воронка баптауынан «Создать нового бота»: сол этаптың триггері бірден қосылады
         const st = stage ? refs.stage(Number(stage)) : undefined;
-        const extra: Trigger[] = st ? [{ id: uid(), type: (ev as Trigger['type']) || 'stage_enter', pipeline_id: st.pipeline_id, stage_id: st.id }] : [];
+        const extra: Trigger[] = st ? [{ id: uid(), type: (ev as Trigger['type']) || 'stage_enter', pipeline_id: st.pipeline_id, stage_ids: [st.id] }] : [];
         setBot({
           name: t.key === 'empty' ? `Salesbot #${(bots?.length ?? 0) + 1}` : t.title,
           is_active: true,
@@ -431,12 +431,12 @@ export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: strin
             <div className="space-y-2 p-4 text-sm">
               {!bot.triggers.length && <div className="text-xs text-amo-muted">Нет триггеров — бот запускается только вручную из сделки или командой «/{bot.name}» в чате.</div>}
               {bot.triggers.map((t) => {
-                const st = t.stage_id ? refs.stage(t.stage_id) : null;
+                const sts = trigStages(t).map((x) => refs.stage(x)?.name).filter(Boolean);
                 const pl = t.pipeline_id ? refs.pipeline(t.pipeline_id) : null;
                 return (
                   <button key={t.id} onClick={() => isAdmin && setTrigEdit(t)} className="block w-full rounded-md bg-amo-blue/10 px-2.5 py-1.5 text-left text-xs text-amo-link hover:bg-amo-blue/20">
                     <span className="font-semibold">{TRIGGER_LABEL[t.type]}</span>
-                    {(pl || st) && <span className="block text-amo-muted">{[pl?.name, st?.name].filter(Boolean).join(' → ')}</span>}
+                    {pl && <span className="block text-amo-muted">{pl.name} → {sts.length ? sts.join(', ') : 'все этапы'}</span>}
                     {t.channels?.length ? <span className="block text-amo-muted">Только: {t.channels.join(', ')}</span> : null}
                     {t.delay_min ? <span className="block text-amo-muted">Через {t.delay_min} мин</span> : null}
                   </button>

@@ -340,7 +340,10 @@ export interface Trigger {
   id: string;
   type: TriggerType;
   pipeline_id?: number | null;
+  /** Ескі формат: бір этап */
   stage_id?: number | null;
+  /** Бірнеше этап; бос — воронканың кез келген этапы */
+  stage_ids?: number[];
   /** Тек осы нөмірлерден келген чаттар (channel_label); бос — барлығы */
   channels?: string[];
   delay_min?: number;
@@ -433,5 +436,8 @@ export function lint(graph: Graph): string[] {
   }
   return errs;
 }
+
+/** Триггер этаптары (ескі stage_id + жаңа stage_ids) */
+export const trigStages = (t: Trigger): number[] => (t.stage_ids?.length ? t.stage_ids : t.stage_id ? [t.stage_id] : []);
 
 export const uid = () => Math.random().toString(36).slice(2, 9);

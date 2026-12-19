@@ -1,10 +1,10 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { Button, Modal, Select } from '../ui';
 import { MultiSelect } from '../MultiSelect';
 import { useRefs } from '../RefsProvider';
-import { OPS, TRIGGER_LABEL, uid, type Cond, type Hours, type Trigger, type TriggerType } from '@/lib/bots/engine';
+import { OPS, TRIGGER_LABEL, trigStages, uid, type Cond, type Hours, type Trigger, type TriggerType } from '@/lib/bots/engine';
 
 export interface BotLite { id: number; name: string; hours: Hours; keep_unread: boolean }
 
@@ -32,9 +32,11 @@ export function TriggerModal({
   const refs = useRefs();
   const [t, setT] = useState<Trigger>(
     trigger ?? (pipelineMode
-      ? { id: uid(), type: 'stage_enter', pipeline_id: pipelineMode.pipelineId, stage_id: pipelineMode.stageId }
+      ? { id: uid(), type: 'stage_enter', pipeline_id: pipelineMode.pipelineId, stage_ids: [pipelineMode.stageId] }
       : { id: uid(), type: 'conversation_created', pipeline_id: refs.pipelines.find((p) => p.is_main)?.id ?? refs.pipelines[0]?.id ?? null }),
   );
+  // Ескі бір этаптық триггерді массивке ауыстыру
+  useEffect(() => { setT((x) => (x.stage_id && !x.stage_ids?.length ? { ...x, stage_ids: [x.stage_id], stage_id: null } : x)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [h, setH] = useState<Hours>(hours);
   const [keep, setKeep] = useState(keepUnread);
   const [botId, setBotId] = useState<number | null>(pipelineMode?.botId ?? null);
@@ -93,7 +95,7 @@ export function TriggerModal({
 
         <div>
           <div className="mb-1 text-amo-muted">После события:</div>
-          <select value={t.type} onChange={(e) => setT({ ...t, type: e.target.value as TriggerType, stage_id: pipelineMode ? t.stage_id ?? null : null })} className="w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none focus:border-amo-blue">
+          <select value={t.type} onChange={(e) => setT({ ...t, type: e.target.value as TriggerType })} className="w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none focus:border-amo-blue">
             {GROUPS.map(([g, types]) => (
               <optgroup key={g} label={g}>
                 {types.map((x) => <option key={x} value={x}>{TRIGGER_LABEL[x]}</option>)}
@@ -103,41 +105,32 @@ export function TriggerModal({
           {t.type === 'incoming_message' && <div className="mt-1 text-xs text-amo-muted">Если бот уже ждёт ответа клиента в этой сделке — сообщение уйдёт ему, новый запуск не произойдёт.</div>}
         </div>
 
-        {pipelineMode && (
+        <div className={clsx('grid gap-2', !pipelineMode && 'sm:grid-cols-2')}>
+          {!pipelineMode && (
+            <div>
+              <div className="mb-1 text-amo-muted">Воронка {conv && <span className="text-xs">(необязательно)</span>}</div>
+              <Select
+                value={t.pipeline_id ?? ''}
+                onChange={(e) => setT({ ...t, pipeline_id: Number(e.target.value) || null, stage_id: null, stage_ids: [] })}
+                placeholder={conv ? 'Любая воронка' : '— выберите —'}
+                options={refs.pipelines.map((p) => [p.id, p.name])}
+              />
+            </div>
+          )}
           <div>
-            <div className="mb-1 text-amo-muted">Для каких этапов</div>
-            <select
-              value={t.stage_id ? 'one' : 'all'}
-              onChange={(e) => setT({ ...t, pipeline_id: pipelineMode.pipelineId, stage_id: e.target.value === 'one' ? pipelineMode.stageId : null })}
-              className="w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none focus:border-amo-blue"
-            >
-              <option value="one">Только этап «{stageName}»</option>
-              <option value="all">Все этапы воронки</option>
-            </select>
+            <div className="mb-1 text-amo-muted">Этапы <span className="text-xs">(можно несколько; пусто — все этапы воронки)</span></div>
+            {t.pipeline_id ? (
+              <MultiSelect
+                placeholder="Все этапы воронки"
+                options={stages.map((s) => [s.id, s.name])}
+                value={trigStages(t)}
+                onChange={(v) => setT({ ...t, stage_id: null, stage_ids: (v as (number | string)[]).map(Number).filter(Boolean) })}
+              />
+            ) : (
+              <div className="rounded-md border border-dashed border-amo-border px-2.5 py-1.5 text-sm text-amo-muted">Сначала выберите воронку</div>
+            )}
           </div>
-        )}
-
-        {!pipelineMode && <div className="grid gap-2 sm:grid-cols-2">
-          <div>
-            <div className="mb-1 text-amo-muted">Воронка {conv && <span className="text-xs">(необязательно)</span>}</div>
-            <Select
-              value={t.pipeline_id ?? ''}
-              onChange={(e) => setT({ ...t, pipeline_id: Number(e.target.value) || null, stage_id: null })}
-              placeholder={conv ? 'Любая воронка' : '— выберите —'}
-              options={refs.pipelines.map((p) => [p.id, p.name])}
-            />
-          </div>
-          <div>
-            <div className="mb-1 text-amo-muted">Этап <span className="text-xs">(пусто — любой этап)</span></div>
-            <Select
-              value={t.stage_id ?? ''}
-              disabled={!t.pipeline_id}
-              onChange={(e) => setT({ ...t, stage_id: Number(e.target.value) || null })}
-              placeholder="Любой этап"
-              options={stages.map((s) => [s.id, s.name])}
-            />
-          </div>
-        </div>}
+        </div>
 
         {conv && labels.length > 0 && (
           <div>

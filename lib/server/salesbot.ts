@@ -7,7 +7,7 @@ import { sbAdmin } from '../supabase/admin';
 import { sendToConversation } from './channels';
 import { pickResponsible } from './inbound';
 import { logServerError } from './errors';
-import { advance, checkCond, fillVars, inHours, ACTION_LABEL, type BotEvent, type BotIO, type Graph, type LeadCtx, type Trigger } from '../bots/engine';
+import { advance, checkCond, fillVars, inHours, trigStages, ACTION_LABEL, type BotEvent, type BotIO, type Graph, type LeadCtx, type Trigger } from '../bots/engine';
 
 type Admin = ReturnType<typeof sbAdmin>;
 const ACTIVE = ['running', 'waiting', 'sleeping'];
@@ -299,7 +299,8 @@ export async function botsOnIncoming(conv: any, isNew: boolean, text: string) {
 
   for (const { bot, t } of cand) {
     if (t.pipeline_id && t.pipeline_id !== (lead as any).pipeline_id) continue;
-    if (t.stage_id && t.stage_id !== (lead as any).stage_id) continue;
+    const sts = trigStages(t);
+    if (sts.length && !sts.includes((lead as any).stage_id)) continue;
     if (t.channels?.length && !t.channels.includes(conv.channel_label ?? '')) continue;
     if (t.type === 'conversation_created' && !isNew) continue;
     if (t.type === 'first_message_of_day' && !(await isFirstToday())) continue;

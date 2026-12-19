@@ -10,7 +10,7 @@ import { SettingsShell } from '../settings/SettingsShell';
 import { Button, Dropdown, MenuItem, Modal, Toggle } from '../ui';
 import { useRefs } from '../RefsProvider';
 import { TEMPLATES } from '@/lib/bots/templates';
-import { TRIGGER_LABEL, type Trigger } from '@/lib/bots/engine';
+import { TRIGGER_LABEL, trigStages, type Trigger } from '@/lib/bots/engine';
 import { dt } from '@/lib/format';
 
 interface Bot { id: number; name: string; is_active: boolean; triggers: Trigger[]; graph: any; hours: any; keep_unread: boolean; steps: any[] }
@@ -73,8 +73,8 @@ export function SalesbotList() {
 
   const isAdmin = refs.me.role === 'admin';
   const trigText = (t: Trigger) => {
-    const st = t.stage_id ? refs.stage(t.stage_id) : null;
-    return `${TRIGGER_LABEL[t.type]}${st ? ` «${st.name}»` : ''}`;
+    const sts = trigStages(t).map((x) => refs.stage(x)?.name).filter(Boolean);
+    return `${TRIGGER_LABEL[t.type]}${sts.length ? ` «${sts.join('», «')}»` : ''}`;
   };
 
   return (
