@@ -187,10 +187,22 @@ export async function applyFilter(
   if (f.updatedBy?.length) q = q.in('updated_by', f.updatedBy);
 
   if (f.q) {
-    const s = f.q.trim();
-    if (/^\d+$/.test(s) && entity === 'lead') q = q.or(`id.eq.${s},name.ilike.%${s}%`);
-    else if (entity === 'contact' && /^[\d+\s()-]{5,}$/.test(s)) q = q.contains('phones', [s.replace(/\D/g, '')]);
-    else q = q.ilike('name', `%${s}%`);
+    // Іздеу: атау + барлық қосымша өріс мәндері (search_text); сделкада — байланысты контактінің аты/телефоны да
+    const raw = f.q.trim().toLowerCase().replace(/[,()"\\]/g, ' ').trim();
+    const digits = raw.replace(/\D/g, '');
+    const term = digits.length >= 5 && /^[\d+\s()-]+$/.test(f.q.trim()) ? digits : raw;
+    const conds = [`search_text.ilike."%${term}%"`];
+    if (entity === 'lead') {
+      if (/^\d+$/.test(raw)) conds.push(`id.eq.${raw}`);
+      const { data: cs } = await supabase.from('contacts').select('id').ilike('search_text', `%${term}%`).is('deleted_at', null).limit(500);
+      const cids = (cs ?? []).map((r: any) => r.id);
+      if (cids.length) {
+        const { data: lc } = await supabase.from('lead_contacts').select('lead_id').in('contact_id', cids).limit(2000);
+        const lids = Array.from(new Set((lc ?? []).map((r: any) => r.lead_id)));
+        if (lids.length) conds.push(`id.in.(${lids.join(',')})`);
+      }
+    }
+    q = q.or(conds.join(','));
   }
 
   if (f.period) {
@@ -199,10 +211,20 @@ export async function applyFilter(
     q = q.gte(col, a.toISOString()).lte(col, b.toISOString());
   }
 
-  for (const [k, v] of Object.entries(f.custom ?? {})) if (v) q = q.ilike(`custom->>${k}`, `%${v}%`);
+  // Қосымша өрістер: түріне қарай дәл сүзгі
+  for (const [k, v] of Object.entries(f.custom ?? {})) {
+    if (!v) continue;
+    if (v.startsWith('=')) q = q.eq(`custom->>${k}`, v.slice(1)); // тізім / флаг — дәл мән
+    else if (v.startsWith('∋')) q = q.filter(`custom->${k}`, 'cs', JSON.stringify([v.slice(1)])); // мультисписок
+    else if (v === '∅') q = q.or(`custom->>${k}.is.null,custom->>${k}.eq.`); // бос
+    else if (v === '∗') q = q.not(`custom->>${k}`, 'is', null).neq(`custom->>${k}`, ''); // толтырылған
+    else q = q.ilike(`custom->>${k}`, `%${v}%`);
+  }
   for (const [k, [a, b]] of Object.entries(f.customRange ?? {})) {
-    if (a) q = q.gte(`custom->>${k}`, a);
-    if (b) q = q.lte(`custom->>${k}`, b);
+    // Сандар jsonb ретінде салыстырылады («100» > «20»), күндер — мәтін ретінде (ISO)
+    const num = (x: string) => x !== '' && !isNaN(Number(x));
+    if (a) q = num(a) ? q.gte(`custom->${k}`, Number(a)) : q.gte(`custom->>${k}`, a);
+    if (b) q = num(b) ? q.lte(`custom->${k}`, Number(b)) : q.lte(`custom->>${k}`, b);
   }
 
   const { include, exclude } = await preIds(supabase, entity, f);

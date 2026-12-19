@@ -199,49 +199,47 @@ export function FilterPanel({
                 <Input placeholder="до" value={draft.priceTo ?? ''} onChange={(e) => set({ priceTo: e.target.value })} />
               </div>
             )}
-            {fields.map((f) =>
-              f.type === 'number' || f.type === 'price' ? (
-                <div key={f.id} className="grid grid-cols-2 gap-2">
-                  <Input
-                    placeholder={f.name}
-                    value={draft.customRange?.[f.code ?? f.id]?.[0] ?? ''}
-                    onChange={(e) =>
-                      set({ customRange: { ...draft.customRange, [f.code ?? f.id]: [e.target.value, draft.customRange?.[f.code ?? f.id]?.[1] ?? ''] as [string, string] } })
-                    }
-                  />
-                  <Input
-                    placeholder="до"
-                    value={draft.customRange?.[f.code ?? f.id]?.[1] ?? ''}
-                    onChange={(e) =>
-                      set({ customRange: { ...draft.customRange, [f.code ?? f.id]: [draft.customRange?.[f.code ?? f.id]?.[0] ?? '', e.target.value] as [string, string] } })
-                    }
-                  />
-                </div>
-              ) : f.type === 'select' || f.type === 'radiobutton' || f.type === 'multiselect' ? (
-                <Select
-                  key={f.id}
-                  value={draft.custom?.[f.code ?? f.id] ?? ''}
-                  onChange={(e) => set({ custom: { ...draft.custom, [f.code ?? f.id]: e.target.value } })}
-                  placeholder={`${f.name}: Все значения`}
-                  options={f.options.map((o) => [o, o])}
-                />
-              ) : f.type === 'date' ? (
-                <Input
-                  key={f.id}
-                  type="date"
-                  title={f.name}
-                  value={draft.custom?.[f.code ?? f.id] ?? ''}
-                  onChange={(e) => set({ custom: { ...draft.custom, [f.code ?? f.id]: e.target.value } })}
-                />
-              ) : (
-                <Input
-                  key={f.id}
-                  placeholder={f.name}
-                  value={draft.custom?.[f.code ?? f.id] ?? ''}
-                  onChange={(e) => set({ custom: { ...draft.custom, [f.code ?? f.id]: e.target.value } })}
-                />
-              ),
-            )}
+            {fields.length > 0 && <div className="pt-1 text-[11px] font-bold uppercase text-amo-muted">Поля</div>}
+            {fields.map((f) => {
+              const key = String(f.code ?? f.id);
+              const cv = draft.custom?.[key] ?? '';
+              const setCv = (v: string) => set({ custom: { ...draft.custom, [key]: v } });
+              const rng = draft.customRange?.[key] ?? ['', ''];
+              const setR = (i: 0 | 1, v: string) => set({ customRange: { ...draft.customRange, [key]: (i === 0 ? [v, rng[1]] : [rng[0], v]) as [string, string] } });
+              if (f.type === 'number' || f.type === 'price')
+                return (
+                  <div key={f.id} className="grid grid-cols-2 gap-2">
+                    <Input type="number" placeholder={`${f.name} от`} value={rng[0]} onChange={(e) => setR(0, e.target.value)} />
+                    <Input type="number" placeholder="до" value={rng[1]} onChange={(e) => setR(1, e.target.value)} />
+                  </div>
+                );
+              if (f.type === 'date' || f.type === 'birthday' || f.type === 'date_time')
+                return (
+                  <div key={f.id}>
+                    <div className="mb-0.5 text-xs text-amo-muted">{f.name}</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input type="date" title={`${f.name}: с`} value={rng[0]} onChange={(e) => setR(0, e.target.value)} />
+                      <Input type="date" title={`${f.name}: по`} value={rng[1]} onChange={(e) => setR(1, e.target.value)} />
+                    </div>
+                  </div>
+                );
+              if (f.type === 'select' || f.type === 'radiobutton')
+                return (
+                  <Select key={f.id} value={cv} onChange={(e) => setCv(e.target.value)} placeholder={`${f.name}: Все значения`}
+                    options={[['∗', 'Заполнено'], ['∅', 'Не заполнено'], ...f.options.map((o) => ['=' + o, o] as [string, string])]} />
+                );
+              if (f.type === 'multiselect')
+                return (
+                  <Select key={f.id} value={cv} onChange={(e) => setCv(e.target.value)} placeholder={`${f.name}: Все значения`}
+                    options={[['∗', 'Заполнено'], ['∅', 'Не заполнено'], ...f.options.map((o) => ['∋' + o, o] as [string, string])]} />
+                );
+              if (f.type === 'checkbox')
+                return (
+                  <Select key={f.id} value={cv} onChange={(e) => setCv(e.target.value)} placeholder={`${f.name}: Все значения`}
+                    options={[['=true', 'Да'], ['=false', 'Нет']]} />
+                );
+              return <Input key={f.id} placeholder={`${f.name}: содержит…`} value={cv} onChange={(e) => setCv(e.target.value)} />;
+            })}
             {entity === 'lead' && (
               <>
                 <button className="text-sm text-amo-muted" onClick={() => setShowStats((s) => !s)}>
