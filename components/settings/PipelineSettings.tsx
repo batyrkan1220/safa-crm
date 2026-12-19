@@ -47,7 +47,8 @@ const ACTIONS: [Automation['action'], string, string][] = [
 ];
 const actionLabel = (a: string) => ACTIONS.find(([k]) => k === a)?.[1] ?? a;
 
-const AMO_COLORS = ['#fffeb2', '#fffd7f', '#fff000', '#ffeab2', '#ffdc7f', '#ffce5a', '#ffdbdb', '#ffc8c8', '#ff8f92', '#d6eaff', '#c1e0ff', '#98cbff', '#ebffb1', '#deff81', '#87f2c0', '#f9deff', '#f3beff', '#ccc8f9', '#eb93ff', '#f2f3f4', '#e6e8ea'];
+// Әр этапқа анық ажыратылатын түстер (көршілес түстер бір-біріне ұқсамайды); қара мәтін оқылады
+const AMO_COLORS = ['#7dd3fc', '#fcd34d', '#c4b5fd', '#bef264', '#fda4af', '#5eead4', '#fdba74', '#a5b4fc', '#6ee7b7', '#f0abfc', '#fde047', '#93c5fd', '#f9a8d4', '#67e8f9', '#d8b4fe', '#86efac', '#4ade80', '#f87171', '#fca5a5', '#cbd5e1', '#e5e7eb'];
 
 type DraftStage = Stage & { _new?: boolean; _deleted?: boolean };
 
