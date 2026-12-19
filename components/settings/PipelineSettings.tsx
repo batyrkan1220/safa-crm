@@ -18,7 +18,7 @@ export const TRIGGERS: { group: string; items: [string, string][] }[] = [
   { group: 'Триггеры воронки', items: [['on_create', 'Сразу после создания в этапе'], ['on_enter', 'Сразу после перехода в этап'], ['on_enter_or_create', 'Сразу после перехода или создания в этапе'], ['on_responsible_change', 'При смене ответственного в сделке'], ['on_invoice_added', 'При добавлении счета/покупки'], ['on_invoice_paid', 'При оплате счета/покупки']] },
   { group: 'Триггеры по времени', items: [['time_before_field', 'За N часов до даты в поле'], ['exact_time', 'Точное время'], ['daily', 'Ежедневно в']] },
   { group: 'Триггеры по действиям клиента', items: [['form_filled', 'При заполнении анкеты'], ['incoming_email', 'При входящем письме'], ['incoming_call', 'При входящем звонке'], ['site_visit', 'После захода на сайт']] },
-  { group: 'Триггеры по беседам', items: [['conversation_created', 'При создании беседы входящим сообщением'], ['no_reply_hours', 'N часов с последнего входящего сообщения'], ['first_incoming', 'При первом входящем сообщении'], ['after_conversation_closed', 'После закрытия беседы']] },
+  { group: 'Триггеры по беседам', items: [['conversation_created', 'При создании беседы входящим сообщением'], ['no_reply_hours', 'N часов с последнего входящего сообщения'], ['first_incoming', 'При первом входящем сообщении']] },
 ];
 const triggerLabel = (t: string) => TRIGGERS.flatMap((g) => g.items).find(([k]) => k === t)?.[1] ?? t;
 

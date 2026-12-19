@@ -32,7 +32,6 @@ const STEP_TYPES: [SalesbotStep['type'], string][] = [
   ['change_stage', 'Сменить этап'],
   ['add_tag', 'Добавить тег'],
   ['change_responsible', 'Сменить ответственного'],
-  ['close_conversation', 'Закрыть беседу'],
   ['webhook', 'Отправить webhook'],
 ];
 

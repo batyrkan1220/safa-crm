@@ -115,10 +115,6 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
     }
   }
 
-  async function closeConversation(id: number) {
-    await sb().from('conversations').update({ is_closed: true, closed_at: new Date().toISOString(), needs_reply: false }).eq('id', id);
-    load();
-  }
 
   const lastConv = useRef<number | null>(null);
   lastConv.current = null;
@@ -192,12 +188,6 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
                 </div>
               );
             })}
-          </div>
-        ))}
-        {convs.filter((c) => !c.is_closed).map((c) => (
-          <div key={c.id} className="my-2 flex justify-end gap-2 text-xs">
-            <Button onClick={() => closeConversation(c.id)}>Закрыть</Button>
-            <span className="self-center text-green-600">Беседа № {c.number}</span>
           </div>
         ))}
         <div ref={bottom} />

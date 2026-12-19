@@ -17,7 +17,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
 
   const [{ data: menuRow }, imbox, { data: sec }] = await Promise.all([
     supabase.from('left_menu_settings').select('items').eq('role', refs.me.role).maybeSingle(),
-    supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true).eq('is_closed', false),
+    supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true),
     supabase.from('account_settings').select('ip_whitelist_enabled, ip_whitelist').eq('id', 1).maybeSingle(),
   ]);
   // Безопасность → белый список IP: тізімде жоқ IP-ден кіру бұғатталады

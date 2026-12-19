@@ -30,7 +30,7 @@ interface F {
 }
 const MSG_NAME: Record<string, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', instagram: 'Instagram', viber: 'Viber', vk: 'VK', avito: 'Avito' };
 const PRESETS: [F['preset'], string][] = [
-  ['open', 'Открытые беседы'],
+  ['open', 'Все чаты'],
   ['needs_reply', 'Требует ответа'],
   ['mine', 'Где я ответственный'],
   ['subscribed', 'Где я подписан'],
@@ -43,7 +43,7 @@ const daysAgo = (v: string) => { const d = Math.floor((Date.now() - new Date(v).
 
 export function ImboxView() {
   const refs = useRefs();
-  const [filter, setFilter] = useState<F>({ preset: 'open', status: 'open', sort: 'new' });
+  const [filter, setFilter] = useState<F>({ preset: 'open', status: 'all', sort: 'new' });
   const [list, setList] = useState<Conv[]>([]);
   const [total, setTotal] = useState(0);
   const [sel, setSel] = useState<Conv | null>(null);
@@ -51,17 +51,13 @@ export function ImboxView() {
   const [labels, setLabels] = useState<{ label: string; messenger: string | null; channel_id: number }[]>([]);
   const [fOpen, setFOpen] = useState(false);
   const [mute, setMute] = useState(false);
-  const [bulk, setBulk] = useState(false);
-  const [checked, setChecked] = useState<number[]>([]);
   const [favs, setFavs] = useState<number[]>([]);
   const fRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     const supabase = sb();
     let q = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
-    const st = filter.preset === 'open' ? 'open' : filter.status ?? 'all';
-    if (st === 'open') q = q.eq('is_closed', false);
-    if (st === 'closed') q = q.eq('is_closed', true);
+    // «Открытые / Закрытые» жоқ — барлық чат бір тізімде
     if (filter.preset === 'needs_reply' || filter.reply?.includes('needs')) q = q.eq('needs_reply', true);
     if (filter.reply?.length === 1 && filter.reply[0] === 'no') q = q.eq('needs_reply', false);
     if (filter.number) q = q.eq('id', Number(filter.number.replace(/\D/g, '')) || 0);
@@ -153,11 +149,6 @@ export function ImboxView() {
     else await supabase.from('conversation_favorites').insert({ conversation_id: id, user_id: refs.me.id });
     load();
   }
-  async function bulkClose() {
-    await sb().from('conversations').update({ is_closed: true, closed_at: new Date().toISOString(), needs_reply: false }).in('id', checked);
-    setChecked([]);
-    load();
-  }
   async function createLeadFor(c: Conv) {
     const pipe = channels.find((x) => x.id === c.channel_id)?.pipeline_id ?? refs.pipelines.find((p) => p.is_main)?.id;
     const stage = refs.stagesOf(pipe ?? 0).find((s) => s.kind === 'open');
@@ -182,7 +173,6 @@ export function ImboxView() {
             {(close) => (
               <>
                 <MenuItem onClick={() => { setMute(!mute); close(); }}>{mute ? 'Включить звук' : 'Отключить звук'}</MenuItem>
-                <MenuItem onClick={() => { setBulk(!bulk); close(); }}>{bulk ? '✓ ' : ''}Массовые действия</MenuItem>
                 <div className="px-4 py-1 text-xs text-amo-muted">Сортировка</div>
                 {([['new', 'Сначала новые'], ['unanswered', 'Неотвеченные'], ['favorites', 'Избранные']] as [F['sort'], string][]).map(([k, l]) => (
                   <MenuItem key={k} onClick={() => { setFilter({ ...filter, sort: k }); close(); }}>{filter.sort === k ? '✓ ' : ''}{l}</MenuItem>
@@ -194,7 +184,7 @@ export function ImboxView() {
             <div className="absolute left-0 top-12 z-40 flex w-[min(560px,calc(100vw-75px))] rounded-b border bg-white shadow-xl">
               <div className="w-36 shrink-0 border-r py-2 sm:w-48">
                 {PRESETS.map(([k, l]) => (
-                  <button key={k} onClick={() => { setFilter({ preset: k, status: k === 'open' ? 'open' : 'all', sort: filter.sort }); setFOpen(false); }} className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-50', filter.preset === k && 'font-semibold text-amo-blue')}>
+                  <button key={k} onClick={() => { setFilter({ preset: k, status: 'all', sort: filter.sort }); setFOpen(false); }} className={clsx('block w-full px-4 py-2 text-left text-sm hover:bg-gray-50', filter.preset === k && 'font-semibold text-amo-blue')}>
                     {l}
                   </button>
                 ))}
@@ -203,7 +193,6 @@ export function ImboxView() {
                 <Input placeholder="Номер беседы" value={filter.number ?? ''} onChange={(e) => setFilter({ ...filter, number: e.target.value })} />
                 <Select value={filter.period ?? ''} onChange={(e) => setFilter({ ...filter, period: e.target.value || undefined })} placeholder="За все время" options={PERIOD_OPTIONS} />
                 <MultiSelect placeholder="Воронки, этапы" options={refs.stages.map((s) => [s.id, `${refs.pipeline(s.pipeline_id)?.name}: ${s.name}`])} value={filter.stageIds ?? []} onChange={(v) => setFilter({ ...filter, stageIds: v })} />
-                <Select value={filter.status ?? 'all'} onChange={(e) => setFilter({ ...filter, status: e.target.value as F['status'] })} options={[['all', 'Все беседы'], ['open', 'Открытые'], ['closed', 'Закрытые']]} />
                 <MultiSelect placeholder="Статус отвеченности" options={[['no', 'Не требует ответа'], ['needs', 'Требует ответа']]} value={filter.reply ?? []} onChange={(v) => setFilter({ ...filter, reply: v })} />
                 <MultiSelect
                   placeholder="Каналы"
@@ -222,18 +211,9 @@ export function ImboxView() {
             </div>
           )}
         </div>
-        {bulk && checked.length > 0 && (
-          <div className="flex items-center gap-3 border-b bg-blue-50 px-4 py-2 text-sm">
-            Выбрано {checked.length}
-            <button className="link" onClick={bulkClose}>Закрыть беседы</button>
-          </div>
-        )}
         <div className="flex-1 overflow-y-auto">
           {list.map((c) => (
             <div key={c.id} onClick={() => setSel(c)} className={clsx('flex cursor-pointer gap-2.5 border-b px-3 py-2 text-[13px]', sel?.id === c.id ? 'bg-amo-blue text-white' : 'hover:bg-gray-50')}>
-              {bulk && (
-                <input type="checkbox" checked={checked.includes(c.id)} onClick={(e) => e.stopPropagation()} onChange={() => setChecked((x) => (x.includes(c.id) ? x.filter((y) => y !== c.id) : [...x, c.id]))} />
-              )}
               <div className="relative h-9 w-9 shrink-0">
                 <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={36} url={c.avatar_url} />
                 <span className="absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-amo-panel">

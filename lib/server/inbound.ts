@@ -209,8 +209,8 @@ export async function handleInbound(m: InboundMessage) {
       .single();
     conv = data;
     isNew = true;
-  } else if (conv.is_closed) {
-    // Жабық беседаға жаңа хабар: сделка жабық болса — жаңа сделка
+  } else {
+    // Беседаны қолмен жабу жоқ: сделка жабық (Успешно / Отказ) немесе өшірілген болса — клиенттің жаңа хабары жаңа сделка ашады
     const { data: lead } = conv.lead_id ? await admin.from('leads').select('stage_id, deleted_at').eq('id', conv.lead_id).single() : { data: null };
     const { data: st } = lead ? await admin.from('stages').select('kind').eq('id', lead.stage_id).single() : { data: null };
     if (!lead || lead.deleted_at || st?.kind === 'won' || st?.kind === 'lost') {
