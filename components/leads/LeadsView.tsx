@@ -104,6 +104,19 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     else loadList(0);
   }, [mode, loadKanban, loadList]);
 
+  // Карточка басқа бағанға ауысқанда элемент қайта құрылады да, onDragEnd шықпай қалады —
+  // сондықтан төменгі «Удалить / Закрыто / Успешно» панелі қалып қоймауы үшін жалпы тыңдаушы
+  useEffect(() => {
+    if (dragId === null) return;
+    const clear = () => setDragId(null);
+    window.addEventListener('dragend', clear);
+    window.addEventListener('drop', clear);
+    return () => {
+      window.removeEventListener('dragend', clear);
+      window.removeEventListener('drop', clear);
+    };
+  }, [dragId]);
+
   // Realtime: басқа менеджер сделканы жылжытса — жаңарту
   useEffect(() => {
     const supabase = sb();
@@ -282,7 +295,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
               key={s.id}
               className="kanban-col flex flex-col"
               onDragOver={(e) => e.preventDefault()}
-              onDrop={() => dragId && moveLead(dragId, s.id)}
+              onDrop={() => { const id = dragId; setDragId(null); if (id) moveLead(id, s.id); }}
             >
               <div className="pb-2 text-center">
                 <div className="truncate text-xs font-bold uppercase tracking-wide">{s.name}</div>
@@ -343,16 +356,16 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           ))}
           {dragId && (
             <div className="fixed bottom-0 left-[65px] right-0 z-40 flex h-20 text-sm font-bold uppercase text-white">
-              <div className="flex flex-1 items-center justify-center bg-gray-500" onDragOver={(e) => e.preventDefault()} onDrop={() => deleteLead(dragId)}>
+              <div className="flex flex-1 items-center justify-center bg-gray-500" onDragOver={(e) => e.preventDefault()} onDrop={() => { const id = dragId; setDragId(null); deleteLead(id); }}>
                 Удалить
               </div>
               {stages.filter((s) => s.kind === 'lost').map((s) => (
-                <div key={s.id} className="flex flex-1 items-center justify-center bg-red-400" onDragOver={(e) => e.preventDefault()} onDrop={() => moveLead(dragId, s.id)}>
+                <div key={s.id} className="flex flex-1 items-center justify-center bg-red-400" onDragOver={(e) => e.preventDefault()} onDrop={() => { const id = dragId; setDragId(null); moveLead(id, s.id); }}>
                   {s.name}
                 </div>
               ))}
               {stages.filter((s) => s.kind === 'won').map((s) => (
-                <div key={s.id} className="flex flex-1 items-center justify-center bg-lime-500" onDragOver={(e) => e.preventDefault()} onDrop={() => moveLead(dragId, s.id)}>
+                <div key={s.id} className="flex flex-1 items-center justify-center bg-lime-500" onDragOver={(e) => e.preventDefault()} onDrop={() => { const id = dragId; setDragId(null); moveLead(id, s.id); }}>
                   {s.name}
                 </div>
               ))}
