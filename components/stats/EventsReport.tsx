@@ -105,7 +105,7 @@ export function EventsReport() {
           🔍 Фильтр: {PRESETS.find(([k]) => k === preset)?.[1]} <span className="ml-4 text-sm font-normal text-amo-muted">{total} событий</span>
         </button>
       }
-      actions={<Button onClick={exportCsv}>Экспорт</Button>}
+      actions={refs.scope('lead', 'export') !== 'none' ? <Button onClick={exportCsv}>Экспорт</Button> : undefined}
     >
       {panel && (
         <div className="mb-4 flex rounded border bg-white">

@@ -253,12 +253,12 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
                   {entity === 'contact' && <MenuItem onClick={() => { navigator.clipboard.writeText(rec.name); close(); }}>Скопировать имя</MenuItem>}
                   <MenuItem onClick={() => { close(); window.print(); }}>Печать</MenuItem>
                   <MenuItem onClick={() => { close(); setTagDraft(tags.join(', ')); setTagEdit(true); }}>Управление тегами</MenuItem>
-                  <MenuItem onClick={() => { close(); exportOne(); }}>Экспорт</MenuItem>
-                  {rec.deleted_at ? (
+                  {(entity === 'company' || refs.scope(entity, 'export') !== 'none') && <MenuItem onClick={() => { close(); exportOne(); }}>Экспорт</MenuItem>}
+                  {(entity === 'company' || refs.scope(entity, 'delete') !== 'none') && (rec.deleted_at ? (
                     <MenuItem onClick={() => { close(); restore(); }}>Восстановить</MenuItem>
                   ) : (
                     <MenuItem danger onClick={() => { close(); remove(); }}>Удалить</MenuItem>
-                  )}
+                  ))}
                 </>
               )}
             </Dropdown>

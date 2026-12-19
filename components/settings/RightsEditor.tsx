@@ -26,6 +26,7 @@ const LEVELS: [Scope, string, string][] = [
   ['all', 'Разрешено', '#8bc34a'],
 ];
 export const EXTRA_RIGHTS: [string, string][] = [
+  ['imbox_all', 'Доступ ко всем чатам (иначе — только чаты своих сделок)'],
   ['mail', 'Доступ к почте'],
   ['files', 'Доступ к файлам'],
   ['import', 'Доступ к импорту'],

@@ -1,6 +1,7 @@
 'use client';
 import { createContext, useContext, useMemo } from 'react';
 import type { Refs } from '@/lib/refs';
+import { extraOn, scopeOf } from '@/lib/rights';
 
 function build(v: Refs) {
   const userName = (id?: string | null) => v.profiles.find((p) => p.id === id)?.full_name ?? '—';
@@ -9,7 +10,11 @@ function build(v: Refs) {
   const stagesOf = (pipelineId: number) =>
     v.stages.filter((s) => s.pipeline_id === pipelineId).sort((a, b) => a.sort - b.sort);
   const fieldsOf = (entity: string) => v.fields.filter((f) => f.entity === entity).sort((a, b) => a.sort - b.sort);
-  return { ...v, userName, stage, pipeline, stagesOf, fieldsOf };
+  /** Қосымша құқық (аналитика, импорт, файлдар, массовые действия…) */
+  const can = (key: string) => extraOn(v.rights, key);
+  /** Сделка/контакт әрекетінің аумағы: all | group | own | none */
+  const scope = (entity: 'lead' | 'contact', action: 'add' | 'view' | 'edit' | 'delete' | 'export') => scopeOf(v.rights, entity, action);
+  return { ...v, userName, stage, pipeline, stagesOf, fieldsOf, can, scope };
 }
 
 type Full = ReturnType<typeof build>;

@@ -19,10 +19,8 @@ const PAGE = 50;
 type Kind = 'contact' | 'company' | 'all';
 
 export function ListsMenu({ current }: { current: string }) {
-  const items: [string, string][] = [
-    ['/contacts', 'Контакты'],
-    ['/files', 'Файлы'],
-  ];
+  const { can } = useRefs();
+  const items: [string, string][] = [['/contacts', 'Контакты'], ...(can('files') ? [['/files', 'Файлы'] as [string, string]] : [])];
   return (
     <Dropdown align="left" trigger={<button className="text-base font-bold uppercase tracking-wide">{items.find(([h]) => h === current)?.[1]} ▾</button>}>
       {items.map(([h, l]) => (
@@ -128,9 +126,9 @@ export function ListsView({ kind }: { kind: Kind }) {
             {(close) => (
               <>
                 <MenuItem onClick={() => { close(); window.print(); }}>Печать</MenuItem>
-                <MenuItem onClick={() => { close(); exportCsv(); }}>Экспорт</MenuItem>
+                {refs.scope('contact', 'export') !== 'none' && <MenuItem onClick={() => { close(); exportCsv(); }}>Экспорт</MenuItem>}
                 <MenuItem onClick={() => { close(); setSettings(true); }}>Настройки таблицы</MenuItem>
-                <MenuItem onClick={() => { close(); router.push('/import'); }}>Импорт</MenuItem>
+                {refs.can('import') && <MenuItem onClick={() => { close(); router.push('/import'); }}>Импорт</MenuItem>}
                 <MenuItem onClick={() => { close(); router.push('/contacts/duplicates'); }}>Поиск дублей</MenuItem>
               </>
             )}

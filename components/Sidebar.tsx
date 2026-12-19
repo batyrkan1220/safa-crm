@@ -24,7 +24,7 @@ const NAV = [
 export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox: number } }) {
   const path = usePathname();
   const router = useRouter();
-  const { me } = useRefs();
+  const { me, can } = useRefs();
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState<{ id: number; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string }[]>([]);
   const [accOpen, setAccOpen] = useState(false);
@@ -155,7 +155,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
         )}
       </div>
       <nav className="flex-1 overflow-y-auto">
-        {NAV.filter((n) => menu.includes(n.key)).map(({ key, href, label, Icon, match }) => {
+        {NAV.filter((n) => menu.includes(n.key) && (n.key !== 'stats' || can('analytics'))).map(({ key, href, label, Icon, match }) => {
           const active = (match ?? [href]).some((m) => path.startsWith(m));
           const count = key === 'imbox' ? imboxCount : 0;
           return (

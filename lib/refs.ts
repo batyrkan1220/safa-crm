@@ -1,3 +1,4 @@
+import type { MyRights } from './rights';
 import type { CustomField, FieldGroup, Pipeline, Profile, RoleDef, Stage, TaskType, UserGroup, Tag } from './types';
 
 export interface Refs {
@@ -14,11 +15,13 @@ export interface Refs {
   sources: { id: number; name: string; kind: string }[];
   lossReasons: { id: number; name: string }[];
   account: { name: string; currency: string; timezone: string };
+  /** Менің нақты құқықтарым (my_rights RPC) */
+  rights: MyRights | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
-  const [profiles, groups, roles, pipelines, stages, fields, fieldGroups, taskTypes, tags, sources, lossReasons, account] =
+  const [profiles, groups, roles, pipelines, stages, fields, fieldGroups, taskTypes, tags, sources, lossReasons, account, myRights] =
     await Promise.all([
       supabase.from('profiles').select('*').order('full_name'),
       supabase.from('user_groups').select('*').order('sort'),
@@ -32,6 +35,7 @@ export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
       supabase.from('lead_sources').select('*').order('id'),
       supabase.from('loss_reasons').select('*').order('sort'),
       supabase.from('account_settings').select('*').eq('id', 1).maybeSingle(),
+      supabase.rpc('my_rights'),
     ]);
   const allProfiles: Profile[] = profiles.data ?? [];
   const me =
@@ -56,5 +60,6 @@ export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
       currency: account.data?.currency === 'KZT' || !account.data ? '₸' : account.data.currency,
       timezone: account.data?.timezone ?? 'Asia/Almaty',
     },
+    rights: (myRights?.data as MyRights) ?? null,
   };
 }

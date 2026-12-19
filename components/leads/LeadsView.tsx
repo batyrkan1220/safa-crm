@@ -437,12 +437,12 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             {(close) => (
               <>
                 <MenuItem onClick={() => { close(); setPickOpen(true); }}>☐ Выбрать сделки (30 / 50 / 100 / все)</MenuItem>
-                <MenuItem onClick={() => { close(); exportCsv(); }}>Экспорт</MenuItem>
+                {refs.scope('lead', 'export') !== 'none' && <MenuItem onClick={() => { close(); exportCsv(); }}>Экспорт</MenuItem>}
                 <MenuItem onClick={() => { close(); window.print(); }}>Печать</MenuItem>
                 {mode === 'list' && <MenuItem onClick={() => { close(); setTableSettings(true); }}>Настройки таблицы</MenuItem>}
                 {mode === 'kanban' && <MenuItem onClick={() => { close(); setCardCfgOpen(true); }}>Вид карточки</MenuItem>}
                 <MenuItem onClick={() => { close(); router.push('/leads/duplicates'); }}>Поиск дублей</MenuItem>
-                <MenuItem onClick={() => { close(); router.push('/import'); }}>Импорт</MenuItem>
+                {refs.can('import') && <MenuItem onClick={() => { close(); router.push('/import'); }}>Импорт</MenuItem>}
               </>
             )}
           </Dropdown>

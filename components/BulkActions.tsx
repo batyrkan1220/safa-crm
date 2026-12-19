@@ -194,17 +194,17 @@ export function BulkActions({
 
   return (
     <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto whitespace-nowrap">
-      {btn('resp', '⟳ Сменить ответственного')}
-      {entity === 'lead' && btn('stage', '◑ Сменить этап')}
-      {btn('field', '✎ Изменить поле')}
-      {btn('tags', '# Теги')}
-      {entity !== 'company' && btn('message', '✉ Написать в мессенджеры')}
-      {onExport && (
+      {refs.can('bulk_responsible') && btn('resp', '⟳ Сменить ответственного')}
+      {entity === 'lead' && refs.can('bulk_stage') && btn('stage', '◑ Сменить этап')}
+      {refs.can('bulk_field') && btn('field', '✎ Изменить поле')}
+      {refs.can('bulk_tags') && btn('tags', '# Теги')}
+      {entity !== 'company' && refs.can('bulk_message') && btn('message', '✉ Написать в мессенджеры')}
+      {onExport && refs.scope(entity === 'contact' ? 'contact' : 'lead', 'export') !== 'none' && (
         <button onClick={onExport} title="Экспорт" className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amo-border bg-amo-panel px-2.5 py-1.5 text-[13px] font-medium text-amo-text transition hover:border-amo-blue hover:text-amo-link">
           <span className="text-[15px] leading-none">⤓</span><span className="hidden md:inline">Экспорт</span>
         </button>
       )}
-      {btn('delete', '🗑 Удалить', true)}
+      {refs.can('bulk_delete') && refs.scope(entity === 'contact' ? 'contact' : 'lead', 'delete') !== 'none' && btn('delete', '🗑 Удалить', true)}
 
       <Modal open={kind !== null} onClose={() => setKind(null)} title={
           <span className="flex items-center gap-2">
