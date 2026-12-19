@@ -74,3 +74,7 @@ html.theme-dark .bg-transparent { color: inherit; }
 }
 @keyframes stripes { from { background-position: 14px 0; } to { background-position: 0 0; } }
 @keyframes indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+
+/* Кіру беті әрқашан ашық түсте (қараңғы тақырып ережелері әсер етпесін) */
+html.theme-dark .auth-light input { background-color: #fff !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+html.theme-dark .auth-light input:focus { border-color: rgb(var(--amo-blue, 59 130 246)) !important; }

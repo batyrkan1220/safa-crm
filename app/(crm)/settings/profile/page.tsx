@@ -1,4 +1,5 @@
-import { ProfileSettings } from '@/components/settings/MiscSettings';
+import { ProfilePage } from '@/components/profile/ProfilePage';
+
 export default function Page() {
-  return <ProfileSettings />;
+  return <ProfilePage />;
 }
