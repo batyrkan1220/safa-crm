@@ -244,7 +244,13 @@ export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: strin
     const { step, key } = menu;
     setGraph((g) => {
       const steps = { ...g.steps, [s.id]: s };
-      const pos = { ...(g.pos ?? {}), [s.id]: { x: Math.round(menu.x + 40), y: Math.round(Math.max(0, menu.y - 30)) } };
+      // Жаңа блок көз блоктың оң жағына, басқа блоктардың үстіне түспейтіндей орналасады
+      const src = step === '_start' ? (g.pos?._start ?? { x: 60, y: 300 }) : (g.pos?.[step] ?? { x: 400, y: 80 });
+      const x = Math.round(src.x + (step === '_start' ? 260 : NODE_W + 90));
+      let y = Math.round(Math.max(0, menu.y - 30));
+      const busy = (yy: number) => Object.entries(g.pos ?? {}).some(([k, p]) => !k.startsWith('_') && Math.abs(p.x - x) < NODE_W + 20 && Math.abs(p.y - yy) < 300);
+      for (let i = 0; i < 20 && busy(y); i++) y += 120;
+      const pos = { ...(g.pos ?? {}), [s.id]: { x, y } };
       if (step === '_start') return { ...g, steps, pos, start: s.id };
       return { ...g, steps: { ...steps, [step]: setOutput(steps[step], key, s.id) }, pos };
     });
@@ -384,7 +390,7 @@ export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: strin
           value={bot.name}
           onChange={(e) => patch((b) => ({ ...b, name: e.target.value }))}
           disabled={!isAdmin}
-          className="min-w-0 max-w-sm flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-base font-bold uppercase tracking-wide outline-none hover:border-amo-border focus:border-amo-blue"
+          className="w-[min(420px,40vw)] min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-base font-bold uppercase tracking-wide outline-none hover:border-amo-border focus:border-amo-blue"
         />
         {dirty && <span className="text-xs text-amber-500">● не сохранено</span>}
         <div className="flex-1" />
@@ -445,7 +451,7 @@ export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: strin
           </div>
 
           {/* Запуск бота */}
-          <div className="absolute flex items-center gap-3 rounded-lg border border-green-500/60 bg-green-500/10 px-4 py-2 text-sm font-semibold text-green-500 shadow" style={{ left: startPos.x, top: startPos.y }}>
+          <div className="absolute flex items-center gap-3 whitespace-nowrap rounded-lg border border-green-500/60 bg-green-500/10 px-4 py-2 text-sm font-semibold text-green-500 shadow" style={{ left: startPos.x, top: startPos.y }}>
             <span data-drag="_start" className="cursor-move">▶ Запуск бота</span>
             <Handle step="_start" okey="start" target={g.start} />
           </div>

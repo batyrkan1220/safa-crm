@@ -248,6 +248,8 @@ export async function advance(graph: Graph, state: RunState, ev: BotEvent, io: B
         const b = matchButton(ev.text, s.buttons);
         if (b) {
           io.log(`Выбрана кнопка «${b.text}»`);
+          // {{reply}} және шарттар үшін — клиент «1» жазса да, батырма мәтіні
+          reply = b.text.trim();
           cur = b.next;
         } else cur = s.other ?? null;
         if (!b && !s.other) io.log('Ответ не совпал с кнопками — «Другой ответ» не настроен, бот завершён');
