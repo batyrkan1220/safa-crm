@@ -109,7 +109,7 @@ export async function runPendingJobs(limit = 100) {
         // Жаңа Salesbot (блок-схема): триггер / «/Бот» / автоматтандыру арқылы іске қосу
         if (job.step_index === -1 || job.salesbot.graph?.start) {
           const { startRun } = await import('./salesbot');
-          await startRun({ botId: job.salesbot_id, leadId: job.lead_id, trigger: job.automation_id ? 'automation' : 'trigger' });
+          await startRun({ botId: job.salesbot_id, leadId: job.lead_id, trigger: job.automation_id ? 'automation' : 'trigger', triggerId: job.bot_trigger ?? null });
         } else await runSalesbot(admin, job);
       } else if (job.automation) {
         const a = job.automation;
@@ -123,7 +123,12 @@ export async function runPendingJobs(limit = 100) {
           // Этаптан шығып кетсе — орындамаймыз
           if (!a.stage_id || lead.stage_id === a.stage_id || ['on_responsible_change'].includes(a.trigger)) {
             if (a.action === 'salesbot') {
-              await admin.from('automation_jobs').insert({ salesbot_id: a.params.salesbot_id, lead_id: job.lead_id, step_index: 0 });
+              // Бот бірден іске қосылады (екінші кезексіз)
+              const { data: sbot } = await admin.from('salesbots').select('graph').eq('id', a.params.salesbot_id).maybeSingle();
+              if ((sbot as any)?.graph?.start) {
+                const { startRun } = await import('./salesbot');
+                await startRun({ botId: Number(a.params.salesbot_id), leadId: job.lead_id, trigger: 'automation' });
+              } else await admin.from('automation_jobs').insert({ salesbot_id: a.params.salesbot_id, lead_id: job.lead_id, step_index: 0 });
             } else {
               await runAction(admin, a.action, a.params, job.lead_id, actionName(a.action));
             }

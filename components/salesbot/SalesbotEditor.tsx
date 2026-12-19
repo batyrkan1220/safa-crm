@@ -58,7 +58,7 @@ function fromLegacy(steps: any[]): Graph {
 
 interface BotDraft { id?: number; name: string; is_active: boolean; graph: Graph; triggers: Trigger[]; hours: Hours; keep_unread: boolean }
 
-export function SalesbotEditor({ id, tpl }: { id: string; tpl?: string }) {
+export function SalesbotEditor({ id, tpl, stage, ev }: { id: string; tpl?: string; stage?: string; ev?: string }) {
   const refs = useRefs();
   const router = useRouter();
   const isAdmin = refs.me.role === 'admin';
@@ -84,11 +84,14 @@ export function SalesbotEditor({ id, tpl }: { id: string; tpl?: string }) {
       setLabels([...new Set<string>((convs ?? []).map((c: any) => String(c.channel_label)))]);
       if (id === 'new') {
         const t = TEMPLATES.find((x) => x.key === tpl) ?? TEMPLATES[0];
+        // Воронка баптауынан «Создать нового бота»: сол этаптың триггері бірден қосылады
+        const st = stage ? refs.stage(Number(stage)) : undefined;
+        const extra: Trigger[] = st ? [{ id: uid(), type: (ev as Trigger['type']) || 'stage_enter', pipeline_id: st.pipeline_id, stage_id: st.id }] : [];
         setBot({
           name: t.key === 'empty' ? `Salesbot #${(bots?.length ?? 0) + 1}` : t.title,
           is_active: true,
           graph: JSON.parse(JSON.stringify(t.graph)),
-          triggers: JSON.parse(JSON.stringify(t.triggers)),
+          triggers: [...JSON.parse(JSON.stringify(t.triggers)), ...extra],
           hours: t.hours ?? { mode: 'always' },
           keep_unread: false,
         });
@@ -109,7 +112,7 @@ export function SalesbotEditor({ id, tpl }: { id: string; tpl?: string }) {
       });
       if (legacy && data.steps?.length) setDirty(true);
     })();
-  }, [id, tpl]);
+  }, [id, tpl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!dirty) return;

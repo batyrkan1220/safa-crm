@@ -7,7 +7,7 @@ import { sbAdmin } from '../supabase/admin';
 import { sendToConversation } from './channels';
 import { pickResponsible } from './inbound';
 import { logServerError } from './errors';
-import { advance, fillVars, inHours, ACTION_LABEL, type BotEvent, type BotIO, type Graph, type LeadCtx, type Trigger } from '../bots/engine';
+import { advance, checkCond, fillVars, inHours, ACTION_LABEL, type BotEvent, type BotIO, type Graph, type LeadCtx, type Trigger } from '../bots/engine';
 
 type Admin = ReturnType<typeof sbAdmin>;
 const ACTIVE = ['running', 'waiting', 'sleeping'];
@@ -177,7 +177,7 @@ async function step(admin: Admin, run: any, bot: any, ev: BotEvent) {
 }
 
 /** Ботты сделкада іске қосу */
-export async function startRun(o: { botId: number; leadId: number; convId?: number | null; trigger: string; userId?: string | null; ignoreHours?: boolean; chained?: boolean }) {
+export async function startRun(o: { botId: number; leadId: number; convId?: number | null; trigger: string; triggerId?: string | null; userId?: string | null; ignoreHours?: boolean; chained?: boolean }) {
   const admin = sbAdmin();
   const { data: bot } = await admin.from('salesbots').select('*').eq('id', o.botId).maybeSingle();
   if (!bot) return { ok: false, error: 'Бот не найден' };
@@ -187,6 +187,12 @@ export async function startRun(o: { botId: number; leadId: number; convId?: numb
   const { data: lead } = await admin.from('leads').select('id, deleted_at').eq('id', o.leadId).maybeSingle();
   if (!lead || (lead as any).deleted_at) return { ok: false, error: 'Сделка не найдена' };
   if (!o.ignoreHours && !inHours((bot as any).hours, new Date(), await timezone(admin))) return { ok: false, error: 'Вне рабочего времени бота' };
+  // Триггер шарттары: «Для всех сделок, у которых …»
+  const trig = o.triggerId ? ((bot as any).triggers ?? []).find((t: Trigger) => t.id === o.triggerId) : null;
+  if (trig?.conds?.length) {
+    const ctx = await leadCtx(admin, o.leadId, o.convId ?? null);
+    if (!trig.conds.every((c: any) => checkCond(c, ctx))) return { ok: false, error: 'Условия триггера не выполнены' };
+  }
 
   // Бір бот бір сделкада қатарынан екі рет іске қосылмасын (цикл қорғанысы)
   const { data: recent } = await admin
@@ -298,10 +304,10 @@ export async function botsOnIncoming(conv: any, isNew: boolean, text: string) {
     if (t.type === 'conversation_created' && !isNew) continue;
     if (t.type === 'first_message_of_day' && !(await isFirstToday())) continue;
     if (t.delay_min && t.delay_min > 0) {
-      await admin.from('automation_jobs').insert({ salesbot_id: bot, lead_id: conv.lead_id, step_index: -1, run_at: new Date(Date.now() + t.delay_min * 60e3).toISOString() });
+      await admin.from('automation_jobs').insert({ salesbot_id: bot, lead_id: conv.lead_id, step_index: -1, bot_trigger: t.id, run_at: new Date(Date.now() + t.delay_min * 60e3).toISOString() });
       continue;
     }
-    const r = await startRun({ botId: bot, leadId: conv.lead_id, convId: conv.id, trigger: t.type });
+    const r = await startRun({ botId: bot, leadId: conv.lead_id, convId: conv.id, trigger: t.type, triggerId: t.id });
     if (r.ok) break; // бір хабарға бір бот
   }
 }

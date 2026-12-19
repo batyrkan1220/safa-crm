@@ -4,7 +4,9 @@ import clsx from 'clsx';
 import { Button, Modal, Select } from '../ui';
 import { MultiSelect } from '../MultiSelect';
 import { useRefs } from '../RefsProvider';
-import { TRIGGER_LABEL, uid, type Hours, type Trigger, type TriggerType } from '@/lib/bots/engine';
+import { OPS, TRIGGER_LABEL, uid, type Cond, type Hours, type Trigger, type TriggerType } from '@/lib/bots/engine';
+
+export interface BotLite { id: number; name: string; hours: Hours; keep_unread: boolean }
 
 const GROUPS: [string, TriggerType[]][] = [
   ['Триггеры по беседам (WhatsApp)', ['conversation_created', 'first_message_of_day', 'incoming_message']],
@@ -15,31 +17,82 @@ const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
 /** «Условие запуска» — amoCRM-дегідей: оқиға, воронка/этап, арна, кідіріс, жұмыс уақыты */
 export function TriggerModal({
-  trigger, hours, keepUnread, labels, onClose, onSave, onDelete,
+  trigger, hours, keepUnread, labels, onClose, onSave, onDelete, pipelineMode,
 }: {
   trigger: Trigger | null;
   hours: Hours;
   keepUnread: boolean;
   labels: string[];
   onClose: () => void;
-  onSave: (t: Trigger, hours: Hours, keepUnread: boolean) => void;
+  onSave: (t: Trigger, hours: Hours, keepUnread: boolean, extra: { botId: number | null; applyAll: boolean }) => void;
   onDelete: (id: string) => void;
+  /** Воронка баптауынан ашылғанда: этап бекітулі, бот таңдалады, «Применить ко всем сделкам» */
+  pipelineMode?: { bots: BotLite[]; botId: number | null; pipelineId: number; stageId: number; newBotHref: (t: Trigger) => string };
 }) {
   const refs = useRefs();
-  const [t, setT] = useState<Trigger>(trigger ?? { id: uid(), type: 'conversation_created', pipeline_id: refs.pipelines.find((p) => p.is_main)?.id ?? refs.pipelines[0]?.id ?? null });
+  const [t, setT] = useState<Trigger>(
+    trigger ?? (pipelineMode
+      ? { id: uid(), type: 'stage_enter', pipeline_id: pipelineMode.pipelineId, stage_id: pipelineMode.stageId }
+      : { id: uid(), type: 'conversation_created', pipeline_id: refs.pipelines.find((p) => p.is_main)?.id ?? refs.pipelines[0]?.id ?? null }),
+  );
   const [h, setH] = useState<Hours>(hours);
   const [keep, setKeep] = useState(keepUnread);
+  const [botId, setBotId] = useState<number | null>(pipelineMode?.botId ?? null);
+  const [applyAll, setApplyAll] = useState(false);
+  const conds = t.conds ?? [];
+  const setConds = (c: Cond[]) => setT({ ...t, conds: c });
+  function pickBot(id: number | null) {
+    setBotId(id);
+    const b = pipelineMode?.bots.find((x) => x.id === id);
+    if (b) { setH(b.hours ?? { mode: 'always' }); setKeep(!!b.keep_unread); }
+  }
+  const condFields: [string, string][] = [
+    ['price', 'Бюджет'], ['responsible', 'Ответственный'], ['tag', 'Тег сделки'], ['source', 'Источник сделки'],
+    ['lead.name', 'Название сделки'], ['contact.name', 'Контакт: Имя'],
+    ...refs.fieldsOf('lead').filter((f) => !f.is_stats).map((f) => [`custom.${f.code ?? f.id}`, 'Сделка: ' + f.name] as [string, string]),
+  ];
   const conv = ['conversation_created', 'incoming_message', 'first_message_of_day'].includes(t.type);
   const needStage = ['stage_enter', 'stage_create', 'stage_enter_or_create'].includes(t.type);
   const stages = t.pipeline_id ? refs.stagesOf(t.pipeline_id).filter((s) => s.kind !== 'unsorted') : [];
-  const invalid = needStage && (!t.pipeline_id || !t.stage_id);
+  const invalid = (needStage && (!t.pipeline_id || !t.stage_id)) || (!!pipelineMode && !botId);
+  const stageName = pipelineMode ? refs.stage(pipelineMode.stageId)?.name : null;
 
   return (
-    <Modal open onClose={onClose} title="Условие запуска бота" width={620}>
+    <Modal open onClose={onClose} title={pipelineMode ? `Salesbot · этап «${stageName ?? ''}»` : 'Условие запуска бота'} width={640}>
       <div className="space-y-4 text-sm">
+        <div className="rounded-lg bg-amo-bg p-3">
+          <div className="mb-2 text-amo-muted">Для всех сделок, у которых:</div>
+          {conds.map((c, i) => (
+            <div key={i} className="mb-2 flex gap-1.5">
+              <select value={c.field} onChange={(e) => setConds(conds.map((x, j) => (j === i ? { ...x, field: e.target.value, value: '' } : x)))} className="min-w-0 flex-1 rounded-md border border-amo-border bg-white px-2 py-1.5 text-sm outline-none">
+                {condFields.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+              <select value={c.op} onChange={(e) => setConds(conds.map((x, j) => (j === i ? { ...x, op: e.target.value } : x)))} className="w-32 rounded-md border border-amo-border bg-white px-2 py-1.5 text-sm outline-none">
+                {OPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+              {!['empty', 'not_empty'].includes(c.op) && (c.field === 'responsible' ? (
+                <select value={c.value ?? ''} onChange={(e) => setConds(conds.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} className="min-w-0 flex-1 rounded-md border border-amo-border bg-white px-2 py-1.5 text-sm outline-none">
+                  <option value="">—</option>
+                  {refs.profiles.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                </select>
+              ) : c.field === 'source' ? (
+                <select value={c.value ?? ''} onChange={(e) => setConds(conds.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} className="min-w-0 flex-1 rounded-md border border-amo-border bg-white px-2 py-1.5 text-sm outline-none">
+                  <option value="">—</option>
+                  {refs.sources.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              ) : (
+                <input value={c.value ?? ''} onChange={(e) => setConds(conds.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} placeholder="значение" className="min-w-0 flex-1 rounded-md border border-amo-border bg-white px-2 py-1.5 text-sm outline-none" />
+              ))}
+              <button onClick={() => setConds(conds.filter((_, j) => j !== i))} className="px-1 text-amo-muted hover:text-red-500">×</button>
+            </div>
+          ))}
+          <button onClick={() => setConds([...conds, { field: 'price', op: 'gt', value: '' }])} className="text-sm text-amo-link hover:underline">+ Добавить условие</button>
+          {!conds.length && <span className="ml-2 text-xs text-amo-muted">(без условий — для всех сделок)</span>}
+        </div>
+
         <div>
           <div className="mb-1 text-amo-muted">После события:</div>
-          <select value={t.type} onChange={(e) => setT({ ...t, type: e.target.value as TriggerType, stage_id: null })} className="w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none focus:border-amo-blue">
+          <select value={t.type} onChange={(e) => setT({ ...t, type: e.target.value as TriggerType, stage_id: pipelineMode ? pipelineMode.stageId : null })} className="w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none focus:border-amo-blue">
             {GROUPS.map(([g, types]) => (
               <optgroup key={g} label={g}>
                 {types.map((x) => <option key={x} value={x}>{TRIGGER_LABEL[x]}</option>)}
@@ -49,7 +102,7 @@ export function TriggerModal({
           {t.type === 'incoming_message' && <div className="mt-1 text-xs text-amo-muted">Если бот уже ждёт ответа клиента в этой сделке — сообщение уйдёт ему, новый запуск не произойдёт.</div>}
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2">
+        {!pipelineMode && <div className="grid gap-2 sm:grid-cols-2">
           <div>
             <div className="mb-1 text-amo-muted">Воронка {conv && <span className="text-xs">(необязательно)</span>}</div>
             <Select
@@ -69,7 +122,7 @@ export function TriggerModal({
               options={stages.map((s) => [s.id, s.name])}
             />
           </div>
-        </div>
+        </div>}
 
         {conv && labels.length > 0 && (
           <div>
@@ -120,9 +173,31 @@ export function TriggerModal({
           </label>
         </div>
 
-        {invalid && <div className="text-xs text-red-500">Выберите воронку и этап.</div>}
+        {pipelineMode && (
+          <div className="rounded-lg border border-amo-blue/40 bg-amo-blue/5 p-3">
+            <div className="mb-1 font-semibold">Salesbot</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select value={botId ?? ''} onChange={(e) => pickBot(Number(e.target.value) || null)} className="min-w-0 flex-1 rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none">
+                <option value="">Бот не выбран</option>
+                {pipelineMode.bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <span className="text-amo-muted">или</span>
+              <a href={pipelineMode.newBotHref(t)} target="_blank" rel="noreferrer" className="rounded-md border border-amo-blue px-3 py-1.5 text-amo-link hover:bg-amo-blue/10">+ Создать нового бота</a>
+            </div>
+            <div className="mt-1 text-xs text-amo-muted">Новый бот откроется в соседней вкладке, триггер этого этапа уже будет в нём — сохраните бота там.</div>
+            <label className="mt-3 flex items-start gap-2">
+              <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} className="mt-0.5 accent-amo-blue" />
+              <span>
+                Применить триггер ко всем сделкам в текущей стадии воронки
+                <span className="block text-xs text-amo-muted">Бот сразу запустится во всех сделках, которые сейчас в этапе «{stageName}». Клиентам уйдут сообщения бота.</span>
+              </span>
+            </label>
+          </div>
+        )}
+
+        {invalid && <div className="text-xs text-red-500">{pipelineMode && !botId ? 'Выберите бота.' : 'Выберите воронку и этап.'}</div>}
         <div className="flex gap-2">
-          <Button variant="primary" disabled={invalid} onClick={() => onSave(t, h, keep)}>Готово</Button>
+          <Button variant="primary" disabled={invalid} onClick={() => onSave(t, h, keep, { botId, applyAll })}>Готово</Button>
           <Button variant="ghost" onClick={onClose}>Отменить</Button>
           {trigger && <Button variant="ghost" className="ml-auto text-red-500" onClick={() => onDelete(trigger.id)}>Удалить триггер</Button>}
         </div>

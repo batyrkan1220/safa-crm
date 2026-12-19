@@ -342,6 +342,8 @@ export interface Trigger {
   /** Тек осы нөмірлерден келген чаттар (channel_label); бос — барлығы */
   channels?: string[];
   delay_min?: number;
+  /** «Для всех сделок, у которых»: барлығы орындалса ғана іске қосылады */
+  conds?: Cond[];
 }
 
 export interface Hours { mode: 'always' | 'custom'; days?: number[]; from?: string; to?: string }

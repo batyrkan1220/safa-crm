@@ -13,6 +13,20 @@ import { useRefs } from '../RefsProvider';
 import { AdminOnly } from './SettingsShell';
 import { Button, Checkbox, Input, Modal, Select, Textarea, Toggle, useToast } from '../ui';
 import { IconRobot } from '../icons';
+import { TriggerModal, type BotLite } from '../salesbot/TriggerModal';
+import type { Trigger } from '@/lib/bots/engine';
+
+/** Воронкадағы Salesbot карточкасындағы қысқа атаулар */
+const BOT_TRIG: Record<string, string> = {
+  stage_enter: 'После перехода в этап',
+  stage_create: 'После создания в этапе',
+  stage_enter_or_create: 'После перехода или создания в этапе',
+  responsible_change: 'При смене ответственного',
+  conversation_created: 'При создании беседы',
+  first_message_of_day: 'Первое сообщение за день',
+  incoming_message: 'Каждое входящее сообщение',
+};
+type BotRow = BotLite & { is_active: boolean; triggers: Trigger[] };
 
 
 export const TRIGGERS: { group: string; items: [string, string][] }[] = [
@@ -45,7 +59,9 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
   const [stages, setStages] = useState<DraftStage[]>([]);
   const [dirty, setDirty] = useState(false);
   const [autos, setAutos] = useState<Automation[]>([]);
-  const [salesbots, setSalesbots] = useState<{ id: number; name: string }[]>([]);
+  const [salesbots, setSalesbots] = useState<BotRow[]>([]);
+  // Salesbot триггері: бот.triggers ішінде сақталады (бот конструкторымен бір жерде)
+  const [botTrig, setBotTrig] = useState<{ stageId: number; botId: number | null; trigger: Trigger | null } | null>(null);
   const [editAuto, setEditAuto] = useState<Partial<Automation> | null>(null);
   const [pick, setPick] = useState<number | null | undefined>(undefined);
   const [dupOpen, setDupOpen] = useState(false);
@@ -64,7 +80,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
       supabase.from('pipelines').select('*').eq('id', pipelineId).single(),
       supabase.from('stages').select('*').eq('pipeline_id', pipelineId).order('sort'),
       supabase.from('automations').select('*').eq('pipeline_id', pipelineId).neq('action', 'create_task').order('sort'),
-      supabase.from('salesbots').select('id,name').order('name'),
+      supabase.from('salesbots').select('id,name,is_active,triggers,hours,keep_unread').order('name'),
     ]);
     setPipe(p.data);
     setStages(s.data ?? []);
@@ -76,6 +92,63 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  const loadBots = useCallback(async () => {
+    const { data } = await sb().from('salesbots').select('id,name,is_active,triggers,hours,keep_unread').order('name');
+    setSalesbots(data ?? []);
+  }, []);
+  // Жаңа бот басқа қойындыда жасалып оралғанда тізім жаңарады
+  useEffect(() => {
+    const h = () => document.visibilityState === 'visible' && loadBots();
+    document.addEventListener('visibilitychange', h);
+    return () => document.removeEventListener('visibilitychange', h);
+  }, [loadBots]);
+
+  function openBotTrig(stageId: number, botId: number | null, trigger: Trigger | null) {
+    if (stageId < 0) return toast('Сначала сохраните новый этап', true);
+    setBotTrig({ stageId, botId, trigger });
+  }
+  async function saveBotTrig(t: Trigger, hours: any, keep: boolean, extra: { botId: number | null; applyAll: boolean }) {
+    if (!botTrig || !extra.botId) return;
+    const supabase = sb();
+    // Басқа ботқа ауыстырылса — бұрынғы боттан алып тастау
+    if (botTrig.botId && botTrig.botId !== extra.botId) {
+      const prev = salesbots.find((b) => b.id === botTrig.botId);
+      if (prev) await ok(supabase.from('salesbots').update({ triggers: (prev.triggers ?? []).filter((x) => x.id !== t.id) }).eq('id', prev.id));
+    }
+    const bot = salesbots.find((b) => b.id === extra.botId);
+    const list = bot?.triggers ?? [];
+    const triggers = list.some((x) => x.id === t.id) ? list.map((x) => (x.id === t.id ? t : x)) : [...list, t];
+    try {
+      await ok(supabase.from('salesbots').update({ triggers, hours, keep_unread: keep, updated_at: new Date().toISOString() }).eq('id', extra.botId));
+    } catch { return; }
+    setBotTrig(null);
+    await loadBots();
+    if (extra.applyAll) {
+      const r = await fetch('/api/bots/apply-stage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bot_id: extra.botId, stage_id: botTrig.stageId, trigger_id: t.id }) });
+      const j = await r.json().catch(() => ({}));
+      toast(r.ok ? `Бот запущен в сделках этапа: ${j.count ?? 0}` : j.error ?? 'Не удалось применить ко всем сделкам', !r.ok);
+    } else toast('Триггер сохранён');
+  }
+  async function deleteBotTrig(tid: string) {
+    if (!botTrig?.botId) return setBotTrig(null);
+    const bot = salesbots.find((b) => b.id === botTrig.botId);
+    if (bot) await ok(sb().from('salesbots').update({ triggers: (bot.triggers ?? []).filter((x) => x.id !== tid) }).eq('id', bot.id));
+    setBotTrig(null);
+    loadBots();
+  }
+  const botCards = (stageId: number) =>
+    salesbots.flatMap((b) => (b.triggers ?? []).filter((t) => t.stage_id === stageId).map((t) => (
+      <button key={b.id + t.id} onClick={() => openBotTrig(stageId, b.id, t)} className={clsx('flex w-full items-start gap-2 rounded p-2 text-left text-xs text-white', b.is_active ? 'bg-[#3f5a9a]' : 'bg-[#3f5a9a]/50')}>
+        <IconRobot size={20} className="shrink-0" />
+        <span className="min-w-0">
+          <span className="text-white/70">{BOT_TRIG[t.type] ?? t.type}{t.delay_min ? ` (+${t.delay_min} мин)` : ''}{t.conds?.length ? ' · с условиями' : ''}</span>
+          <br />
+          <b className="break-words">Запуск Salesbot: {b.name}</b>
+          {!b.is_active && <span className="block text-white/60">бот выключен</span>}
+        </span>
+      </button>
+    )));
 
   // Сақталмаған өзгеріспен шығуды ескерту
   useEffect(() => {
@@ -285,6 +358,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
                 <div key={s.id} className="flex w-[300px] shrink-0 flex-col border-r bg-white">
                   {header(s, i)}
                   <div className="flex-1 space-y-1 overflow-y-auto p-1">
+                    {botCards(s.id)}
                     {list.map((a) => (
                       <button key={a.id} onClick={() => setEditAuto(a)} className={clsx('flex w-full items-start gap-2 rounded p-2 text-left text-xs', a.is_active ? 'bg-sky-100' : 'bg-gray-100 opacity-60')}>
                         <IconRobot size={20} className="shrink-0 text-sky-600" />
@@ -313,6 +387,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
                   <div className="mt-2 h-[3px]" style={{ background: s.color }} />
                 </div>
                 <div className="flex-1 space-y-1 p-1">
+                  {botCards(s.id)}
                   {autos.filter((a) => a.stage_id === s.id).map((a) => (
                     <button key={a.id} onClick={() => setEditAuto(a)} className="w-full rounded bg-sky-100 p-2 text-left text-xs">
                       {triggerLabel(a.trigger)}<br /><b>{actionLabel(a.action)}</b>
@@ -329,13 +404,32 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
       <Modal open={pick !== undefined} onClose={() => setPick(undefined)} title="Добавить триггер" width={720}>
         <div className="grid grid-cols-3 gap-3">
           {ACTIONS.map(([k, l, cls]) => (
-            <button key={k} onClick={() => { setEditAuto({ stage_id: pick ?? null, action: k, trigger: 'on_enter', delay_minutes: 0, conditions: [], params: {}, works: 'always', is_active: true }); setPick(undefined); }} className={clsx('flex h-28 flex-col items-center justify-center rounded text-white hover:brightness-110', cls)}>
+            <button key={k} onClick={() => { if (k === 'salesbot' && pick) { openBotTrig(pick, null, null); setPick(undefined); return; } setEditAuto({ stage_id: pick ?? null, action: k, trigger: 'on_enter', delay_minutes: 0, conditions: [], params: {}, works: 'always', is_active: true }); setPick(undefined); }} className={clsx('flex h-28 flex-col items-center justify-center rounded text-white hover:brightness-110', cls)}>
               <span className="text-3xl">{k === 'salesbot' ? '🤖' : k === 'webhook' ? 'API' : k === 'create_task' ? '⊕' : k === 'change_stage' ? '⇄' : k === 'change_responsible' ? '👥' : k === 'add_tag' ? '#' : '✉'}</span>
               <span className="mt-2 rounded border border-white/40 px-3 py-1 text-sm">+ {l}</span>
             </button>
           ))}
         </div>
       </Modal>
+
+      {botTrig && (
+        <TriggerModal
+          trigger={botTrig.trigger}
+          hours={salesbots.find((b) => b.id === botTrig.botId)?.hours ?? { mode: 'always' }}
+          keepUnread={!!salesbots.find((b) => b.id === botTrig.botId)?.keep_unread}
+          labels={[]}
+          onClose={() => setBotTrig(null)}
+          onSave={saveBotTrig}
+          onDelete={deleteBotTrig}
+          pipelineMode={{
+            bots: salesbots,
+            botId: botTrig.botId,
+            pipelineId,
+            stageId: botTrig.stageId,
+            newBotHref: (t) => `/settings/salesbot/new?tpl=empty&stage=${botTrig.stageId}&ev=${t.type}`,
+          }}
+        />
+      )}
 
       <AutomationModal auto={editAuto} setAuto={setEditAuto} onSave={saveAuto} onDelete={deleteAuto} stages={stages.filter((s) => !s._new && !s._deleted)} salesbots={salesbots} />
 
