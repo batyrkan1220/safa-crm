@@ -24,7 +24,6 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
   const path = usePathname();
   const router = useRouter();
   const { me } = useRefs();
-  const [away, setAway] = useState(me.is_away);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState<{ id: number; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string }[]>([]);
   const [accOpen, setAccOpen] = useState(false);
@@ -74,12 +73,6 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
 
   const unread = notifs.filter((n) => !n.is_read).length;
 
-  async function toggleAway() {
-    const v = !away;
-    setAway(v);
-    await ok(sb().from('profiles').update({ is_away: v }).eq('id', me.id));
-  }
-
   async function logout() {
     await sb().auth.signOut();
     router.push('/login');
@@ -119,13 +112,6 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
           </div>
         )}
       </div>
-      {/* amoCRM-дегідей: қосулы (көк) — «Работаю», өшік — «Отсутствую» */}
-      <button onClick={toggleAway} className={clsx('flex flex-col items-center py-2 text-[11px]', away ? 'bg-white/5' : 'bg-amo-blue text-white')}>
-        <span className={clsx('relative mb-1 h-4 w-8 rounded-full border border-white/70', !away && 'bg-white/30')}>
-          <span className={clsx('absolute top-0.5 h-2.5 w-2.5 rounded-full bg-white transition', away ? 'left-0.5' : 'left-4')} />
-        </span>
-        {away ? 'Отсутствую' : 'Работаю'}
-      </button>
       <nav className="flex-1 overflow-y-auto">
         {NAV.filter((n) => menu.includes(n.key)).map(({ key, href, label, Icon, match }) => {
           const active = (match ?? [href]).some((m) => path.startsWith(m));

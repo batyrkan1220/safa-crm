@@ -130,7 +130,7 @@ export function UsersSettings() {
               const denied = Object.keys((r ? r.stage_rights : u.stage_rights) ?? {}).length;
               return (
                 <tr key={u.id}>
-                  <td><button className="text-amo-link hover:underline" onClick={() => setEdit({ ...u })}>{u.full_name}</button>{u.is_away && <span className="ml-1 text-xs text-amo-muted">(отсутствует)</span>}</td>
+                  <td><button className="text-amo-link hover:underline" onClick={() => setEdit({ ...u })}>{u.full_name}</button></td>
                   <td>{groups.find((g) => g.id === u.group_id)?.name ?? '—'}</td>
                   <td>{u.email}</td>
                   <td className={u.is_active ? '' : 'text-red-500'}>{d(u.created_at)}{u.deactivated_at ? ' / ' + d(u.deactivated_at) : ''}</td>
