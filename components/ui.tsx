@@ -200,7 +200,9 @@ export function Avatar({ name, size = 32, url }: { name: string; size?: number; 
     .slice(0, 2)
     .join('')
     .toUpperCase();
-  if (url) return <img src={url} alt="" className="rounded-full object-cover" style={{ width: size, height: size }} />;
+  // Фото сілтемесі ескірсе (мессенджер сілтемелері уақытша) — бас әріптер көрсетіледі
+  const [broken, setBroken] = useState(false);
+  if (url && !broken) return <img src={url} alt="" onError={() => setBroken(true)} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
   return (
     <span
       className="inline-flex items-center justify-center rounded-full bg-sky-200 text-xs font-bold text-sky-900"

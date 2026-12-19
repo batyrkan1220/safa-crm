@@ -225,6 +225,7 @@ export interface Channel {
 
 export interface Conversation {
   id: number;
+  avatar_url?: string | null;
   number: string;
   channel_id: number | null;
   contact_id: number | null;

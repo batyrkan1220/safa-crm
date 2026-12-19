@@ -485,6 +485,18 @@ function ArrayEditor({ values, onSave, render }: { values: string[]; onSave: (v:
 }
 
 function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any; linked: { contacts: Contact[]; company: Company | null; leads: Lead[] }; reload: () => void }) {
+  // Контакт фотосы — мессенджерден келген беседадан
+  const [avatars, setAvatars] = useState<Record<number, string>>({});
+  const contactIds = linked.contacts.map((c) => c.id).join(',');
+  useEffect(() => {
+    if (!contactIds) return;
+    sb()
+      .from('conversations')
+      .select('contact_id, avatar_url')
+      .in('contact_id', contactIds.split(',').map(Number))
+      .not('avatar_url', 'is', null)
+      .then(({ data }: any) => setAvatars(Object.fromEntries((data ?? []).map((r: any) => [r.contact_id, r.avatar_url]))));
+  }, [contactIds]);
   const refs = useRefs();
   const [adding, setAdding] = useState<'contact' | 'company' | null>(null);
   const [q, setQ] = useState('');
@@ -546,7 +558,7 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
         linked.contacts.map((c) => (
           <div key={c.id} className="mb-4">
             <div className="flex items-center gap-3">
-              <Avatar name={c.name} size={40} />
+              <Avatar name={c.name} size={40} url={avatars[c.id]} />
               <div className="min-w-0 flex-1">
                 <Link href={`/contacts/${c.id}`} className="block truncate font-semibold hover:underline">{c.name}</Link>
                 {c.messenger_ids && Object.entries(c.messenger_ids).map(([k, v]) => (

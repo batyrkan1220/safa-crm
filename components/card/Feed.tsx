@@ -151,6 +151,7 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
                   const c = convs.find((y) => y.id === cid);
                   header = (
                     <div className="mb-1 mt-4 flex items-center justify-center gap-2 border-t border-amo-border pt-3 text-sm text-amo-muted">
+                      {c?.avatar_url ? <img src={c.avatar_url} alt="" className="h-6 w-6 rounded-full object-cover" /> : null}
                       <MessengerIcon messenger={c?.messenger} size={16} />
                       <span>{c?.channel_label ?? c?.number}</span>
                       {c?.external_user_name && <span className="text-amo-text/80">· {c.external_user_name}</span>}
@@ -161,7 +162,7 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
               return (
                 <div key={x.kind + (x.data as any).id}>
                   {header}
-                  <FeedItem item={x} />
+                  <FeedItem item={x} avatar={x.kind === 'msg' && (x.data as Message).direction === 'in' ? convs.find((y) => y.id === (x.data as Message).conversation_id)?.avatar_url : null} />
                 </div>
               );
             })}
@@ -273,7 +274,7 @@ function linkify(text: string) {
   );
 }
 
-function FeedItem({ item }: { item: Item }) {
+function FeedItem({ item, avatar }: { item: Item; avatar?: string | null }) {
   const refs = useRefs();
   const fieldLabel = (f: string | null) => {
     if (!f) return '';
@@ -308,7 +309,8 @@ function FeedItem({ item }: { item: Item }) {
       : m.status === 'sent' ? <span title="Отправлено">✓ Отправлено</span>
       : null;
     return (
-      <div className={clsx('my-1.5 flex', out ? 'justify-end' : 'justify-start')}>
+      <div className={clsx('my-1.5 flex items-end gap-2', out ? 'justify-end' : 'justify-start')}>
+        {!out && avatar && <img src={avatar} alt="" className="mb-0.5 h-8 w-8 shrink-0 rounded-full object-cover" />}
         <div className={clsx('max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm', out ? 'bg-[#2f6fb3] text-white' : 'border border-amo-border bg-white')}>
           <div className={clsx('mb-0.5 flex flex-wrap items-center gap-x-2 text-xs', out ? 'text-white/75' : 'text-amo-muted')}>
             <span>{time(m.created_at)} {m.author_name ?? refs.userName(m.author_id)}</span>

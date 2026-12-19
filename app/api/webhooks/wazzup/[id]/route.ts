@@ -75,6 +75,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       messengerKey: MESSENGER[m.chatType] ?? m.chatType,
       messengerId: m.chatId,
       channelLabel: label,
+      avatarUrl: m.contact?.avatarUri || null,
       pipelineId: wz?.pipeline_id ?? null,
       responsiblePool: wz?.responsible_ids ?? [],
       rrKey: `rr_wz_${m.channelId}`,

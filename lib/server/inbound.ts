@@ -13,7 +13,9 @@ export interface InboundMessage {
   externalId?: string;
   messengerKey?: string;     // whatsapp / telegram / web
   messengerId?: string;
-  channelLabel?: string;     // imBox-та көрсетілетін арна: "[WABA] 7700..."
+  channelLabel?: string;
+  /** Клиенттің мессенджердегі фотосы */
+  avatarUrl?: string | null;     // imBox-та көрсетілетін арна: "[WABA] 7700..."
   pipelineId?: number | null;   // нөмірге бекітілген воронка (Wazzup баптауы)
   responsiblePool?: string[];   // осы нөмірдің жаңа клиенттерін кезекпен алатын менеджерлер
   rrKey?: string;               // кезек есептегішінің кілті
@@ -201,7 +203,7 @@ export async function handleInbound(m: InboundMessage) {
       .from('conversations')
       .insert({
         channel_id: m.channel.id, external_chat_id: m.chatId, external_user_name: m.userName, contact_id: contact.id, lead_id: lead?.id ?? null,
-        messenger: m.messengerKey ?? null, channel_label: m.channelLabel ?? null,
+        messenger: m.messengerKey ?? null, channel_label: m.channelLabel ?? null, avatar_url: m.avatarUrl ?? null,
       })
       .select()
       .single();
@@ -219,6 +221,9 @@ export async function handleInbound(m: InboundMessage) {
       if (nl) await admin.from('conversations').update({ lead_id: nl.id }).eq('id', conv.id);
       conv.lead_id = nl?.id;
     }
+  }
+  if (!isNew && m.avatarUrl && conv.avatar_url !== m.avatarUrl) {
+    await admin.from('conversations').update({ avatar_url: m.avatarUrl }).eq('id', conv.id);
   }
   if (!isNew && m.channelLabel && conv.channel_label !== m.channelLabel) {
     await admin.from('conversations').update({ channel_label: m.channelLabel, messenger: m.messengerKey ?? conv.messenger }).eq('id', conv.id);

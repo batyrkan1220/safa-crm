@@ -235,7 +235,7 @@ export function ImboxView() {
                 <input type="checkbox" checked={checked.includes(c.id)} onClick={(e) => e.stopPropagation()} onChange={() => setChecked((x) => (x.includes(c.id) ? x.filter((y) => y !== c.id) : [...x, c.id]))} />
               )}
               <div className="relative h-11 w-11 shrink-0">
-                <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={44} />
+                <Avatar name={c.external_user_name ?? c.contact?.name ?? '?'} size={44} url={c.avatar_url} />
                 <span className="absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-amo-panel">
                   <MessengerIcon messenger={c.messenger} size={18} />
                 </span>
@@ -261,6 +261,7 @@ export function ImboxView() {
           <>
             <div className="flex h-16 items-center gap-2 bg-[#2b3e50] px-3 text-white md:gap-4 md:px-6">
               <button onClick={() => setSel(null)} className="shrink-0 px-1 text-2xl leading-none md:hidden" title="К списку">‹</button>
+              <Avatar name={sel.external_user_name ?? sel.contact?.name ?? '?'} size={36} url={sel.avatar_url} />
               {sel.lead ? (
                 <Link href={`/leads/${sel.lead.id}`} className="min-w-0 truncate text-base font-bold hover:underline md:text-xl">{sel.lead.name}</Link>
               ) : (
