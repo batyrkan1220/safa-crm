@@ -4,10 +4,9 @@ import { ok } from '@/lib/db';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { sb } from '@/lib/supabase/client';
-import { amoConfirm } from '@/lib/confirm';
 import { useRefs } from '../RefsProvider';
 import { AdminOnly, FormRow, SettingsShell } from './SettingsShell';
-import { Button, Card, Input, Select, Toggle, useToast } from '../ui';
+import { Button, Card, Input, Select, useToast } from '../ui';
 
 const MENU_ITEMS: [string, string][] = [
   ['dashboard', 'Рабочий стол'],
@@ -73,21 +72,6 @@ export function GeneralSettings() {
             <FormRow label="Порядок имен контактов"><Select value={s.name_order} onChange={(e) => set('name_order', e.target.value)} options={[['first_last', 'Имя, Фамилия'], ['last_first', 'Фамилия, Имя']]} /></FormRow>
           </div>
         </Card>
-        <Card
-          title="Периодические покупки"
-          titleExtra={<Toggle checked={s.periodic_sales} onChange={(v) => set('periodic_sales', v)} />}
-          description="Включите, чтобы попробовать механизм работы с повторными и периодическими продажами."
-        />
-        <Card
-          title="Товары"
-          titleExtra={<Toggle checked={s.products_enabled} onChange={(v) => set('products_enabled', v)} />}
-          description="Включите, чтобы использовать каталог товаров и анализировать продажи по каждому товару."
-        />
-        <Card title="Личные чаты" description="Вы можете запретить использование личных чатов для пользователей, а также ограничить возможность создания групповых чатов.">
-          <FormRow label="Создание группового чата">
-            <Select value={s.group_chats} onChange={(e) => set('group_chats', e.target.value)} options={[['all', 'Все'], ['admins', 'Администратор'], ['none', 'Никто']]} />
-          </FormRow>
-        </Card>
         <Card title="Настройка левого меню с учетом роли пользователя">
           <div className="grid grid-cols-3 gap-6">
             {(['admin', 'rop', 'manager'] as const).map((role) => (
@@ -110,22 +94,6 @@ export function GeneralSettings() {
             ))}
           </div>
         </Card>
-        <Card
-          title="Автоматическая загрузка больших файлов"
-          description="Чтобы контролировать место в файловом хранилище, настройте параметры автоматической загрузки файлов из подключенных источников чатов (для файлов больше 5 МБ)."
-        >
-          <div className="space-y-2 text-sm">
-            {[
-              ['none', 'Для всех источников — не загружать файлы автоматически'],
-              ['all', 'Для всех источников — загружать файлы автоматически'],
-              ['auto_if_source_not_stores', 'Если источник не хранит файлы — загружать автоматически, иначе — нет'],
-            ].map(([k, l]) => (
-              <label key={k} className="flex items-center gap-2">
-                <input type="radio" checked={s.large_files === k} onChange={() => set('large_files', k)} /> {l}
-              </label>
-            ))}
-          </div>
-        </Card>
         <Card title="Удаление файлов" description="Вы можете указать правила, по которым будут удаляться файлы. Удаленные файлы можно будет восстановить через список файлов в течение 30 дней после удаления.">
           <table className="amo-table">
             <thead><tr><th>Название правила</th><th>Удалять через, дн</th><th>Размер от, МБ</th><th>Кем создан</th><th>Тип файла</th><th /></tr></thead>
@@ -143,22 +111,6 @@ export function GeneralSettings() {
               </tr>
             </tbody>
           </table>
-        </Card>
-        <Card title="Тестовые данные">
-          <div className="mb-3 text-sm text-amo-muted">
-            Удаляет все записи с тегом «ТЕСТ» (сделки, контакты, компании, примечания и историю). Ваши настоящие данные не затрагиваются.
-          </div>
-          <Button
-            onClick={async () => {
-              if (!(await amoConfirm('Удалить все тестовые данные без возможности восстановления?', 'Удалить'))) return;
-              const { data, error } = await sb().rpc('delete_test_data');
-              if (error) toast(error.message);
-              else toast(`Удалено: сделок ${data?.leads ?? 0}, контактов ${data?.contacts ?? 0}, компаний ${data?.companies ?? 0}`);
-              router.refresh();
-            }}
-          >
-            Удалить тестовые данные
-          </Button>
         </Card>
         <div className="text-xs text-amo-muted">Аккаунт: {refs.account.name}</div>
       </AdminOnly>

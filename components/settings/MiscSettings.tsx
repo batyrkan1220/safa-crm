@@ -74,10 +74,9 @@ export function DictionariesSettings() {
   return (
     <SettingsShell title="Справочники">
       <AdminOnly>
-        <Tabs tabs={[['sources', 'Источники сделок'], ['loss', 'Причины отказа'], ['products', 'Товары']]} value={tab} onChange={setTab} />
+        <Tabs tabs={[['sources', 'Источники сделок'], ['loss', 'Причины отказа']]} value={tab} onChange={setTab} />
         {tab === 'sources' && <ListEditor table="lead_sources" title="Источники сделок" extra={[{ key: 'kind', label: 'Тип', options: [['manual', 'Вручную'], ['phone', 'Телефон'], ['chat', 'Чат'], ['form', 'Форма'], ['email', 'Почта'], ['api', 'API'], ['import', 'Импорт']] }]} />}
         {tab === 'loss' && <ListEditor table="loss_reasons" title="Причины отказа" />}
-        {tab === 'products' && <ListEditor table="products" title="Товары" extra={[{ key: 'sku', label: 'Артикул' }, { key: 'price', label: 'Цена', type: 'number' }]} />}
       </AdminOnly>
     </SettingsShell>
   );

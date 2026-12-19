@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { useRefs } from '../RefsProvider';
 
 // amoCRM-дегі ретпен
+// «Профиль» — сол жақтағы «Аккаунт» мәзірінде
 const ITEMS: [string, string, boolean][] = [
   ['/settings', 'Общие настройки', true],
   ['/settings/users', 'Пользователи', true],
@@ -15,7 +16,6 @@ const ITEMS: [string, string, boolean][] = [
   ['/settings/tags', 'Теги', true],
   ['/settings/api', 'API и вебхуки', true],
   ['/settings/errors', 'Ошибки и мониторинг', true],
-  ['/settings/profile', 'Профиль', false],
 ];
 
 /** Баптау беті: сол жақта тұрақты «НАСТРОЙКИ» мәзірі (мазмұнды жаппайды), кішкентай экранда ☰ арқылы ашылады */
