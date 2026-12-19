@@ -4,9 +4,10 @@ import { amoConfirm } from '@/lib/confirm';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
-import { FIELD_TYPE_LABELS, type CustomField, type FieldGroup, type FieldType } from '@/lib/types';
+import { FIELD_TYPE_LABELS, type CustomField, type FieldGroup } from '@/lib/types';
+import { FieldEditor, FIELD_ICONS } from './FieldEditor';
 import { AdminOnly, SettingsShell } from './SettingsShell';
-import { Button, Card, Checkbox, Input, Modal, Select, Tabs, Textarea } from '../ui';
+import { Button, Card, Tabs } from '../ui';
 
 const ENT: [string, string][] = [['lead', 'Сделки'], ['contact', 'Контакты'], ['company', 'Компании']];
 
@@ -31,23 +32,15 @@ export function FieldsSettings() {
     load();
   }, [load]);
 
-  async function save() {
-    if (!edit) return;
-    const row: any = { ...edit, entity, options: (edit.options ?? []).filter(Boolean) };
-    if (!row.code) row.code = (row.name as string).toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '_').slice(0, 40) + '_' + Date.now().toString(36).slice(-4);
-    const { error } = row.id ? await sb().from('custom_fields').update(row).eq('id', row.id) : await sb().from('custom_fields').insert({ ...row, sort: fields.length });
-    if (error) return alert(error.message);
+  const [adding, setAdding] = useState(false);
+  const [newGroup, setNewGroup] = useState('');
+  const done = () => {
     setEdit(null);
+    setAdding(false);
     load();
     router.refresh();
-  }
-  async function remove(id: number) {
-    if (!(await amoConfirm('Удалить поле? Значения в записях останутся в истории.'))) return;
-    await sb().from('custom_fields').delete().eq('id', id);
-    setEdit(null);
-    load();
-    router.refresh();
-  }
+  };
+
   async function move(f: CustomField, dir: -1 | 1) {
     const i = fields.findIndex((x) => x.id === f.id);
     const o = fields[i + dir];
@@ -57,76 +50,77 @@ export function FieldsSettings() {
     load();
   }
   async function addGroup() {
-    const name = prompt('Название вкладки (группы полей)');
+    const name = newGroup.trim();
     if (!name) return;
+    setNewGroup('');
     await sb().from('field_groups').insert({ entity, name, sort: groups.length });
     load();
     router.refresh();
   }
   async function delGroup(id: number) {
+    if (!(await amoConfirm('Удалить вкладку? Поля из неё перейдут во вкладку «Основное».', 'Удалить'))) return;
     await sb().from('field_groups').delete().eq('id', id);
     load();
     router.refresh();
   }
 
-  const needsOptions = ['select', 'multiselect', 'radiobutton'].includes(edit?.type ?? '');
   return (
-    <SettingsShell title="Поля и группы" actions={<Button variant="primary" onClick={() => setEdit({ type: 'text', options: [] })}>+ Добавить поле</Button>}>
+    <SettingsShell title="Поля и группы" actions={<Button variant="primary" onClick={() => { setEdit(null); setAdding(true); }}>+ Добавить поле</Button>}>
       <AdminOnly>
-        <Tabs tabs={ENT} value={entity} onChange={setEntity} />
-        <Card title="Вкладки карточки" actions={<Button onClick={addGroup}>+ Вкладка</Button>}>
-          <div className="flex flex-wrap gap-2">
+        <Tabs tabs={ENT} value={entity} onChange={(e) => { setEntity(e); setEdit(null); setAdding(false); }} />
+        <Card title="Вкладки карточки">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="rounded border bg-gray-50 px-3 py-1 text-sm">Основное</span>
-            <span className="rounded border bg-gray-50 px-3 py-1 text-sm">Статистика</span>
             {groups.map((g) => (
               <span key={g.id} className="rounded border px-3 py-1 text-sm">
-                {g.name} <button className="ml-1 text-red-500" onClick={() => delGroup(g.id)}>×</button>
+                {g.name} <button title="Удалить вкладку" className="ml-1 text-red-500" onClick={() => delGroup(g.id)}>×</button>
               </span>
             ))}
-            <span className="rounded border bg-gray-50 px-3 py-1 text-sm">Файлы</span>
+            <span className="rounded border bg-gray-50 px-3 py-1 text-sm text-amo-muted">Статистика</span>
+            <span className="rounded border bg-gray-50 px-3 py-1 text-sm text-amo-muted">Файлы</span>
+            <input
+              value={newGroup}
+              onChange={(e) => setNewGroup(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && addGroup()}
+              placeholder="+ Новая вкладка"
+              className="w-40 rounded border border-dashed border-amo-border px-2 py-1 text-sm outline-none focus:border-amo-blue"
+            />
+            {newGroup && <Button onClick={addGroup}>Добавить</Button>}
           </div>
         </Card>
-        <Card title="Поля">
-          {fields.map((f) => (
-            <div key={f.id} className="flex items-center gap-3 border-b py-2 text-sm">
-              <div className="flex flex-col text-xs text-amo-muted">
-                <button onClick={() => move(f, -1)}>▲</button>
-                <button onClick={() => move(f, 1)}>▼</button>
+        <Card title={`Поля (${fields.length})`}>
+          {fields.length === 0 && !adding && <div className="py-4 text-sm text-amo-muted">Полей пока нет. Нажмите «+ Добавить поле».</div>}
+          {fields.map((f, i) =>
+            edit?.id === f.id ? (
+              <div key={f.id} className="py-2">
+                <FieldEditor entity={entity} initial={f} groups={groups} sortBase={f.sort} onSaved={done} onCancel={() => setEdit(null)} onDeleted={done} />
               </div>
-              <button onClick={() => setEdit({ ...f })} className="flex-1 text-left font-semibold text-amo-link">{f.name}</button>
-              <span className="w-40 text-amo-muted">{FIELD_TYPE_LABELS[f.type]}</span>
-              <span className="w-32 text-amo-muted">{groups.find((g) => g.id === f.group_id)?.name ?? 'Основное'}</span>
-              {f.is_api_only && <span className="rounded bg-gray-100 px-1.5 text-xs">Только из API</span>}
-              {f.is_stats && <span className="rounded bg-gray-100 px-1.5 text-xs">Статистика</span>}
-              {f.is_required && <span className="rounded bg-amber-100 px-1.5 text-xs">Обязательное</span>}
+            ) : (
+              <div key={f.id} className="group flex items-center gap-3 border-b py-2 text-sm hover:bg-gray-50">
+                <div className="flex flex-col text-[10px] leading-none text-amo-muted opacity-40 group-hover:opacity-100">
+                  <button disabled={i === 0} onClick={() => move(f, -1)} title="Выше">▲</button>
+                  <button disabled={i === fields.length - 1} onClick={() => move(f, 1)} title="Ниже">▼</button>
+                </div>
+                <span className="w-6 text-center text-amo-muted">{FIELD_ICONS[f.type]}</span>
+                <button onClick={() => { setAdding(false); setEdit({ ...f }); }} className="flex-1 truncate text-left font-semibold text-amo-link">{f.name}</button>
+                <span className="hidden w-36 text-amo-muted sm:block">{FIELD_TYPE_LABELS[f.type]}{f.options?.length ? ` · ${f.options.length}` : ''}</span>
+                <span className="hidden w-28 truncate text-amo-muted md:block">{groups.find((g) => g.id === f.group_id)?.name ?? 'Основное'}</span>
+                {f.is_required && <span className="rounded bg-amber-100 px-1.5 text-xs">Обязательное</span>}
+                {f.is_api_only && <span className="rounded bg-gray-100 px-1.5 text-xs">API</span>}
+                {f.is_stats && <span className="rounded bg-gray-100 px-1.5 text-xs">Статистика</span>}
+                <button onClick={() => { setAdding(false); setEdit({ ...f }); }} className="text-amo-muted opacity-0 hover:text-amo-blue group-hover:opacity-100" title="Изменить">✎</button>
+              </div>
+            ),
+          )}
+          {adding ? (
+            <div className="pt-3">
+              <FieldEditor entity={entity} initial={{ type: 'text', options: [] }} groups={groups} sortBase={fields.length} onSaved={done} onCancel={() => setAdding(false)} />
             </div>
-          ))}
+          ) : (
+            <button onClick={() => { setEdit(null); setAdding(true); }} className="mt-3 text-sm text-amo-link">+ Добавить поле</button>
+          )}
         </Card>
       </AdminOnly>
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? 'Поле' : 'Новое поле'}>
-        {edit && (
-          <div className="space-y-3">
-            <Select value={edit.type} onChange={(e) => setEdit({ ...edit, type: e.target.value as FieldType })} options={Object.entries(FIELD_TYPE_LABELS)} />
-            <Input placeholder="Название" value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
-            <Input placeholder="Код (для API)" value={edit.code ?? ''} onChange={(e) => setEdit({ ...edit, code: e.target.value })} />
-            {needsOptions && (
-              <Textarea rows={5} placeholder="Варианты — каждый с новой строки" value={(edit.options ?? []).join('\n')} onChange={(e) => setEdit({ ...edit, options: e.target.value.split('\n') })} />
-            )}
-            {(edit.type === 'number' || edit.type === 'price') && (
-              <Input placeholder="Формула, например: {qty_helnix} * 25000" value={edit.formula ?? ''} onChange={(e) => setEdit({ ...edit, formula: e.target.value })} />
-            )}
-            <Select value={edit.group_id ?? ''} onChange={(e) => setEdit({ ...edit, group_id: e.target.value ? Number(e.target.value) : null })} placeholder="Вкладка: Основное" options={groups.map((g) => [g.id, g.name])} />
-            <Checkbox label="Только из API" checked={!!edit.is_api_only} onChange={(e) => setEdit({ ...edit, is_api_only: e.target.checked })} />
-            <Checkbox label="Обязательное" checked={!!edit.is_required} onChange={(e) => setEdit({ ...edit, is_required: e.target.checked })} />
-            <Checkbox label="Метка статистики (utm и т.п.)" checked={!!edit.is_stats} onChange={(e) => setEdit({ ...edit, is_stats: e.target.checked })} />
-            <div className="flex gap-2">
-              <Button variant="primary" disabled={!edit.name} onClick={save}>Сохранить</Button>
-              <Button variant="ghost" onClick={() => setEdit(null)}>Отменить</Button>
-              {edit.id && <Button variant="ghost" className="ml-auto text-red-500" onClick={() => remove(edit.id!)}>Удалить</Button>}
-            </div>
-          </div>
-        )}
-      </Modal>
     </SettingsShell>
   );
 }

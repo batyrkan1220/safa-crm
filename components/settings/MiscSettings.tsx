@@ -241,12 +241,12 @@ export function ProfileSettings() {
             <Field label="ID пользователя"><code className="text-xs">{refs.me.id}</code></Field>
             <Field label="Тема оформления">
               <Select
-                value={typeof window !== 'undefined' && localStorage.getItem('crm-theme') === 'dark' ? 'dark' : 'light'}
+                value={typeof window !== 'undefined' && localStorage.getItem('crm-theme') === 'light' ? 'light' : 'dark'}
                 onChange={(e) => {
                   try { localStorage.setItem('crm-theme', e.target.value); } catch {}
                   document.documentElement.classList.toggle('theme-dark', e.target.value === 'dark');
                 }}
-                options={[['light', 'Светлая'], ['dark', 'Темная']]}
+                options={[['dark', 'Темная (как в amoCRM)'], ['light', 'Светлая']]}
               />
             </Field>
             <Field label="Language / Язык"><Select value={p.language} onChange={(e) => setP({ ...p, language: e.target.value })} options={[['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']]} /></Field>

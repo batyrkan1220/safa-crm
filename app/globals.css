@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Ашық тақырып (бұрынғы) */
+:root {
+  --side: 28 53 73; --side-hover: 38 73 99;
+  --amo-blue: 76 139 247; --amo-link: 31 94 181; --amo-bg: 245 245 245; --amo-border: 223 227 230;
+  --amo-text: 46 54 64; --amo-muted: 146 152 155; --amo-panel: 255 255 255;
+}
+/* amoCRM қараңғы тақырыбы (amo-ның өз түстерінен алынған) */
+html.theme-dark {
+  --side: 7 19 29; --side-hover: 21 48 67;
+  --amo-blue: 21 121 210; --amo-link: 74 155 230; --amo-bg: 15 34 49; --amo-border: 40 66 86;
+  --amo-text: 242 242 242; --amo-muted: 127 139 164; --amo-panel: 21 48 67;
+  color-scheme: dark;
+}
 html, body { height: 100%; }
 body { @apply bg-amo-bg text-amo-text text-[14px] antialiased; }
 a { color: inherit; }
@@ -14,7 +27,28 @@ table.amo-table td { @apply border-b border-amo-border px-3 py-2.5 align-middle;
 table.amo-table tr:hover td { @apply bg-gray-50; }
 @media print { aside, .no-print { display: none !important; } main { margin-left: 0 !important; } }
 
-/* Қараңғы тақырып (amoCRM-дегі «Темная тема» сияқты) — профильден қосылады */
-html.theme-dark main { filter: invert(0.92) hue-rotate(180deg); background: #f5f5f5; }
-html.theme-dark main img, html.theme-dark main video, html.theme-dark main audio { filter: invert(1) hue-rotate(180deg); }
-html.theme-dark body { background: #0e1a24; }
+
+/* --- amo қараңғы тақырыбы: ақ фондар → amo панель түсі --- */
+html.theme-dark .bg-white { background-color: rgb(21 48 67); }
+html.theme-dark .bg-gray-50, html.theme-dark .hover\:bg-gray-50:hover, html.theme-dark tr:hover td { background-color: rgb(27 58 80); }
+html.theme-dark .bg-gray-100, html.theme-dark .hover\:bg-gray-100:hover { background-color: rgb(32 66 90); }
+html.theme-dark .bg-gray-200 { background-color: rgb(40 76 102); }
+html.theme-dark .bg-blue-50, html.theme-dark .bg-blue-50\/60, html.theme-dark .\!bg-blue-50 { background-color: rgb(21 121 210 / 0.18) !important; }
+html.theme-dark .bg-amber-50 { background-color: rgb(120 90 20 / 0.25); }
+html.theme-dark .bg-red-50, html.theme-dark .hover\:bg-red-50:hover { background-color: rgb(160 40 40 / 0.25); }
+html.theme-dark .bg-amber-100 { background-color: rgb(150 110 20 / 0.35); }
+html.theme-dark .text-gray-500, html.theme-dark .text-gray-600 { color: rgb(127 139 164); }
+html.theme-dark .border, html.theme-dark .border-b, html.theme-dark .border-t, html.theme-dark .border-l, html.theme-dark .border-r { border-color: rgb(40 66 86); }
+html.theme-dark table.amo-table, html.theme-dark table.amo-table th { background-color: rgb(21 48 67); }
+html.theme-dark table.amo-table td, html.theme-dark table.amo-table th { border-color: rgb(32 60 80); }
+html.theme-dark input:not([type=checkbox]):not([type=radio]):not([type=range]), html.theme-dark select, html.theme-dark textarea {
+  background-color: rgb(15 34 49); color: rgb(242 242 242); border-color: rgb(40 66 86);
+}
+html.theme-dark select option { background-color: rgb(21 48 67); color: rgb(242 242 242); }
+html.theme-dark input::placeholder, html.theme-dark textarea::placeholder { color: rgb(127 139 164); }
+html.theme-dark .shadow, html.theme-dark .shadow-sm, html.theme-dark .shadow-lg, html.theme-dark .shadow-xl { --tw-shadow-color: rgb(0 0 0 / 0.5); }
+html.theme-dark ::-webkit-scrollbar { width: 8px; height: 8px; }
+html.theme-dark ::-webkit-scrollbar-thumb { background: rgb(40 66 86); border-radius: 4px; }
+html.theme-dark ::-webkit-scrollbar-track { background: transparent; }
+/* Карточка тақырыбы — amo қараңғы тақырыбындағыдай */
+html.theme-dark .bg-\[\#2b3e50\] { background-color: rgb(12 28 41); }

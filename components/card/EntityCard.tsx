@@ -3,6 +3,7 @@
 import { amoConfirm } from '@/lib/confirm';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { FieldEditor } from '../settings/FieldEditor';
 import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import { setTags, downloadCsv } from '@/lib/crud';
@@ -22,6 +23,10 @@ const TABLE: Record<Entity, string> = { lead: 'leads', contact: 'contacts', comp
 export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }) {
   const refs = useRefs();
   const router = useRouter();
+  // amo-дағыдай: өрістерді тікелей карточкадан жасау/өңдеу (әкімші)
+  const [fieldsMode, setFieldsMode] = useState(false);
+  const [fieldEdit, setFieldEdit] = useState<number | 'new' | null>(null);
+  const fieldsChanged = () => { setFieldEdit(null); router.refresh(); };
   const { toast, toastNode } = useToast();
   const [rec, setRec] = useState<any>(initial);
   const [tab, setTab] = useState('main');
@@ -288,11 +293,27 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
                   </Row>
                 </>
               )}
-              {fields.filter((f) => !f.group_id).map((f) => (
-                <Row key={f.id} label={f.name} muted={f.is_api_only}>
-                  <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
-                </Row>
-              ))}
+              {fields.filter((f) => !f.group_id).map((f) =>
+                fieldEdit === f.id ? (
+                  <FieldEditor key={f.id} compact entity={entity} initial={f} groups={refs.fieldGroups.filter((g) => g.entity === entity)} sortBase={f.sort} onSaved={fieldsChanged} onCancel={() => setFieldEdit(null)} onDeleted={fieldsChanged} />
+                ) : (
+                  <Row key={f.id} label={f.name} muted={f.is_api_only} onEdit={fieldsMode ? () => setFieldEdit(f.id) : undefined}>
+                    <FieldValue field={f} value={rec.custom?.[f.code ?? f.id]} onSave={(v) => setCustom(f.code ?? String(f.id), v)} />
+                  </Row>
+                ),
+              )}
+              {refs.me.role === 'admin' && (
+                fieldEdit === 'new' ? (
+                  <FieldEditor compact entity={entity} initial={{ type: 'text', options: [] }} groups={refs.fieldGroups.filter((g) => g.entity === entity)} sortBase={refs.fieldsOf(entity).length} onSaved={fieldsChanged} onCancel={() => setFieldEdit(null)} />
+                ) : (
+                  <div className="flex items-center gap-4 pt-1 text-xs">
+                    <button onClick={() => setFieldEdit('new')} className="text-amo-link hover:underline">+ Добавить поле</button>
+                    <button onClick={() => { setFieldsMode((m) => !m); setFieldEdit(null); }} className={fieldsMode ? 'text-amo-blue' : 'text-amo-muted hover:text-amo-text'}>
+                      ⚙ {fieldsMode ? 'Готово' : 'Настроить поля'}
+                    </button>
+                  </div>
+                )
+              )}
               {entity === 'lead' && (
                 <>
                   <Row label="Источник">
@@ -399,10 +420,13 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   );
 }
 
-function Row({ label, children, muted }: { label: string; children: React.ReactNode; muted?: boolean }) {
+function Row({ label, children, muted, onEdit }: { label: string; children: React.ReactNode; muted?: boolean; onEdit?: () => void }) {
   return (
-    <div className="grid grid-cols-[110px_1fr] items-start gap-2">
-      <div className={muted ? 'truncate text-amo-muted/60' : 'truncate text-amo-muted'} title={label}>{label}</div>
+    <div className="grid min-h-[26px] grid-cols-[42%_1fr] items-center gap-2">
+      <div className={(muted ? 'text-amo-muted/60' : 'text-amo-muted') + ' flex min-w-0 items-center gap-1'} title={label}>
+        <span className="truncate">{label}</span>
+        {onEdit && <button onClick={onEdit} title="Изменить поле" className="shrink-0 text-amo-blue">✎</button>}
+      </div>
       <div className="min-w-0">{children}</div>
     </div>
   );

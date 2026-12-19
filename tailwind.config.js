@@ -4,9 +4,18 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        side: '#1c3549',
-        sideHover: '#264963',
-        amo: { blue: '#4c8bf7', link: '#1f5eb5', bg: '#f5f5f5', border: '#dfe3e6', text: '#2e3640', muted: '#92989b' },
+        // Түстер CSS айнымалыларынан (globals.css): ашық және amo-дағыдай қараңғы тақырып
+        side: 'rgb(var(--side) / <alpha-value>)',
+        sideHover: 'rgb(var(--side-hover) / <alpha-value>)',
+        amo: {
+          blue: 'rgb(var(--amo-blue) / <alpha-value>)',
+          link: 'rgb(var(--amo-link) / <alpha-value>)',
+          bg: 'rgb(var(--amo-bg) / <alpha-value>)',
+          border: 'rgb(var(--amo-border) / <alpha-value>)',
+          text: 'rgb(var(--amo-text) / <alpha-value>)',
+          muted: 'rgb(var(--amo-muted) / <alpha-value>)',
+          panel: 'rgb(var(--amo-panel) / <alpha-value>)',
+        },
       },
       fontFamily: { sans: ['"PT Sans"', 'Arial', 'sans-serif'] },
     },

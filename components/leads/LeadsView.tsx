@@ -41,7 +41,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const [newOpen, setNewOpen] = useState(false);
   const [pipeMenu, setPipeMenu] = useState(false);
 
-  const visibleStages = stages.filter((s) => s.kind === 'open' || (s.kind === 'unsorted' && (stats[s.id]?.cnt ?? 0) > 0));
+  const visibleStages = stages.filter((s) => s.kind === 'open' || (s.kind === 'unsorted' && !!pipeline?.unsorted_enabled && (stats[s.id]?.cnt ?? 0) > 0));
   const ctx = { meId: refs.me.id, stages: refs.stages };
 
   const loadStage = useCallback(
