@@ -8,6 +8,7 @@ import { sb } from '@/lib/supabase/client';
 import { ok } from '@/lib/db';
 import { useRefs } from '../RefsProvider';
 import { useToast } from '../ui';
+import { applyTheme, getTheme, type Theme } from '@/lib/theme';
 
 const ROLE: Record<string, [string, string]> = {
   admin: ['Администратор', 'bg-violet-500/15 text-violet-500'],
@@ -45,7 +46,7 @@ export function ProfilePage() {
   const [p, setP] = useState(init);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(me.avatar_url ?? null);
   const [saving, setSaving] = useState(false);
-  const [theme, setTheme] = useState('dark');
+  const [theme, setTheme] = useState<Theme>('light');
   const [pass, setPass] = useState({ a: '', b: '', show: false, busy: false });
   const [stats, setStats] = useState<{ open: number; waiting: number; month: number } | null>(null);
   const [upl, setUpl] = useState(false);
@@ -53,7 +54,7 @@ export function ProfilePage() {
   const dirty = JSON.stringify(p) !== JSON.stringify(init);
 
   useEffect(() => {
-    setTheme(document.documentElement.classList.contains('theme-dark') ? 'dark' : 'light');
+    setTheme(getTheme());
     (async () => {
       const supabase = sb();
       const openIds = refs.stages.filter((s) => s.kind === 'open' || s.kind === 'unsorted').map((s) => s.id);
@@ -104,11 +105,9 @@ export function ProfilePage() {
     setAvatarUrl(null);
     router.refresh();
   }
-  function setThemeTo(t: 'dark' | 'light') {
+  function setThemeTo(t: Theme) {
     setTheme(t);
-    try { localStorage.setItem('crm-theme', t); } catch {}
-    document.cookie = `crm-theme=${t};path=/;max-age=31536000;samesite=lax`;
-    document.documentElement.classList.toggle('theme-dark', t === 'dark');
+    applyTheme(t);
   }
   async function signOut(all: boolean) {
     if (all) {
@@ -184,8 +183,8 @@ export function ProfilePage() {
 
           <div className="space-y-5">
             <Section title="Оформление">
-              <div className="grid grid-cols-2 gap-2">
-                {([['dark', '🌙 Тёмная', 'как в amoCRM'], ['light', '☀️ Светлая', 'для яркого экрана']] as const).map(([k, l, d]) => (
+              <div className="grid grid-cols-3 gap-2">
+                {([['light', '☀️ Светлая', 'по умолчанию'], ['dark', '🌙 Тёмная', 'как в amoCRM'], ['auto', '◐ Авто', 'как в системе']] as const).map(([k, l, d]) => (
                   <button key={k} onClick={() => setThemeTo(k)} className={clsx('rounded-xl border-2 px-3 py-3 text-left transition', theme === k ? 'border-amo-blue bg-amo-blue/5' : 'border-amo-border hover:border-amo-blue/50')}>
                     <div className="font-semibold">{l}</div>
                     <div className="text-xs text-amo-muted">{d}</div>

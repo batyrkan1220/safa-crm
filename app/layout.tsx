@@ -9,16 +9,17 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Тема cookie-ден серверде оқылады — бет жаңарғанда таңдау сақталады, жыпылықтамайды
-  const light = (await cookies()).get('crm-theme')?.value === 'light';
+  // Әдепкі — ашық (light); dark тек өзі таңдаса; auto — браузерде жүйе баптауы бойынша
+  const dark = (await cookies()).get('crm-ui-theme')?.value === 'dark';
   return (
-    <html lang="ru" className={light ? '' : 'theme-dark'} suppressHydrationWarning>
+    <html lang="ru" className={dark ? 'theme-dark' : ''} suppressHydrationWarning>
       <head>
         {/* Заманауи, кириллицаға жақсы қаріп */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet" />
-        {/* Әдепкі — amo қараңғы тақырыбы; профильде «Светлая» таңдалса — ашық */}
-        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('crm-theme');if(t){document.documentElement.classList.toggle('theme-dark',t!=='light');document.cookie='crm-theme='+t+';path=/;max-age=31536000;samesite=lax'}}catch(e){}" }} />
+        {/* Тақырып: light (әдепкі) / dark / auto — аккаунт панелінде ауыстырылады */}
+        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('crm-ui-theme')||'light';var d=t==='dark'||(t==='auto'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('theme-dark',d);document.cookie='crm-ui-theme='+t+';path=/;max-age=31536000;samesite=lax'}catch(e){}" }} />
       </head>
       <body>{children}</body>
     </html>

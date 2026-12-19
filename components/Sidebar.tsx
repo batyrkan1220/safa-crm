@@ -1,4 +1,5 @@
 'use client';
+import { applyTheme, getTheme, type Theme } from '@/lib/theme';
 import { ok } from '@/lib/db';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -27,6 +28,15 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState<{ id: number; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string }[]>([]);
   const [accOpen, setAccOpen] = useState(false);
+  const [themeNow, setThemeNow] = useState<Theme>('light');
+  useEffect(() => {
+    const t = getTheme();
+    setThemeNow(t);
+    if (t === 'auto') applyTheme('auto'); // жүйе тақырыбы өзгергенде бірден ауыссын
+    const h = (e: Event) => setThemeNow((e as CustomEvent).detail);
+    window.addEventListener('crm-theme', h);
+    return () => window.removeEventListener('crm-theme', h);
+  }, []);
   // «Чаты» санауышы live: жаңа хабар келгенде / жауап бергенде бірден өзгереді
   const [imboxCount, setImboxCount] = useState(counters.imbox);
   useEffect(() => {
@@ -103,23 +113,43 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
         </button>
         {accOpen && (
           <>
-            <div className="fixed inset-0 z-40" onClick={() => setAccOpen(false)} />
-            <div className="absolute left-[69px] top-2 z-50 w-64 overflow-hidden rounded-xl border border-amo-border bg-white text-amo-text shadow-2xl">
-              <div className="flex items-center gap-3 border-b border-amo-border p-4">
+            <div className="fixed inset-0 z-40 bg-black/20" onClick={() => setAccOpen(false)} />
+            {/* amoCRM-дегідей: жоғарыдан ашылатын аккаунт панелі */}
+            <div className="fixed left-[65px] right-0 top-0 z-50 flex h-[88px] items-stretch bg-[#13283d] text-white shadow-2xl">
+              <div className="flex min-w-0 flex-1 items-center gap-4 px-6">
                 {me.avatar_url ? (
-                  <img src={me.avatar_url} alt="" className="h-11 w-11 rounded-full object-cover" />
+                  <img src={me.avatar_url} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white/20" />
                 ) : (
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-amo-blue font-bold text-white">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-amo-blue text-lg font-bold">
                     {(me.full_name || me.email || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase()}
                   </span>
                 )}
                 <div className="min-w-0">
-                  <div className="truncate font-semibold">{me.full_name}</div>
-                  <div className="truncate text-xs text-amo-muted">{me.email}</div>
+                  <div className="truncate text-xl font-semibold">{me.full_name}</div>
+                  <div className="truncate text-sm text-white/60">{me.email}</div>
                 </div>
               </div>
-              <Link href="/profile" onClick={() => setAccOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-gray-50">👤 Мой профиль</Link>
-              <button onClick={logout} className="flex w-full items-center gap-2 border-t border-amo-border px-4 py-2.5 text-left text-sm text-red-500 hover:bg-gray-50">⎋ Выйти</button>
+              <Link href="/profile" onClick={() => setAccOpen(false)} className="flex w-[110px] flex-col items-center justify-center gap-1.5 bg-white/5 text-white/80 hover:bg-white/10 hover:text-white">
+                <span className="text-xl">✎</span>
+                <span className="text-sm">профиль</span>
+              </Link>
+              <button onClick={logout} className="flex w-[110px] flex-col items-center justify-center gap-1.5 text-white/80 hover:bg-white/10 hover:text-white">
+                <span className="text-xl">⏻</span>
+                <span className="text-sm">выйти</span>
+              </button>
+              <div className="flex-1" />
+              <div className="flex">
+                {([['auto', '◐', 'auto'], ['light', '☀', 'light'], ['dark', '☾', 'dark']] as const).map(([k, icon, l]) => (
+                  <button
+                    key={k}
+                    onClick={() => { applyTheme(k); setThemeNow(k); }}
+                    className={clsx('flex w-[96px] flex-col items-center justify-center gap-1.5 transition', themeNow === k ? 'bg-white/15 text-white' : 'text-white/55 hover:bg-white/10 hover:text-white')}
+                  >
+                    <span className="text-xl leading-none">{icon}</span>
+                    <span className="text-sm">{l}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </>
         )}
