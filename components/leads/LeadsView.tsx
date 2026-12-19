@@ -63,6 +63,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     [filter, pipelineId],
   );
 
+  const boardRef = useRef<HTMLDivElement>(null);
   const kSeq = useRef(0);
   const lSeq = useRef(0);
   const loadKanban = useCallback(async () => {
@@ -396,7 +397,19 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       </div>
 
       {mode === 'kanban' ? (
-        <div className="scroll-x flex flex-1 gap-3 overflow-y-hidden px-4 pt-3">
+        <>
+        <div
+          ref={boardRef}
+          className="no-scrollbar flex flex-1 gap-3 overflow-x-auto overflow-y-hidden px-4 pt-3"
+          onDragOver={(e) => {
+            // Карточканы шетке апарғанда тақта өзі жылжиды
+            const el = boardRef.current;
+            if (!el) return;
+            const r = el.getBoundingClientRect();
+            if (e.clientX > r.right - 80) el.scrollLeft += 18;
+            else if (e.clientX < r.left + 80) el.scrollLeft -= 18;
+          }}
+        >
           {visibleStages.map((s) => (
             <div
               key={s.id}
@@ -510,6 +523,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             </div>
           )}
         </div>
+        <KanbanScroller target={boardRef} deps={visibleStages.length} />
+        </>
       ) : (
         <div className="flex-1 overflow-y-auto">
           <EntityTable
@@ -677,5 +692,69 @@ export function NewLeadModal({ open, onClose, stages, onCreated }: { open: boole
         <Button variant="ghost" onClick={onClose}>Отменить</Button>
       </div>
     </Modal>
+  );
+}
+
+/** amoCRM-дағыдай төменгі көлденең жылжытқыш: сүйреуге болатын жолақ және ‹ › батырмалары */
+function KanbanScroller({ target, deps }: { target: React.RefObject<HTMLDivElement | null>; deps: number }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [m, setM] = useState({ w: 100, left: 0, show: false });
+  useEffect(() => {
+    const el = target.current;
+    if (!el) return;
+    const upd = () => {
+      const ratio = el.scrollWidth ? el.clientWidth / el.scrollWidth : 1;
+      const max = el.scrollWidth - el.clientWidth;
+      setM({ w: Math.max(8, ratio * 100), left: max > 0 ? (el.scrollLeft / max) * (100 - Math.max(8, ratio * 100)) : 0, show: max > 2 });
+    };
+    upd();
+    el.addEventListener('scroll', upd, { passive: true });
+    const ro = new ResizeObserver(upd);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener('scroll', upd);
+      ro.disconnect();
+    };
+  }, [target, deps]);
+
+  function dragThumb(e: React.PointerEvent) {
+    const el = target.current;
+    const tr = track.current;
+    if (!el || !tr) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const start = el.scrollLeft;
+    const k = el.scrollWidth / tr.clientWidth;
+    const move = (ev: PointerEvent) => (el.scrollLeft = start + (ev.clientX - startX) * k);
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+  function jump(e: React.MouseEvent) {
+    const el = target.current;
+    const tr = track.current;
+    if (!el || !tr || e.target !== tr) return;
+    const r = tr.getBoundingClientRect();
+    const frac = (e.clientX - r.left) / r.width;
+    el.scrollTo({ left: frac * el.scrollWidth - el.clientWidth / 2, behavior: 'smooth' });
+  }
+  const step = (d: number) => target.current?.scrollBy({ left: d * 300, behavior: 'smooth' });
+  if (!m.show) return null;
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-t border-amo-border bg-amo-bg px-4 py-1.5">
+      <button onClick={() => step(-1)} className="rounded px-2 text-lg leading-none text-amo-muted hover:bg-amo-link/10 hover:text-amo-link" title="Влево">‹</button>
+      <div ref={track} onClick={jump} className="relative h-2.5 flex-1 cursor-pointer rounded-full bg-amo-border/70">
+        <div
+          onPointerDown={dragThumb}
+          className="absolute inset-y-0 cursor-grab rounded-full bg-amo-link/70 transition-colors hover:bg-amo-link active:cursor-grabbing"
+          style={{ width: `${m.w}%`, left: `${m.left}%` }}
+        />
+      </div>
+      <button onClick={() => step(1)} className="rounded px-2 text-lg leading-none text-amo-muted hover:bg-amo-link/10 hover:text-amo-link" title="Вправо">›</button>
+    </div>
   );
 }

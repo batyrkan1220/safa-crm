@@ -23,6 +23,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 a { color: inherit; }
 .link { @apply text-amo-link hover:underline; }
 .scroll-x { overflow-x: auto; scrollbar-width: thin; }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 /* Бағандар экран енін толтырады; көп этап болса — көлденең айналдыру */
 .kanban-col { flex: 1 1 0; min-width: 270px; }
 table.amo-table { @apply w-full border-collapse bg-white text-sm; }
