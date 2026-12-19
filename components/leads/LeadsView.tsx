@@ -39,6 +39,9 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const [listPage, setListPage] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);
   const [dragId, setDragId] = useState<number | null>(null);
+  /** Сүйреп келе жатқан карточка қай этаптың үстінде тұр — сол этап белгіленеді */
+  const [overStage, setOverStage] = useState<number | null>(null);
+  useEffect(() => { if (dragId === null) setOverStage(null); }, [dragId]);
   const [lossFor, setLossFor] = useState<{ lead: number; stage: number } | null>(null);
   const [quick, setQuick] = useState<number | null>(null);
   const [tableSettings, setTableSettings] = useState(false);
@@ -69,6 +72,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   );
 
   const boardRef = useRef<HTMLDivElement>(null);
+  const dragFrom = dragId === null ? null : Number(Object.entries(cols).find(([, v]) => v.some((l) => l.id === dragId))?.[0] ?? NaN);
   const kSeq = useRef(0);
   const lSeq = useRef(0);
   const loadKanban = useCallback(async () => {
@@ -203,7 +207,17 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     }
     const patch: Record<string, unknown> = { stage_id: stageId };
     if (lossReason) patch.loss_reason_id = lossReason;
-    // оптимистік жаңарту
+    // оптимистік жаңарту: карточка және бағандардағы сан/сома бірден өзгереді
+    const moving = Object.values(cols).flat().find((l) => l.id === leadId);
+    const fromStage = moving?.stage_id;
+    if (moving && fromStage !== stageId) {
+      const price = Number(moving.price) || 0;
+      setStats((st) => ({
+        ...st,
+        ...(fromStage != null && st[fromStage] ? { [fromStage]: { cnt: Math.max(0, st[fromStage].cnt - 1), total: st[fromStage].total - price } } : {}),
+        [stageId]: { cnt: (st[stageId]?.cnt ?? 0) + 1, total: (st[stageId]?.total ?? 0) + price },
+      }));
+    }
     setCols((c) => {
       const all = Object.values(c).flat();
       const lead = all.find((l) => l.id === leadId);
@@ -450,16 +464,23 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             const el = boardRef.current;
             if (!el) return;
             const r = el.getBoundingClientRect();
-            if (e.clientX > r.right - 80) el.scrollLeft += 18;
-            else if (e.clientX < r.left + 80) el.scrollLeft -= 18;
+            // Шетке жақындаған сайын жылдамырақ
+            const edge = 120;
+            if (e.clientX > r.right - edge) el.scrollLeft += Math.ceil(((e.clientX - (r.right - edge)) / edge) * 28);
+            else if (e.clientX < r.left + edge) el.scrollLeft -= Math.ceil((((r.left + edge) - e.clientX) / edge) * 28);
           }}
         >
           {visibleStages.map((s) => (
             <div
               key={s.id}
-              className="kanban-col flex flex-col"
-              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-              onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); if (id) moveLead(id, s.id); }}
+              className={clsx(
+                'kanban-col flex flex-col rounded-md transition-colors',
+                dragId !== null && overStage === s.id && dragFrom !== s.id && 'bg-amo-blue/10 ring-2 ring-amo-blue',
+                dragId !== null && overStage !== s.id && dragFrom !== s.id && 'outline-dashed outline-1 outline-amo-border',
+              )}
+              onDragEnter={() => dragId !== null && setOverStage(s.id)}
+              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overStage !== s.id) setOverStage(s.id); }}
+              onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(null); setOverStage(null); if (id && dragFrom !== s.id) moveLead(id, s.id); }}
             >
               <div className="pb-2 text-center">
                 <div className="group/h flex items-center justify-center gap-1.5">
@@ -484,6 +505,11 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                 <div className="mt-2 h-1 rounded-full" style={{ background: s.color, boxShadow: `0 0 12px ${s.color}55` }} />
               </div>
               <div className="flex-1 space-y-1.5 overflow-y-auto pb-24 pt-1">
+                {dragId !== null && overStage === s.id && dragFrom !== s.id && (
+                  <div className="flex h-16 items-center justify-center rounded-sm border-2 border-dashed border-amo-blue bg-amo-blue/5 text-[13px] font-semibold text-amo-link">
+                    Переместить в «{s.name}»
+                  </div>
+                )}
                 {/* Жылдам қосу — тек бірінші этапта («Новая сделка»), amo-дағыдай */}
                 {s.id === visibleStages.find((x) => x.kind === 'open')?.id &&
                   (quick === s.id ? (
