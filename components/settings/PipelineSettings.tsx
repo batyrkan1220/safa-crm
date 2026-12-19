@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
+import { editable } from '@/lib/crud';
 import type { Automation, Stage } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
 import { AdminOnly } from './SettingsShell';
@@ -169,7 +170,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
     if (!editAuto) return;
     if (editAuto.stage_id && editAuto.stage_id < 0) return toast('Сначала сохраните новый этап', true);
     const row = { ...editAuto, pipeline_id: pipelineId };
-    const { error } = row.id ? await sb().from('automations').update(row).eq('id', row.id) : await sb().from('automations').insert(row);
+    const { error } = row.id ? await sb().from('automations').update(editable(row)).eq('id', row.id) : await sb().from('automations').insert(editable(row));
     if (error) return toast(error.message, true);
     setEditAuto(null);
     const { data } = await sb().from('automations').select('*').eq('pipeline_id', pipelineId).order('sort');

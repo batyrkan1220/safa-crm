@@ -133,3 +133,10 @@ export async function fileUrl(path: string) {
   const { data } = await sb().storage.from('crm-files').createSignedUrl(path, 3600);
   return data?.signedUrl ?? '#';
 }
+
+/** Жаңарту үшін жүйелік бағандарды алып тастау (id / created_at / updated_at — «can only be updated to DEFAULT») */
+export function editable<T extends Record<string, any>>(row: T): Omit<T, 'id' | 'created_at' | 'updated_at' | 'number'> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { id, created_at, updated_at, number, ...rest } = row;
+  return rest;
+}

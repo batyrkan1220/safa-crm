@@ -3,6 +3,7 @@
 import { amoConfirm } from '@/lib/confirm';
 import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
+import { editable } from '@/lib/crud';
 import type { Channel, SalesbotStep } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
@@ -68,7 +69,10 @@ export function CommunicationsSettings() {
     const row: any = { ...ch };
     if (row.kind === 'whatsapp_cloud' && !row.config?.verify_token) row.config = { ...row.config, verify_token: crypto.randomUUID() };
     if (row.kind === 'web_chat' && !row.config?.public_key) row.config = { ...row.config, public_key: crypto.randomUUID() };
-    const { data, error } = row.id ? await sb().from('channels').update(row).eq('id', row.id).select('id').single() : await sb().from('channels').insert(row).select('id').single();
+    // id / created_at — жүйелік бағандар, оларды жібермейміз («column id can only be updated to DEFAULT»)
+    const { id: rowId, created_at: _c, ...fields } = row;
+    void _c;
+    const { data, error } = rowId ? await sb().from('channels').update(fields).eq('id', rowId).select('id').single() : await sb().from('channels').insert(fields).select('id').single();
     if (error) return toast(error.message, true);
     if (row.kind === 'wazzup' && row.config?.api_key) {
       const r = await fetch('/api/admin/wazzup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: data.id }) });
@@ -90,13 +94,13 @@ export function CommunicationsSettings() {
     load();
   }
   async function saveTpl() {
-    const { error } = tpl.id ? await sb().from('reply_templates').update(tpl).eq('id', tpl.id) : await sb().from('reply_templates').insert(tpl);
+    const { error } = tpl.id ? await sb().from('reply_templates').update(editable(tpl)).eq('id', tpl.id) : await sb().from('reply_templates').insert(editable(tpl));
     if (error) return toast(error.message, true);
     setTpl(null);
     load();
   }
   async function saveBot() {
-    const { error } = bot.id ? await sb().from('salesbots').update(bot).eq('id', bot.id) : await sb().from('salesbots').insert(bot);
+    const { error } = bot.id ? await sb().from('salesbots').update(editable(bot)).eq('id', bot.id) : await sb().from('salesbots').insert(editable(bot));
     if (error) return toast(error.message, true);
     setBot(null);
     load();
