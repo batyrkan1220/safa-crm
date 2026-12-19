@@ -187,7 +187,7 @@ export function MenuItem({ onClick, children, danger }: { onClick?: () => void; 
 
 export function StagePill({ name, color }: { name: string; color: string }) {
   return (
-    <span className="inline-block max-w-full truncate rounded px-1.5 py-0.5 text-xs font-semibold" style={{ background: color, color: "#2e3640" }}>
+    <span className="stage-chip inline-block max-w-full truncate rounded px-1.5 py-0.5 text-xs font-semibold" style={{ background: color }}>
       {name}
     </span>
   );

@@ -295,7 +295,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
                         <button
                           key={s.id}
                           onClick={() => { setStageOpen(false); patch({ stage_id: s.id }).then(reload); }}
-                          className="block w-full px-3 py-1.5 text-left hover:brightness-95"
+                          className="stage-chip block w-full px-3 py-1.5 text-left hover:brightness-95"
                           style={{ background: s.color }}
                         >
                           {s.id === rec.stage_id ? '✓ ' : ''}{s.name}
@@ -454,7 +454,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
                       <span>{money(l.price, refs.account.currency)}</span>
                     </div>
                     <div className="mt-1 text-xs">
-                      {refs.pipeline(l.pipeline_id)?.name} · <span className="rounded px-1" style={{ background: s?.color }}>{s?.name}</span>
+                      {refs.pipeline(l.pipeline_id)?.name} · <span className="stage-chip rounded px-1" style={{ background: s?.color }}>{s?.name}</span>
                     </div>
                   </Link>
                 );

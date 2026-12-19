@@ -133,7 +133,7 @@ export function RightsEditor({
                 <td className="px-4 py-2">
                   <div className="text-[11px] text-amo-muted">{refs.pipeline(s.pipeline_id)?.name}</div>
                   <div className="flex items-center gap-1">
-                    <span className="truncate rounded px-1" style={{ background: isSpecial ? s.color : undefined }}>{s.name}</span>
+                    <span className={clsx('truncate rounded px-1', isSpecial && 'stage-chip')} style={{ background: isSpecial ? s.color : undefined }}>{s.name}</span>
                     {isSpecial && (
                       <button className="text-xs text-red-500" title="Убрать особые права" onClick={() => { const n = { ...stageRights }; delete n[String(id)]; onStageChange(n); }}>×</button>
                     )}
@@ -162,7 +162,7 @@ export function RightsEditor({
               <div key={p.id}>
                 <div className="bg-gray-100 px-3 py-1 text-xs text-amo-muted">{p.name}</div>
                 {refs.stagesOf(p.id).filter((s) => s.kind !== 'unsorted' && !rows.includes(s.id)).map((s) => (
-                  <button key={s.id} onClick={() => { onStageChange({ ...stageRights, [String(s.id)]: { view: true, edit: true, delete: false } }); setAdding(false); }} className="block w-full px-3 py-1.5 text-left text-sm hover:brightness-95" style={{ background: s.color }}>
+                  <button key={s.id} onClick={() => { onStageChange({ ...stageRights, [String(s.id)]: { view: true, edit: true, delete: false } }); setAdding(false); }} className="stage-chip block w-full px-3 py-1.5 text-left text-sm hover:brightness-95" style={{ background: s.color }}>
                     {s.name}
                   </button>
                 ))}

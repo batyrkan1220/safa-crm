@@ -116,7 +116,7 @@ export function NewLeadCard({ pipelineId }: { pipelineId: number }) {
                   <div key={p.id}>
                     <div className="bg-gray-100 px-3 py-1 text-xs text-amo-muted">{p.name}</div>
                     {refs.stagesOf(p.id).filter((s) => s.kind === 'open').map((s) => (
-                      <button key={s.id} onClick={() => { setPipe(p.id); setStageId(s.id); setStageOpen(false); }} className="block w-full px-3 py-1.5 text-left hover:brightness-95" style={{ background: s.color }}>
+                      <button key={s.id} onClick={() => { setPipe(p.id); setStageId(s.id); setStageOpen(false); }} className="stage-chip block w-full px-3 py-1.5 text-left hover:brightness-95" style={{ background: s.color }}>
                         {s.id === stageId ? '✓ ' : ''}{s.name}
                       </button>
                     ))}

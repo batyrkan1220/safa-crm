@@ -61,7 +61,7 @@ export function MultiSelect<T extends string | number>({
           {shown.map(([v, l]) => (
             <label
               key={String(v)}
-              className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm hover:brightness-95"
+              className={clsx('flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm hover:brightness-95', colors?.[String(v)] && 'stage-chip')}
               style={{ background: colors?.[String(v)] }}
             >
               <input

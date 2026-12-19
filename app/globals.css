@@ -78,3 +78,9 @@ html.theme-dark .bg-transparent { color: inherit; }
 /* Кіру беті әрқашан ашық түсте (қараңғы тақырып ережелері әсер етпесін) */
 html.theme-dark .auth-light input { background-color: #fff !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
 html.theme-dark .auth-light input:focus { border-color: rgb(var(--amo-blue, 59 130 246)) !important; }
+
+/* Этап түсі фонындағы мәтін — light және dark екеуінде де қара, анық оқылады */
+.stage-chip, .stage-chip * { color: #1e293b !important; }
+.stage-chip .text-amo-muted, .stage-chip .text-gray-500 { color: #475569 !important; }
+html.theme-dark .stage-chip { box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08); }
+html.theme-dark .stage-chip input[type=checkbox] { accent-color: #1e293b; }
