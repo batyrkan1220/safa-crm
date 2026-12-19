@@ -222,6 +222,21 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   }
   // Жылдам таңдау: сүзгі бойынша алғашқы N сделка (канбанда — қажет болса бір этаптан)
   const [selStage, setSelStage] = useState<number | 0>(0);
+  // «Вид карточки»: канбан карточкасында не көрсетілетіні (әр пайдаланушының браузерінде сақталады)
+  const [cardOpts, setCardOpts] = useState<Record<CardOpt, boolean>>(CARD_DEFAULTS);
+  const [cardCfgOpen, setCardCfgOpen] = useState(false);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('crm-card-view') ?? 'null');
+      if (v) setCardOpts({ ...CARD_DEFAULTS, ...v });
+    } catch {}
+  }, []);
+  const setCardOpt = (k: CardOpt, v: boolean) =>
+    setCardOpts((o) => {
+      const n = { ...o, [k]: v };
+      try { localStorage.setItem('crm-card-view', JSON.stringify(n)); } catch {}
+      return n;
+    });
   const [pickOpen, setPickOpen] = useState(false);
   async function selectFirst(n: number) {
     const supabase = sb();
@@ -380,6 +395,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                 <MenuItem onClick={() => { close(); exportCsv(); }}>Экспорт</MenuItem>
                 <MenuItem onClick={() => { close(); window.print(); }}>Печать</MenuItem>
                 {mode === 'list' && <MenuItem onClick={() => { close(); setTableSettings(true); }}>Настройки таблицы</MenuItem>}
+                {mode === 'kanban' && <MenuItem onClick={() => { close(); setCardCfgOpen(true); }}>Вид карточки</MenuItem>}
                 <MenuItem onClick={() => { close(); router.push('/leads/duplicates'); }}>Поиск дублей</MenuItem>
                 <MenuItem onClick={() => { close(); router.push('/import'); }}>Импорт</MenuItem>
               </>
@@ -472,24 +488,33 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                         onClick={(e) => e.stopPropagation()}
                         className={clsx('h-3.5 w-3.5 shrink-0 cursor-pointer', selected.length ? 'block' : 'hidden')}
                       />
-                      <span className="flex-1 truncate">{l.x?.contactName ?? ''}</span>
-                      <span className="shrink-0 text-amo-muted">{amoDate(l.created_at)}</span>
+                      <span className="flex-1 truncate">{cardOpts.contact ? l.x?.contactName ?? '' : ''}</span>
+                      {cardOpts.date && <span className="shrink-0 text-amo-muted">{amoDate(l.created_at)}</span>}
                     </div>
                     <Link href={`/leads/${l.id}`} className="mt-0.5 block truncate text-[14px] text-amo-link hover:underline">{l.name}</Link>
-                    {Number(l.price) > 0 && <div className="mt-0.5 text-[12.5px] text-amo-text/85">{money(l.price, refs.account.currency)}</div>}
+                    {cardOpts.phone && l.x?.contactPhone && <div className="truncate text-[12.5px] text-amo-muted">+{l.x.contactPhone}</div>}
+                    {cardOpts.message && l.x?.lastText && (
+                      <div className={clsx('mt-0.5 truncate text-[12.5px]', l.x.needsReply ? 'text-amo-text' : 'text-amo-muted')} title={l.x.lastText}>
+                        {l.x.lastAuthor ? <span className="text-amo-muted">{l.x.lastAuthor}: </span> : null}
+                        {l.x.lastText}
+                      </div>
+                    )}
+                    {cardOpts.price && Number(l.price) > 0 && <div className="mt-0.5 text-[12.5px] text-amo-text/85">{money(l.price, refs.account.currency)}</div>}
                     {s.kind === 'unsorted' && (
                       <div className="mt-2 flex gap-2">
                         <button onClick={() => acceptUnsorted(l.id)} className="flex-1 rounded bg-lime-500 py-1 text-xs font-semibold text-white hover:bg-lime-600">Принять</button>
                         <button onClick={() => declineUnsorted(l.id)} className="flex-1 rounded border border-amo-border py-1 text-xs text-amo-muted hover:bg-gray-50">Отклонить</button>
                       </div>
                     )}
-                    {(l.x?.channel || l.x?.tags.length || l.x?.needsReply) ? (
+                    {((cardOpts.channel && l.x?.channel) || (cardOpts.tags && l.x?.tags.length) || (cardOpts.unread && l.x?.needsReply) || cardOpts.days) ? (
                       <div className="mt-1.5 flex items-center gap-1.5">
-                        {l.x?.channel && <span className="truncate rounded-sm border border-amo-border px-1.5 text-[12px] text-amo-muted">{channelChip(l.x.channel, l.x.messenger)}</span>}
-                        {l.x?.tags.slice(0, 2).map((t) => (
+                        {cardOpts.channel && l.x?.channel && <span className="truncate rounded-sm border border-amo-border px-1.5 text-[12px] text-amo-muted">{channelChip(l.x.channel, l.x.messenger)}</span>}
+                        {cardOpts.tags && l.x?.tags.slice(0, 2).map((t) => (
                           <span key={t} className="truncate rounded-sm border border-amo-border px-1.5 text-[12px] text-amo-muted">{t}</span>
                         ))}
-                        {l.x?.needsReply && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-[#f2526d]" title="Ждёт ответа" />}
+                        <span className="ml-auto" />
+                        {cardOpts.days && l.stage_changed_at && <span className="shrink-0 text-[11.5px] text-amo-muted" title="Дней в этапе">{daysSince(l.stage_changed_at)} дн</span>}
+                        {cardOpts.unread && l.x?.needsReply && <span className="h-2 w-2 shrink-0 rounded-full bg-[#f2526d]" title="Ждёт ответа" />}
                       </div>
                     ) : null}
                   </div>
@@ -521,6 +546,20 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           )}
         </div>
         <KanbanScroller target={boardRef} deps={visibleStages.length} />
+        <Modal open={cardCfgOpen} onClose={() => setCardCfgOpen(false)} title="Вид карточки" width={420}>
+          <div className="space-y-1">
+            {CARD_OPTS.map(([k, l]) => (
+              <label key={k} className="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 text-sm hover:bg-gray-50">
+                <input type="checkbox" checked={cardOpts[k]} onChange={(e) => setCardOpt(k, e.target.checked)} />
+                {l}
+              </label>
+            ))}
+          </div>
+          <div className="mt-4 flex gap-2">
+            <Button variant="primary" onClick={() => setCardCfgOpen(false)}>Готово</Button>
+            <Button variant="ghost" onClick={() => { setCardOpts(CARD_DEFAULTS); try { localStorage.removeItem('crm-card-view'); } catch {} }}>По умолчанию</Button>
+          </div>
+        </Modal>
         </>
       ) : (
         <div className="flex-1 overflow-y-auto">
@@ -763,3 +802,17 @@ function channelChip(label: string, messenger?: string | null) {
   const pre = messenger && messenger !== 'web' ? 'WZ' : '';
   return pre ? `${pre} (${num}${waba ? ' WABA' : ''})` : num;
 }
+
+type CardOpt = 'contact' | 'date' | 'phone' | 'message' | 'price' | 'channel' | 'tags' | 'days' | 'unread';
+const CARD_OPTS: [CardOpt, string][] = [
+  ['contact', 'Имя контакта'],
+  ['date', 'Дата создания'],
+  ['phone', 'Телефон'],
+  ['message', 'Последнее сообщение (WhatsApp / Wazzup)'],
+  ['price', 'Бюджет'],
+  ['channel', 'Канал (номер Wazzup)'],
+  ['tags', 'Теги'],
+  ['days', 'Дней в этапе'],
+  ['unread', 'Метка «ждёт ответа»'],
+];
+const CARD_DEFAULTS: Record<CardOpt, boolean> = { contact: true, date: true, phone: false, message: true, price: true, channel: true, tags: true, days: false, unread: true };
