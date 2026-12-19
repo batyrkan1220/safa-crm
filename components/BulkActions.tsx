@@ -7,6 +7,10 @@ import { Button, Input, Modal, Select, Textarea } from './ui';
 
 type Kind = 'resp' | 'task' | 'stage' | 'field' | 'delete' | 'tags' | 'message' | null;
 
+/** Үлкен тізімдерді бөліп жіберу (URL ұзындығы шектелмеуі үшін) */
+const chunks = <T,>(a: T[], n = 200) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+
+/** Массалық әрекеттер (amoCRM-дегідей): жауапты, этап/воронка, задача, өріс, теги, хабарлама, өшіру */
 export function BulkActions({
   entity,
   ids,
@@ -16,7 +20,7 @@ export function BulkActions({
 }: {
   entity: 'lead' | 'contact' | 'company';
   ids: number[];
-  onDone: () => void;
+  onDone: (msg?: string) => void;
   onExport?: () => void;
   pipelineId?: number;
 }) {
@@ -24,85 +28,151 @@ export function BulkActions({
   const [kind, setKind] = useState<Kind>(null);
   const [val, setVal] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   const table = entity === 'lead' ? 'leads' : entity === 'contact' ? 'contacts' : 'companies';
   const set = (k: string, v: string) => setVal((x) => ({ ...x, [k]: v }));
 
+  // Кірістірілген өрістер + қосымша өрістер
+  const builtIn: [string, string][] =
+    entity === 'lead'
+      ? [['@price', 'Бюджет'], ['@name', 'Название сделки'], ['@source', 'Источник']]
+      : entity === 'contact'
+        ? [['@position', 'Должность']]
+        : [['@web', 'Web'], ['@address', 'Адрес']];
+  const custom = refs.fieldsOf(entity).filter((f) => !f.is_api_only);
+  const selField = val.field?.startsWith('@') ? null : custom.find((f) => String(f.id) === val.field);
+
   async function run() {
     setBusy(true);
+    setErr('');
     const supabase = sb();
+    let n = ids.length;
     try {
-      if (kind === 'resp') await supabase.from(table).update({ responsible_id: val.user || null }).in('id', ids);
-      if (kind === 'stage') await supabase.from('leads').update({ stage_id: Number(val.stage) }).in('id', ids);
-      if (kind === 'delete') await supabase.from(table).update({ deleted_at: new Date().toISOString() }).in('id', ids);
-      if (kind === 'task') {
-        await supabase.from('tasks').insert(
-          ids.map((id) => ({
-            entity,
-            entity_id: id,
-            text: val.text ?? '',
-            type_id: Number(val.type || refs.taskTypes[0]?.id) || null,
-            due_at: new Date(val.due || Date.now() + 3600_000).toISOString(),
-            responsible_id: val.user || refs.me.id,
-            created_by: refs.me.id,
-          })),
-        );
-      }
-      if (kind === 'field') {
-        const f = refs.fields.find((x) => String(x.id) === val.field);
-        if (f) {
-          const key = f.code ?? String(f.id);
-          const { data } = await supabase.from(table).select('id, custom').in('id', ids);
-          for (const r of data ?? []) {
-            await supabase.from(table).update({ custom: { ...(r.custom ?? {}), [key]: val.value } }).eq('id', r.id);
+      const upd = async (patch: Record<string, unknown>) => {
+        for (const part of chunks(ids)) {
+          const { error } = await supabase.from(table).update(patch).in('id', part);
+          if (error) throw error;
+        }
+      };
+      if (kind === 'resp') {
+        if (!val.user) throw new Error('Выберите ответственного');
+        await upd({ responsible_id: val.user });
+        // amo-дағыдай: ашық задачаларды да жаңа жауаптыға беру
+        if (val.tasksToo === '1') {
+          for (const part of chunks(ids)) {
+            await supabase.from('tasks').update({ responsible_id: val.user }).eq('entity', entity).in('entity_id', part).eq('is_completed', false);
           }
         }
       }
-      if (kind === 'tags') await addTagsBulk(entity, ids, (val.tags ?? '').split(','), val.mode === 'remove');
+      if (kind === 'stage') {
+        if (!val.stage) throw new Error('Выберите этап');
+        const st = refs.stage(Number(val.stage));
+        await upd({ stage_id: Number(val.stage), ...(st?.kind === 'lost' && val.reason ? { loss_reason_id: Number(val.reason) } : {}) });
+      }
+      if (kind === 'delete') await upd({ deleted_at: new Date().toISOString() });
+      if (kind === 'task') {
+        if (!val.due) throw new Error('Укажите срок задачи');
+        for (const part of chunks(ids)) {
+          const { error } = await supabase.from('tasks').insert(
+            part.map((id) => ({
+              entity,
+              entity_id: id,
+              text: val.text ?? '',
+              type_id: Number(val.type || refs.taskTypes[0]?.id) || null,
+              due_at: new Date(val.due).toISOString(),
+              responsible_id: val.user || refs.me.id,
+              created_by: refs.me.id,
+            })),
+          );
+          if (error) throw error;
+        }
+      }
+      if (kind === 'field') {
+        if (!val.field) throw new Error('Выберите поле');
+        const v = val.value ?? '';
+        if (val.field === '@price') await upd({ price: Number(v.replace(/\s/g, '')) || 0 });
+        else if (val.field === '@name') await upd({ name: v });
+        else if (val.field === '@source') await upd({ source_id: v ? Number(v) : null });
+        else if (val.field.startsWith('@')) await upd({ [val.field.slice(1)]: v || null });
+        else if (selField) {
+          const key = selField.code ?? String(selField.id);
+          const json = v === '' ? null : ['number', 'price'].includes(selField.type) ? Number(v) : selField.type === 'checkbox' ? v === '1' : v;
+          let total = 0;
+          for (const part of chunks(ids, 500)) {
+            const { data, error } = await supabase.rpc('bulk_set_custom', { p_entity: entity, p_ids: part, p_key: key, p_value: json });
+            if (error) throw error;
+            total += Number(data ?? 0);
+          }
+          n = total;
+        }
+      }
+      if (kind === 'tags') {
+        for (const part of chunks(ids)) await addTagsBulk(entity, part, (val.tags ?? '').split(','), val.mode === 'remove');
+      }
       if (kind === 'message') {
-        await fetch('/api/messages/bulk', {
+        const r = await fetch('/api/messages/bulk', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ entity, ids, text: val.text }),
         });
+        if (!r.ok) throw new Error('Не удалось отправить сообщения');
       }
+      const label = { resp: 'Ответственный изменён', stage: 'Этап изменён', delete: 'Перемещено в «Удаленные»', task: 'Задачи поставлены', field: 'Поле изменено', tags: 'Теги обновлены', message: 'Сообщения отправлены' }[kind!];
       setKind(null);
       setVal({});
-      onDone();
+      onDone(`${label}: ${n}`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
     } finally {
       setBusy(false);
     }
   }
 
-  const stages = refs.stages.filter((s) => !pipelineId || s.pipeline_id === pipelineId);
+  // Барлық воронкалардың этаптары (басқа воронкаға көшіру мүмкін), ағымдағы воронка бірінші
+  const pipes = [...refs.pipelines].filter((p) => !p.is_archive).sort((a, b) => Number(b.id === pipelineId) - Number(a.id === pipelineId));
+  const stageOpts: [number, string][] = pipes.flatMap((p) => refs.stagesOf(p.id).map((s) => [s.id, `${p.name} → ${s.name}`] as [number, string]));
   const userOpts = refs.profiles.filter((p) => p.is_active).map((p) => [p.id, p.full_name] as [string, string]);
+  const chosenStage = refs.stage(Number(val.stage));
 
-  const btn = (k: Kind, label: string) => (
-    <button onClick={() => setKind(k)} className="mr-4 text-sm text-amo-text hover:text-amo-blue">
+  const btn = (k: Kind, label: string, danger = false) => (
+    <button onClick={() => { setErr(''); setKind(k); }} className={danger ? 'text-sm text-red-600 hover:underline' : 'text-sm text-amo-text hover:text-amo-blue'}>
       {label}
     </button>
   );
 
   return (
-    <div className="flex flex-wrap items-center">
-      <span className="mr-4 text-sm font-semibold">Выбрано: {ids.length}</span>
-      {btn('resp', '⟳ см. отв.')}
-      {btn('task', '⊕ доб. задачу')}
-      {entity === 'lead' && btn('stage', '◑ изм. этап')}
-      {btn('field', '✎ изм. поле')}
-      {btn('tags', '# ред. теги')}
-      {entity !== 'company' && btn('message', '✉ написать в мессенджеры')}
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      {btn('resp', '⟳ Сменить ответственного')}
+      {entity === 'lead' && btn('stage', '◑ Сменить этап')}
+      {btn('task', '⊕ Поставить задачу')}
+      {btn('field', '✎ Изменить поле')}
+      {btn('tags', '# Теги')}
+      {entity !== 'company' && btn('message', '✉ Написать в мессенджеры')}
       {onExport && (
-        <button onClick={onExport} className="mr-4 text-sm hover:text-amo-blue">
-          ⤓ экспорт
+        <button onClick={onExport} className="text-sm hover:text-amo-blue">
+          ⤓ Экспорт
         </button>
       )}
-      {btn('delete', '🗑 удалить')}
+      {btn('delete', '🗑 Удалить', true)}
 
-      <Modal open={kind !== null} onClose={() => setKind(null)} title={`Массовое действие (${ids.length})`}>
+      <Modal open={kind !== null} onClose={() => setKind(null)} title={`Массовое действие · выбрано ${ids.length}`}>
         <div className="space-y-3">
-          {kind === 'resp' && <Select value={val.user ?? ''} onChange={(e) => set('user', e.target.value)} placeholder="Выберите ответственного" options={userOpts} />}
+          {kind === 'resp' && (
+            <>
+              <Select value={val.user ?? ''} onChange={(e) => set('user', e.target.value)} placeholder="Новый ответственный" options={userOpts} />
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={val.tasksToo === '1'} onChange={(e) => set('tasksToo', e.target.checked ? '1' : '')} />
+                Передать также открытые задачи
+              </label>
+            </>
+          )}
           {kind === 'stage' && (
-            <Select value={val.stage ?? ''} onChange={(e) => set('stage', e.target.value)} placeholder="Этап" options={stages.map((s) => [s.id, `${refs.pipeline(s.pipeline_id)?.name} → ${s.name}`])} />
+            <>
+              <Select value={val.stage ?? ''} onChange={(e) => set('stage', e.target.value)} placeholder="Воронка → этап" options={stageOpts} />
+              {chosenStage?.kind === 'lost' && refs.lossReasons.length > 0 && (
+                <Select value={val.reason ?? ''} onChange={(e) => set('reason', e.target.value)} placeholder="Причина отказа" options={refs.lossReasons.map((r) => [r.id, r.name])} />
+              )}
+            </>
           )}
           {kind === 'task' && (
             <>
@@ -114,8 +184,26 @@ export function BulkActions({
           )}
           {kind === 'field' && (
             <>
-              <Select value={val.field ?? ''} onChange={(e) => set('field', e.target.value)} placeholder="Поле" options={refs.fieldsOf(entity).map((f) => [f.id, f.name])} />
-              <Input placeholder="Новое значение" value={val.value ?? ''} onChange={(e) => set('value', e.target.value)} />
+              <Select
+                value={val.field ?? ''}
+                onChange={(e) => setVal({ field: e.target.value })}
+                placeholder="Поле"
+                options={[...builtIn, ...custom.map((f) => [String(f.id), f.name] as [string, string])]}
+              />
+              {val.field === '@source' ? (
+                <Select value={val.value ?? ''} onChange={(e) => set('value', e.target.value)} placeholder="Источник" options={refs.sources.map((s) => [s.id, s.name])} />
+              ) : selField && ['select', 'radiobutton'].includes(selField.type) ? (
+                <Select value={val.value ?? ''} onChange={(e) => set('value', e.target.value)} placeholder="Значение" options={selField.options.map((o) => [o, o])} />
+              ) : selField?.type === 'checkbox' ? (
+                <Select value={val.value ?? ''} onChange={(e) => set('value', e.target.value)} options={[['1', 'Да'], ['', 'Нет']]} />
+              ) : (
+                <Input
+                  type={val.field === '@price' || (selField && ['number', 'price'].includes(selField.type)) ? 'number' : selField?.type === 'date' ? 'date' : 'text'}
+                  placeholder="Новое значение (пусто — очистить)"
+                  value={val.value ?? ''}
+                  onChange={(e) => set('value', e.target.value)}
+                />
+              )}
             </>
           )}
           {kind === 'tags' && (
@@ -125,10 +213,11 @@ export function BulkActions({
             </>
           )}
           {kind === 'message' && <Textarea rows={4} placeholder="Текст сообщения" value={val.text ?? ''} onChange={(e) => set('text', e.target.value)} />}
-          {kind === 'delete' && <p className="text-sm">Выбранные записи будут перемещены в «Удаленные». Их можно восстановить.</p>}
+          {kind === 'delete' && <p className="text-sm">Выбранные записи ({ids.length}) будут перемещены в «Удаленные». Их можно восстановить.</p>}
+          {err && <div className="rounded bg-red-50 px-3 py-2 text-sm text-red-600">{err}</div>}
           <div className="flex gap-2 pt-2">
             <Button variant={kind === 'delete' ? 'danger' : 'primary'} disabled={busy} onClick={run}>
-              {kind === 'delete' ? 'Удалить' : 'Сохранить'}
+              {busy ? 'Выполняется…' : kind === 'delete' ? 'Удалить' : 'Применить'}
             </Button>
             <Button variant="ghost" onClick={() => setKind(null)}>
               Отменить
@@ -136,6 +225,27 @@ export function BulkActions({
           </div>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/** amo-дағыдай төменгі бекітілген панель */
+export function BulkBar({ count, total, onSelectAll, onClear, children }: { count: number; total?: number; onSelectAll?: () => void; onClear: () => void; children: React.ReactNode }) {
+  if (!count) return null;
+  return (
+    <div className="fixed bottom-0 left-[65px] right-0 z-40 border-t border-amo-border bg-white px-6 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <span className="text-sm font-semibold">Выбрано: {count}</span>
+        {onSelectAll && total !== undefined && total > count && (
+          <button onClick={onSelectAll} className="text-sm text-amo-link underline">
+            Выбрать все {total}
+          </button>
+        )}
+        <div className="flex-1">{children}</div>
+        <button onClick={onClear} className="text-sm text-amo-muted hover:text-amo-text">
+          ✕ Снять выделение
+        </button>
+      </div>
     </div>
   );
 }

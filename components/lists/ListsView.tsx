@@ -11,7 +11,7 @@ import { dt, normalizePhone, phoneFmt } from '@/lib/format';
 import { useRefs } from '../RefsProvider';
 import { FilterPanel } from '../FilterPanel';
 import { EntityTable, type Column } from '../EntityTable';
-import { BulkActions } from '../BulkActions';
+import { BulkActions, BulkBar } from '../BulkActions';
 import { Button, Dropdown, Input, MenuItem, Modal } from '../ui';
 import { IconDots } from '../icons';
 
@@ -148,9 +148,13 @@ export function ListsView({ kind }: { kind: Kind }) {
           onCloseSettings={() => setSettings(false)}
           hasMore={rows.length < total}
           onLoadMore={() => load(page + 1)}
-          bulkBar={kind !== 'all' ? <BulkActions entity={entity} ids={selected} onExport={exportCsv} onDone={() => { setSelected([]); load(0); }} /> : undefined}
         />
       </div>
+      {kind !== 'all' && (
+        <BulkBar count={selected.length} onClear={() => setSelected([])}>
+          <BulkActions entity={entity} ids={selected} onExport={exportCsv} onDone={() => { setSelected([]); load(0); }} />
+        </BulkBar>
+      )}
       <NewContactModal open={newOpen} kind={kind === 'company' ? 'company' : 'contact'} onClose={() => setNewOpen(false)} onCreated={(id) => router.push(`/${kind === 'company' ? 'companies' : 'contacts'}/${id}`)} />
     </div>
   );

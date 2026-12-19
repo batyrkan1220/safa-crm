@@ -13,7 +13,7 @@ import type { Lead, Stage } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
 import { FilterPanel } from '../FilterPanel';
 import { EntityTable, type Column } from '../EntityTable';
-import { BulkActions } from '../BulkActions';
+import { BulkActions, BulkBar } from '../BulkActions';
 import { Button, Dropdown, Input, MenuItem, Modal, Select, StagePill, useToast } from '../ui';
 import { IconDots, IconKanban, IconList } from '../icons';
 
@@ -171,6 +171,23 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     loadKanban();
   }
 
+  // Сүзгіге сай барлық сделкалардың id-лері (amo «Выбрать все»)
+  async function selectAllByFilter() {
+    const supabase = sb();
+    let q = supabase.from('leads').select('id');
+    q = (await applyFilter(supabase, q, 'lead', mode === 'kanban' ? { ...filter, pipelineId } : filter, ctx)).q;
+    const { data } = await q.limit(10000);
+    setSelected((data ?? []).map((r: any) => r.id));
+  }
+  const totalForSelect = mode === 'kanban' ? Object.values(stats).reduce((a, x) => a + x.cnt, 0) : listTotal;
+  function afterBulk(msg?: string) {
+    setSelected([]);
+    if (msg) toast(msg);
+    if (mode === 'kanban') loadKanban();
+    else loadList(0);
+  }
+  const toggleSel = (id: number) => setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
+
   async function deleteLead(leadId: number) {
     await sb().from('leads').update({ deleted_at: new Date().toISOString() }).eq('id', leadId);
     loadKanban();
@@ -298,7 +315,21 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
               onDrop={() => { const id = dragId; setDragId(null); if (id) moveLead(id, s.id); }}
             >
               <div className="pb-2 text-center">
-                <div className="truncate text-xs font-bold uppercase tracking-wide">{s.name}</div>
+                <div className="group/h flex items-center justify-center gap-1.5">
+                  {(cols[s.id]?.length ?? 0) > 0 && (
+                    <input
+                      type="checkbox"
+                      title="Выбрать все сделки этапа"
+                      checked={(cols[s.id] ?? []).every((l) => selected.includes(l.id))}
+                      onChange={(e) => {
+                        const ids = (cols[s.id] ?? []).map((l) => l.id);
+                        setSelected((x) => (e.target.checked ? Array.from(new Set([...x, ...ids])) : x.filter((y) => !ids.includes(y))));
+                      }}
+                      className={clsx('h-3.5 w-3.5 cursor-pointer', selected.length ? 'opacity-100' : 'opacity-0 group-hover/h:opacity-100')}
+                    />
+                  )}
+                  <div className="truncate text-xs font-bold uppercase tracking-wide">{s.name}</div>
+                </div>
                 <div className="text-xs text-amo-muted">
                   {stats[s.id]?.cnt ?? 0} сделок: {money(stats[s.id]?.total ?? 0, refs.account.currency)}
                 </div>
@@ -318,10 +349,22 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     draggable
                     onDragStart={() => setDragId(l.id)}
                     onDragEnd={() => setDragId(null)}
-                    className={clsx('cursor-grab rounded border border-amo-border bg-white p-2.5 text-sm shadow-sm hover:shadow', dragId === l.id && 'opacity-50')}
+                    className={clsx(
+                      'group relative cursor-grab rounded border bg-white p-2.5 text-sm shadow-sm hover:shadow',
+                      selected.includes(l.id) ? 'border-amo-blue bg-blue-50/60' : 'border-amo-border',
+                      dragId === l.id && 'opacity-50',
+                    )}
                   >
-                    <div className="flex justify-between text-xs text-amo-muted">
-                      <span className="truncate">{l.x?.contactName ?? ''}</span>
+                    <div className="flex items-center justify-between gap-1.5 text-xs text-amo-muted">
+                      <input
+                        type="checkbox"
+                        title="Выбрать"
+                        checked={selected.includes(l.id)}
+                        onChange={() => toggleSel(l.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className={clsx('h-3.5 w-3.5 shrink-0 cursor-pointer', selected.length ? 'block' : 'hidden group-hover:block')}
+                      />
+                      <span className="flex-1 truncate">{l.x?.contactName ?? ''}</span>
                       <span className="shrink-0">{amoDate(l.created_at)}</span>
                     </div>
                     <Link href={`/leads/${l.id}`} className="block truncate text-amo-link hover:underline">
@@ -373,7 +416,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           )}
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto">
+        <div className={clsx('flex-1 overflow-y-auto', selected.length > 0 && 'pb-20')}>
           <EntityTable
             entity="lead"
             columns={columns}
@@ -385,9 +428,6 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             onCloseSettings={() => setTableSettings(false)}
             hasMore={listRows.length < listTotal}
             onLoadMore={() => loadList(listPage + 1)}
-            bulkBar={
-              <BulkActions entity="lead" ids={selected} pipelineId={pipelineId} onExport={exportCsv} onDone={() => { setSelected([]); loadList(0); }} />
-            }
           />
         </div>
       )}
@@ -406,6 +446,11 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       </Modal>
 
       <NewLeadModal open={newOpen} onClose={() => setNewOpen(false)} stages={stages} onCreated={(id) => router.push(`/leads/${id}`)} />
+      {!dragId && (
+        <BulkBar count={selected.length} total={totalForSelect} onSelectAll={selectAllByFilter} onClear={() => setSelected([])}>
+          <BulkActions entity="lead" ids={selected} pipelineId={pipelineId} onExport={exportCsv} onDone={afterBulk} />
+        </BulkBar>
+      )}
       {toastNode}
     </div>
   );
