@@ -203,6 +203,10 @@ export function ProfileSettings() {
   const { toast, toastNode } = useToast();
   const [p, setP] = useState<any>({ ...refs.me });
   const [pass, setPass] = useState('');
+  const [theme, setTheme] = useState('dark');
+  useEffect(() => {
+    setTheme(document.documentElement.classList.contains('theme-dark') ? 'dark' : 'light');
+  }, []);
   async function save() {
     const { error } = await sb()
       .from('profiles')
@@ -240,10 +244,14 @@ export function ProfileSettings() {
             <Field label="ID пользователя"><code className="text-xs">{refs.me.id}</code></Field>
             <Field label="Тема оформления">
               <Select
-                value={typeof window !== 'undefined' && localStorage.getItem('crm-theme') === 'light' ? 'light' : 'dark'}
+                value={theme}
                 onChange={(e) => {
-                  try { localStorage.setItem('crm-theme', e.target.value); } catch {}
-                  document.documentElement.classList.toggle('theme-dark', e.target.value === 'dark');
+                  const t = e.target.value;
+                  setTheme(t);
+                  try { localStorage.setItem('crm-theme', t); } catch {}
+                  // cookie — сервер келесі жолы да дұрыс теманы бергені үшін
+                  document.cookie = `crm-theme=${t};path=/;max-age=31536000;samesite=lax`;
+                  document.documentElement.classList.toggle('theme-dark', t === 'dark');
                 }}
                 options={[['dark', 'Темная (как в amoCRM)'], ['light', 'Светлая']]}
               />
