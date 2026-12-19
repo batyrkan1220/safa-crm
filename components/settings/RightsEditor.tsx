@@ -11,7 +11,6 @@ export const RIGHT_ENTITIES: [string, string][] = [
   ['lead', 'Сделки'],
   ['contact', 'Контакты'],
   ['company', 'Компании'],
-  ['task', 'Задачи'],
 ];
 export const RIGHT_ACTIONS: [string, string][] = [
   ['add', 'Создание'],
@@ -33,7 +32,6 @@ export const EXTRA_RIGHTS: [string, string][] = [
   ['import', 'Доступ к импорту'],
   ['analytics', 'Доступ к аналитике'],
   ['bulk_responsible', 'Массовое действие: сменить ответственного'],
-  ['bulk_task', 'Массовое действие: добавить задачу'],
   ['bulk_stage', 'Массовое действие: изменить этап'],
   ['bulk_field', 'Массовое действие: изменить поле'],
   ['bulk_delete', 'Массовое действие: удалить'],

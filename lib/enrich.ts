@@ -26,25 +26,6 @@ export async function enrich(supabase: any, entity: 'lead' | 'contact' | 'compan
       }),
   );
 
-  jobs.push(
-    supabase
-      .from('tasks')
-      .select('entity_id, due_at')
-      .eq('entity', entity)
-      .in('entity_id', ids)
-      .eq('is_completed', false)
-      .is('deleted_at', null)
-      .order('due_at')
-      .then(({ data }: any) => {
-        (data ?? []).forEach((r: any) => {
-          const e = out[r.entity_id];
-          if (e && !e.nextTaskAt) {
-            e.nextTaskAt = r.due_at;
-            e.overdue = new Date(r.due_at) < new Date();
-          }
-        });
-      }),
-  );
 
   if (entity === 'lead') {
     jobs.push(

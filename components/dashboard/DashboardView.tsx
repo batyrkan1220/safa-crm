@@ -34,23 +34,18 @@ const WIDGETS: [string, string][] = [
   ['pipeline', 'Сделки в работе'],
   ['new_leads', 'Новые сделки'],
   ['conversion', 'Конверсия и потери'],
-  ['my_tasks', 'Мои задачи на сегодня'],
   ['managers', 'Рейтинг менеджеров'],
-  ['overdue_tasks', 'Просроченные задачи'],
-  ['today_tasks', 'Задачи на сегодня'],
-  ['leads_without_tasks', 'Сделки без задач'],
   ['stale_leads', 'Зависшие сделки (7+ дней)'],
   ['unsorted', 'Неразобранное'],
-  ['done_tasks', 'Выполненные задачи'],
   ['activity', 'Активность: звонки, сообщения, примечания'],
   ['sources', 'Источники сделок'],
 ];
 const KNOWN = new Set(WIDGETS.map(([k]) => k));
 // Рөлге қарай әдепкі тізім: менеджерге — өз задачалары мен жоспары, РОП/әкімшіге — команда рейтингі
 const DEFAULTS: Record<string, string[]> = {
-  own: ['my_tasks', 'goals', 'won_leads', 'pipeline', 'overdue_tasks', 'today_tasks', 'leads_without_tasks', 'stale_leads', 'new_leads', 'conversion', 'done_tasks', 'activity'],
-  group: ['goals', 'won_leads', 'pipeline', 'conversion', 'managers', 'overdue_tasks', 'leads_without_tasks', 'stale_leads', 'unsorted', 'new_leads', 'today_tasks', 'activity', 'sources', 'my_tasks'],
-  all: ['goals', 'won_leads', 'pipeline', 'conversion', 'managers', 'new_leads', 'sources', 'overdue_tasks', 'leads_without_tasks', 'stale_leads', 'unsorted', 'today_tasks', 'activity', 'done_tasks', 'my_tasks'],
+  own: ['goals', 'won_leads', 'pipeline', 'stale_leads', 'new_leads', 'conversion', 'activity'],
+  group: ['goals', 'won_leads', 'pipeline', 'conversion', 'managers', 'stale_leads', 'unsorted', 'new_leads', 'activity', 'sources'],
+  all: ['goals', 'won_leads', 'pipeline', 'conversion', 'managers', 'new_leads', 'sources', 'stale_leads', 'unsorted', 'activity'],
 };
 const SCOPE_LABEL: Record<string, string> = { all: 'Вся компания', group: 'Моя команда', own: 'Мои показатели' };
 
@@ -84,7 +79,7 @@ export function DashboardView() {
         if (row) {
           const known = (row.widgets ?? []).filter((k: string) => KNOWN.has(k));
           // Ескі баптаулар (жаңа виджеттер жоқ) — рөлдік әдепкіге ауысады
-          const legacy = !known.some((k: string) => ['pipeline', 'my_tasks', 'managers', 'conversion'].includes(k));
+          const legacy = !known.some((k: string) => ['pipeline', 'managers', 'conversion'].includes(k));
           setSavedWidgets(legacy ? null : known);
           setCfg((c) => ({ ...c, theme: row.theme ?? c.theme, background: row.background ?? c.background, dark_font: !!row.dark_font }));
         }
@@ -295,31 +290,6 @@ export function DashboardView() {
             </div>
           </div>
         )}
-        {has('my_tasks') && (
-          <div style={{ order: o('my_tasks') }} className={clsx(tile, 'row-span-2 xl:col-span-2')}>
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-bold uppercase">Мои задачи на сегодня</div>
-              <Link href="/tasks" className="text-xs underline opacity-70">все задачи</Link>
-            </div>
-            <div className="mt-2 space-y-1 text-sm">
-              {(stats?.my_tasks ?? []).map((t: any) => {
-                const late = new Date(t.due_at) < new Date();
-                return (
-                  <Link
-                    key={t.id}
-                    href={t.entity === 'lead' ? `/leads/${t.entity_id}` : t.entity === 'contact' ? `/contacts/${t.entity_id}` : '/tasks'}
-                    className="flex items-center gap-2 border-b border-white/10 py-1.5 hover:bg-white/5"
-                  >
-                    <span className={clsx('w-24 shrink-0 text-xs', late ? 'text-red-300' : 'opacity-70')}>{amoDate(t.due_at)}</span>
-                    <span className="truncate"><b>{t.type_name ?? 'Задача'}</b> — {t.text}</span>
-                    <span className="ml-auto truncate text-xs opacity-60">{t.entity_name}</span>
-                  </Link>
-                );
-              })}
-              {(!stats?.my_tasks || stats.my_tasks.length === 0) && <div className="opacity-70">На сегодня задач нет 🎉</div>}
-            </div>
-          </div>
-        )}
         {has('managers') && scope?.scope !== 'own' && (
           <div style={{ order: o('managers') }} className={clsx(tile, 'row-span-2 md:col-span-2')}>
             <div className="text-xs font-bold uppercase">Рейтинг менеджеров</div>
@@ -331,8 +301,6 @@ export function DashboardView() {
                     <th className="text-right">Продажи</th>
                     <th className="text-right">В работе</th>
                     <th className="text-right">Потери</th>
-                    <th className="text-right">Задачи ✓</th>
-                    <th className="text-right">Просроч.</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -342,34 +310,12 @@ export function DashboardView() {
                       <td className="text-right text-lime-300">{m.won_cnt} · {cur(m.won_sum)}</td>
                       <td className="text-right">{m.open_cnt} · {cur(m.open_sum)}</td>
                       <td className="text-right text-red-300">{m.lost_cnt}</td>
-                      <td className="text-right">{m.done}</td>
-                      <td className={clsx('text-right', m.overdue > 0 && 'font-semibold text-red-300')}>{m.overdue}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </div>
-        )}
-        {has('overdue_tasks') && (
-          <Link style={{ order: o('overdue_tasks') }} href="/tasks" className={tile}>
-            <div className="text-xs font-bold uppercase">Просроченные задачи</div>
-            {num(stats?.overdue_tasks, Number(stats?.overdue_tasks) > 0 ? 'text-red-300' : 'text-green-400')}
-            <div className="text-xs opacity-60">к выполнению всего: {stats?.todo_tasks ?? 0}</div>
-          </Link>
-        )}
-        {has('today_tasks') && (
-          <Link style={{ order: o('today_tasks') }} href="/tasks" className={tile}>
-            <div className="text-xs font-bold uppercase">Задачи на сегодня</div>
-            {num(stats?.today_tasks)}
-          </Link>
-        )}
-        {has('leads_without_tasks') && (
-          <Link style={{ order: o('leads_without_tasks') }} href="/leads" className={tile}>
-            <div className="text-xs font-bold uppercase">Сделки без задач</div>
-            {num(stats?.leads_without_tasks, Number(stats?.leads_without_tasks) > 0 ? 'text-amber-300' : 'text-green-400')}
-            <div className="text-sm">{cur(stats?.leads_without_tasks_sum)}</div>
-          </Link>
         )}
         {has('stale_leads') && (
           <Link style={{ order: o('stale_leads') }} href="/leads" className={tile}>
@@ -384,13 +330,6 @@ export function DashboardView() {
             {num(stats?.unsorted, Number(stats?.unsorted) > 0 ? 'text-amber-300' : 'text-green-400')}
             <div className="text-xs opacity-60">ждут обработки</div>
           </Link>
-        )}
-        {has('done_tasks') && (
-          <div style={{ order: o('done_tasks') }} className={tile}>
-            <div className="text-xs font-bold uppercase">Выполненные задачи</div>
-            {num(stats?.done_tasks, 'text-green-400')}
-            <div className="text-xs opacity-60">за период</div>
-          </div>
         )}
         {has('activity') && (
           <div style={{ order: o('activity') }} className={tile}>

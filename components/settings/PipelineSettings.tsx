@@ -24,7 +24,6 @@ const triggerLabel = (t: string) => TRIGGERS.flatMap((g) => g.items).find(([k]) 
 
 const ACTIONS: [Automation['action'], string, string][] = [
   ['salesbot', 'Salesbot', 'bg-[#3f5a9a]'],
-  ['create_task', 'Создать задачу', 'bg-amo-blue'],
   ['webhook', 'Отправить webhook', 'bg-amo-blue'],
   ['change_stage', 'Смена статуса', 'bg-amo-blue'],
   ['change_responsible', 'Сменить ответственного', 'bg-amo-blue'],
@@ -63,7 +62,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
     const [p, s, a, b] = await Promise.all([
       supabase.from('pipelines').select('*').eq('id', pipelineId).single(),
       supabase.from('stages').select('*').eq('pipeline_id', pipelineId).order('sort'),
-      supabase.from('automations').select('*').eq('pipeline_id', pipelineId).order('sort'),
+      supabase.from('automations').select('*').eq('pipeline_id', pipelineId).neq('action', 'create_task').order('sort'),
       supabase.from('salesbots').select('id,name').order('name'),
     ]);
     setPipe(p.data);
@@ -173,7 +172,7 @@ export function PipelineSettings({ pipelineId }: { pipelineId: number }) {
     const { error } = row.id ? await sb().from('automations').update(editable(row)).eq('id', row.id) : await sb().from('automations').insert(editable(row));
     if (error) return toast(error.message, true);
     setEditAuto(null);
-    const { data } = await sb().from('automations').select('*').eq('pipeline_id', pipelineId).order('sort');
+    const { data } = await sb().from('automations').select('*').eq('pipeline_id', pipelineId).neq('action', 'create_task').order('sort');
     setAutos(data ?? []);
   }
   async function deleteAuto(id: number) {
@@ -470,14 +469,6 @@ function AutomationModal({ auto, setAuto, onSave, onDelete, stages, salesbots }:
           <Select value={String(p.salesbot_id ?? '')} onChange={(e) => setP('salesbot_id', Number(e.target.value))} placeholder="Выберите бота" options={salesbots.map((b) => [b.id, b.name])} />
         )}
         {(auto.action === 'send_message') && <Textarea rows={3} placeholder="Текст сообщения клиенту" value={String(p.text ?? '')} onChange={(e) => setP('text', e.target.value)} />}
-        {auto.action === 'create_task' && (
-          <div className="grid grid-cols-2 gap-2">
-            <Select value={String(p.type_id ?? '')} onChange={(e) => setP('type_id', Number(e.target.value))} options={refs.taskTypes.map((t) => [t.id, t.name])} />
-            <Input type="number" placeholder="Срок, минут" value={String(p.due_minutes ?? 60)} onChange={(e) => setP('due_minutes', Number(e.target.value))} />
-            <Select value={String(p.user_id ?? '')} onChange={(e) => setP('user_id', e.target.value)} placeholder="Ответственный по сделке" options={refs.profiles.map((u) => [u.id, u.full_name])} />
-            <Input placeholder="Текст задачи" value={String(p.text ?? '')} onChange={(e) => setP('text', e.target.value)} />
-          </div>
-        )}
         {auto.action === 'webhook' && <Input placeholder="https://..." value={String(p.url ?? '')} onChange={(e) => setP('url', e.target.value)} />}
         {auto.action === 'change_stage' && (
           <Select value={String(p.stage_id ?? '')} onChange={(e) => setP('stage_id', Number(e.target.value))} placeholder="Этап" options={refs.stages.map((s) => [s.id, `${refs.pipeline(s.pipeline_id)?.name} → ${s.name}`])} />
@@ -554,7 +545,6 @@ function DuplicatesModal({ open, onClose }: { open: boolean; onClose: () => void
           <label className="flex items-center gap-2"><input type="radio" checked={s.on_conflict === 'keep_current'} onChange={() => setS({ ...s, on_conflict: 'keep_current' })} /> Оставить данные текущей сделки</label>
           <div className="font-semibold">При обнаружении нескольких дублей</div>
           <Select value={s.multi_dupes} onChange={(e) => setS({ ...s, multi_dupes: e.target.value })} options={[['update_newest', 'Обновить самую новую сделку'], ['update_oldest', 'Обновить самую старую сделку'], ['create_new', 'Создать новую сделку']]} />
-          <Checkbox label="После объединения: создать задачу" checked={s.create_task} onChange={(e) => setS({ ...s, create_task: e.target.checked })} />
         </div>
       )}
       <div className="mt-5 flex gap-2">

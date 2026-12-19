@@ -32,27 +32,15 @@ export const LEAD_PRESETS: [string, string][] = [
   ['mine', 'Только мои сделки'],
   ['won', 'Успешно завершенные'],
   ['lost', 'Нереализованные сделки'],
-  ['no_tasks', 'Сделки без задач'],
-  ['overdue', 'Сделки с просроченными задачами'],
   ['deleted', 'Удаленные'],
 ];
 
 export const CONTACT_PRESETS: [string, string][] = [
   ['all', 'Полный список'],
   ['mine', 'Мои контакты'],
-  ['no_tasks', 'Без задач'],
   ['deleted', 'Удаленные'],
 ];
 
-export const TASK_FILTER_OPTIONS: [string, string][] = [
-  ['today', 'На сегодня'],
-  ['tomorrow', 'На завтра'],
-  ['week', 'На этой неделе'],
-  ['month', 'В этом месяце'],
-  ['quarter', 'В этом квартале'],
-  ['none', 'Нет задач'],
-  ['overdue', 'Просрочены'],
-];
 
 export const UNSORTED_CATS: [string, string][] = [
   ['phone', 'Тел.'],
@@ -68,31 +56,6 @@ export function isFilterEmpty(f: EntityFilter) {
   );
 }
 
-function taskWindow(key: string): [Date, Date] | null {
-  const now = new Date();
-  const s = new Date(now);
-  s.setHours(0, 0, 0, 0);
-  const e = new Date(s);
-  switch (key) {
-    case 'today':
-      e.setDate(e.getDate() + 1);
-      return [s, e];
-    case 'tomorrow':
-      s.setDate(s.getDate() + 1);
-      e.setDate(e.getDate() + 2);
-      return [s, e];
-    case 'week':
-      e.setDate(e.getDate() + (7 - ((s.getDay() + 6) % 7)));
-      return [s, e];
-    case 'month':
-      e.setMonth(e.getMonth() + 1, 1);
-      return [s, e];
-    case 'quarter':
-      e.setMonth(Math.floor(e.getMonth() / 3) * 3 + 3, 1);
-      return [s, e];
-  }
-  return null;
-}
 
 /** Алдын ала есептелетін id жиындары (тегтер, тапсырмалар, контактілер) */
 async function preIds(supabase: any, entity: 'lead' | 'contact' | 'company', f: EntityFilter): Promise<{ include?: number[]; exclude?: number[] }> {
@@ -105,31 +68,6 @@ async function preIds(supabase: any, entity: 'lead' | 'contact' | 'company', f: 
   if (f.tagIds?.length) {
     const { data } = await supabase.from('entity_tags').select('entity_id').eq('entity', entity).in('tag_id', f.tagIds).limit(20000);
     intersect([...new Set<number>((data ?? []).map((r: any) => r.entity_id))]);
-  }
-
-  const taskKeys = new Set(f.tasks ?? []);
-  if (f.preset === 'no_tasks') taskKeys.add('none');
-  if (f.preset === 'overdue') taskKeys.add('overdue');
-  if (taskKeys.size) {
-    const positive = [...taskKeys].filter((k) => k !== 'none');
-    if (positive.length) {
-      const ids = new Set<number>();
-      for (const k of positive) {
-        let q = supabase.from('tasks').select('entity_id').eq('entity', entity).eq('is_completed', false).is('deleted_at', null);
-        if (k === 'overdue') q = q.lt('due_at', new Date().toISOString());
-        else {
-          const w = taskWindow(k);
-          if (w) q = q.gte('due_at', w[0].toISOString()).lt('due_at', w[1].toISOString());
-        }
-        const { data } = await q.limit(20000);
-        (data ?? []).forEach((r: any) => ids.add(r.entity_id));
-      }
-      intersect([...ids]);
-    }
-    if (taskKeys.has('none')) {
-      const { data } = await supabase.from('tasks').select('entity_id').eq('entity', entity).eq('is_completed', false).is('deleted_at', null).limit(50000);
-      exclude = [...new Set<number>((data ?? []).map((r: any) => r.entity_id))];
-    }
   }
 
   if (entity === 'lead' && f.contact && Object.values(f.contact).some(Boolean)) {

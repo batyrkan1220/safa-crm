@@ -6,7 +6,7 @@ import { MultiSelect } from './MultiSelect';
 import { Input, Select } from './ui';
 import { IconSearch, IconClose } from './icons';
 import { sb } from '@/lib/supabase/client';
-import { CONTACT_PRESETS, LEAD_PRESETS, TASK_FILTER_OPTIONS, UNSORTED_CATS, isFilterEmpty, type EntityFilter } from '@/lib/filters';
+import { CONTACT_PRESETS, LEAD_PRESETS, UNSORTED_CATS, isFilterEmpty, type EntityFilter } from '@/lib/filters';
 import { PERIOD_OPTIONS } from '@/lib/format';
 
 const UTM_KEYS = ['utm_content', 'utm_medium', 'utm_campaign', 'utm_source', 'utm_term', 'utm_referrer', 'roistat', 'referrer',
@@ -120,8 +120,6 @@ export function FilterPanel({
                 onClick={() => apply({ preset: k, pipelineId: value.pipelineId })}
                 className={clsx('block w-full px-5 py-2.5 text-left text-sm hover:bg-gray-50', value.preset === k && 'font-semibold text-amo-blue')}
               >
-                {k === 'no_tasks' && <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-amber-400" />}
-                {k === 'overdue' && <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-red-500" />}
                 {l}
               </button>
             ))}
@@ -192,7 +190,6 @@ export function FilterPanel({
             <MultiSelect placeholder={entity === 'lead' ? 'Менеджеры' : 'Ответственные'} options={userOpts} value={draft.responsible ?? []} onChange={(v) => set({ responsible: v })} />
             <MultiSelect placeholder="Кем создана" options={userOpts} value={draft.createdBy ?? []} onChange={(v) => set({ createdBy: v })} />
             <MultiSelect placeholder="Кем изменена" options={userOpts} value={draft.updatedBy ?? []} onChange={(v) => set({ updatedBy: v })} />
-            <MultiSelect placeholder="Задачи: Все значения" options={TASK_FILTER_OPTIONS} value={draft.tasks ?? []} onChange={(v) => set({ tasks: v })} />
             {entity === 'lead' && (
               <div className="grid grid-cols-2 gap-2">
                 <Input placeholder="Бюджет от" value={draft.priceFrom ?? ''} onChange={(e) => set({ priceFrom: e.target.value })} />

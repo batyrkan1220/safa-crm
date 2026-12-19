@@ -311,7 +311,6 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       key: 'name', label: 'Название сделки', width: 220,
       render: (r) => (
         <span>
-          <TaskDot x={r.x} />{' '}
           <Link href={`/leads/${r.id}`} className="link">{r.name}</Link>
         </span>
       ),
@@ -324,7 +323,6 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     { key: 'closed_at', label: 'Дата закрытия', render: (r) => dt(r.closed_at) },
     { key: 'created_by', label: 'Кем создана', render: (r) => refs.userName(r.created_by) },
     { key: 'updated_by', label: 'Кем изменена', render: (r) => refs.userName(r.updated_by) },
-    { key: 'next_task', label: 'Ближайшая задача', render: (r) => dt(r.x?.nextTaskAt) },
     { key: 'tags', label: 'Теги', render: (r) => r.x?.tags.join(', ') },
     { key: 'source', label: 'Источник', render: (r) => refs.sources.find((s) => s.id === r.source_id)?.name ?? '' },
     ...refs.fieldsOf('lead').map((f) => ({
@@ -478,7 +476,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                           </span>
                         ))}
                       </div>
-                      <TaskDot x={l.x} stageChanged={l.stage_changed_at} />
+                      {l.stage_changed_at && <span className="whitespace-nowrap text-[11px] text-amo-muted" title="Дней в этапе">{daysSince(l.stage_changed_at)}дн</span>}
                     </div>
                   </div>
                 ))}
@@ -604,17 +602,6 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   );
 }
 
-function TaskDot({ x, stageChanged }: { x?: Enriched; stageChanged?: string }) {
-  if (!x) return null;
-  if (x.overdue && x.nextTaskAt)
-    return <span className="whitespace-nowrap text-[11px] text-red-500">{daysSince(x.nextTaskAt)}дн ●</span>;
-  if (x.nextTaskAt) return <span className="text-[11px] text-green-500">●</span>;
-  return (
-    <span className="whitespace-nowrap text-[11px] text-amber-500" title="Нет задач">
-      {stageChanged ? `${daysSince(stageChanged)}дн ` : ''}●
-    </span>
-  );
-}
 
 function QuickAdd({ stage, onClose, onCreated }: { stage: Stage; onClose: () => void; onCreated: () => void }) {
   const { me } = useRefs();

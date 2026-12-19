@@ -98,14 +98,12 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
     const supabase = sb();
     (async () => {
       const col = entity === 'lead' ? 'lead_id' : 'contact_id';
-      const [calls, notes, tasks, overdue, convs] = await Promise.all([
+      const [calls, notes, convs] = await Promise.all([
         entity === 'company' ? { count: 0 } : supabase.from('calls').select('id', { count: 'exact', head: true }).eq(col, rec.id),
         supabase.from('notes').select('id', { count: 'exact', head: true }).eq('entity', entity).eq('entity_id', rec.id),
-        supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('entity', entity).eq('entity_id', rec.id).eq('is_completed', true),
-        supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('entity', entity).eq('entity_id', rec.id).eq('is_completed', false).lt('due_at', new Date().toISOString()),
         entity === 'company' ? { count: 0 } : supabase.from('conversations').select('id', { count: 'exact', head: true }).eq(col, rec.id),
       ]);
-      setStats({ calls: calls.count ?? 0, notes: notes.count ?? 0, tasks: tasks.count ?? 0, overdue: overdue.count ?? 0, convs: convs.count ?? 0 });
+      setStats({ calls: calls.count ?? 0, notes: notes.count ?? 0, convs: convs.count ?? 0 });
     })();
   }, [tab, entity, rec.id]);
 
@@ -376,7 +374,6 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
                 </>
               )}
               <StatRow label="Звонки" value={stats.calls} />
-              <StatRow label="Задачи закрыт. / были просроч." value={`${stats.tasks ?? 0} / ${stats.overdue ?? 0}`} />
               <StatRow label="Примечаний" value={stats.notes} />
               <StatRow label="Чатов с клиентами" value={stats.convs} />
               <div className="pt-3 text-xs font-bold uppercase text-amo-muted">Метки систем статистики</div>

@@ -1,4 +1,6 @@
-import { TasksView } from '@/components/tasks/TasksView';
+import { redirect } from 'next/navigation';
+
+// «Задачи» бөлімі алынып тасталды
 export default function Page() {
-  return <TasksView />;
+  redirect('/leads');
 }

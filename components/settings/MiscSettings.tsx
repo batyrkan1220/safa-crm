@@ -73,10 +73,9 @@ export function DictionariesSettings() {
   return (
     <SettingsShell title="Справочники">
       <AdminOnly>
-        <Tabs tabs={[['sources', 'Источники сделок'], ['loss', 'Причины отказа'], ['types', 'Типы задач'], ['products', 'Товары']]} value={tab} onChange={setTab} />
+        <Tabs tabs={[['sources', 'Источники сделок'], ['loss', 'Причины отказа'], ['products', 'Товары']]} value={tab} onChange={setTab} />
         {tab === 'sources' && <ListEditor table="lead_sources" title="Источники сделок" extra={[{ key: 'kind', label: 'Тип', options: [['manual', 'Вручную'], ['phone', 'Телефон'], ['chat', 'Чат'], ['form', 'Форма'], ['email', 'Почта'], ['api', 'API'], ['import', 'Импорт']] }]} />}
         {tab === 'loss' && <ListEditor table="loss_reasons" title="Причины отказа" />}
-        {tab === 'types' && <ListEditor table="task_types" title="Типы задач" extra={[{ key: 'color', label: 'Цвет', type: 'color' }]} />}
         {tab === 'products' && <ListEditor table="products" title="Товары" extra={[{ key: 'sku', label: 'Артикул' }, { key: 'price', label: 'Цена', type: 'number' }]} />}
       </AdminOnly>
     </SettingsShell>
@@ -149,7 +148,7 @@ export function ApiSettings() {
     setHook({ url: '', events: hook.events });
     load();
   }
-  const EVENTS = ['lead.created', 'lead.updated', 'lead.stage_changed', 'lead.deleted', 'contact.created', 'contact.updated', 'task.created', 'task.completed', 'message.incoming', 'message.outgoing', 'call.created'];
+  const EVENTS = ['lead.created', 'lead.updated', 'lead.stage_changed', 'lead.deleted', 'contact.created', 'contact.updated', 'message.incoming', 'message.outgoing', 'call.created'];
   return (
     <SettingsShell title="API и вебхуки">
       <AdminOnly>
@@ -255,7 +254,6 @@ export function ProfileSettings() {
             <Field label="Email"><Input value={p.email ?? ''} disabled /></Field>
             <Field label="Новый пароль"><Input type="password" value={pass} onChange={(e) => setPass(e.target.value)} /></Field>
             <Field label="Примечание"><Input value={p.note ?? ''} onChange={(e) => setP({ ...p, note: e.target.value })} /></Field>
-            <Checkbox label="Уведомлять о новых задачах" checked={p.notify_tasks} onChange={(e) => setP({ ...p, notify_tasks: e.target.checked })} />
             <Checkbox label="Получать уведомления о новом неразобранном" checked={p.notify_unsorted} onChange={(e) => setP({ ...p, notify_unsorted: e.target.checked })} />
           </div>
         </div>

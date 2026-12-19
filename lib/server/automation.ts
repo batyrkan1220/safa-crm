@@ -64,14 +64,7 @@ async function runAction(admin: Admin, kind: string, p: any, leadId: number, lab
       await sendToLead(admin, leadId, p.text ?? '', label);
       break;
     case 'create_task':
-      await admin.from('tasks').insert({
-        entity: 'lead',
-        entity_id: leadId,
-        text: p.text ?? '',
-        type_id: p.type_id ?? null,
-        responsible_id: p.user_id || lead.responsible_id,
-        due_at: new Date(Date.now() + (Number(p.due_minutes) || 60) * 60e3).toISOString(),
-      });
+      // «Задачи» бөлімі алынып тасталды — тапсырма енді жасалмайды
       break;
     case 'change_stage':
       if (p.stage_id) await admin.from('leads').update({ stage_id: p.stage_id }).eq('id', leadId);

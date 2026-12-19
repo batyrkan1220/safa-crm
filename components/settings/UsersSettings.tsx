@@ -114,7 +114,7 @@ export function UsersSettings() {
           <thead>
             <tr>
               <th>Имя</th><th>Группа</th><th>E-mail</th><th>Дата добавления / деактивации</th>
-              <th>Сделки</th><th>Контакты</th><th>Компании</th><th>Задачи</th><th>Этапы</th>
+              <th>Сделки</th><th>Контакты</th><th>Компании</th><th>Этапы</th>
             </tr>
           </thead>
           <tbody>
@@ -136,7 +136,6 @@ export function UsersSettings() {
                   <td>{cell('lead')}</td>
                   <td>{cell('contact')}</td>
                   <td>{cell('company')}</td>
-                  <td>{cell('task')}</td>
                   <td>{isAdmin(u) || !denied ? '' : <span className="text-amo-blue">● {denied}</span>}</td>
                 </tr>
               );

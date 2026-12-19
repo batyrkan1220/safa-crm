@@ -41,12 +41,10 @@ export function ConsolidatedReport() {
       else x.setMonth(x.getMonth() + 1);
     }
     const f = (q: any, col = 'responsible_id') => (users.length ? q.in(col, users) : q);
-    const [leads, won, contacts, tasks, done] = await Promise.all([
+    const [leads, won, contacts] = await Promise.all([
       f(supabase.from('leads').select('created_at').gte('created_at', from.toISOString()).is('deleted_at', null).limit(100000)),
       f(supabase.from('leads').select('closed_at,price,stage_id').gte('closed_at', from.toISOString()).limit(100000)),
       f(supabase.from('contacts').select('created_at').gte('created_at', from.toISOString()).limit(100000)),
-      f(supabase.from('tasks').select('created_at').gte('created_at', from.toISOString()).limit(100000)),
-      f(supabase.from('tasks').select('completed_at').gte('completed_at', from.toISOString()).limit(100000)),
     ]);
     const count = (rows: any[], col: string, val?: (r: any) => number) => {
       const m: Record<string, number> = Object.fromEntries(keys.map((k) => [k, 0]));
@@ -64,8 +62,6 @@ export function ConsolidatedReport() {
       'Успешные сделки': count(wonRows, 'closed_at'),
       'Нереализованные сделки': count(lostRows, 'closed_at'),
       'Новые контакты': count(contacts.data, 'created_at'),
-      'Поставлено задач': count(tasks.data, 'created_at'),
-      'Выполнено задач': count(done.data, 'completed_at'),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gran, users]);

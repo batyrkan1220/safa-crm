@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { useRefs } from '../RefsProvider';
 import { dt, humanDay, time } from '@/lib/format';
-import { EVENT_LABELS, type Call, type Conversation, type CrmEvent, type Message, type Note, type Task } from '@/lib/types';
+import { EVENT_LABELS, type Call, type Conversation, type CrmEvent, type Message, type Note } from '@/lib/types';
 import { Button, Dropdown, MenuItem, StagePill } from '../ui';
 import { IconClock, IconNote, IconPhone, IconRobot } from '../icons';
 import { MessengerIcon } from '../MessengerIcon';
@@ -14,40 +14,16 @@ type Item =
   | { kind: 'note'; at: string; data: Note }
   | { kind: 'event'; at: string; data: CrmEvent }
   | { kind: 'msg'; at: string; data: Message }
-  | { kind: 'task'; at: string; data: Task }
   | { kind: 'call'; at: string; data: Call };
 
-const QUICK_DUE: [string, () => Date][] = [
-  ['Через 15 минут', () => new Date(Date.now() + 15 * 60e3)],
-  ['Через 30 минут', () => new Date(Date.now() + 30 * 60e3)],
-  ['Через час', () => new Date(Date.now() + 60 * 60e3)],
-  ['Сегодня', () => endOfDay(0)],
-  ['Завтра', () => endOfDay(1)],
-  ['До конца недели', () => endOfDay(7 - ((new Date().getDay() + 6) % 7) - 1)],
-  ['Через неделю', () => endOfDay(7)],
-  ['Через месяц', () => endOfDay(30)],
-  ['Через год', () => endOfDay(365)],
-];
-function endOfDay(plus: number) {
-  const x = new Date();
-  x.setDate(x.getDate() + plus);
-  x.setHours(23, 59, 0, 0);
-  return x;
-}
-const toLocal = (x: Date) => new Date(x.getTime() - x.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
 
 export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' | 'contact' | 'company'; entityId: number; onChanged?: () => void; closed?: boolean }) {
   const refs = useRefs();
   const [items, setItems] = useState<Item[]>([]);
-  const [openTasks, setOpenTasks] = useState<Task[]>([]);
   const [convs, setConvs] = useState<Conversation[]>([]);
-  const [mode, setMode] = useState<'chat' | 'note' | 'task'>('note');
+  const [mode, setMode] = useState<'chat' | 'note'>('note');
   const [text, setText] = useState('');
   const [convId, setConvId] = useState<number | null>(null);
-  const [due, setDue] = useState(toLocal(endOfDay(0)));
-  const [allDay, setAllDay] = useState(false);
-  const [taskUser, setTaskUser] = useState(refs.me.id);
-  const [taskType, setTaskType] = useState<number | null>(refs.taskTypes[0]?.id ?? null);
   const [busy, setBusy] = useState(false);
   const [templates, setTemplates] = useState<{ id: number; name: string; body: string }[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
@@ -60,10 +36,9 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
         : entity === 'contact'
           ? supabase.from('conversations').select('*').eq('contact_id', entityId)
           : Promise.resolve({ data: [] });
-    const [notes, events, tasks, conv, calls] = await Promise.all([
+    const [notes, events, conv, calls] = await Promise.all([
       supabase.from('notes').select('*').eq('entity', entity).eq('entity_id', entityId).is('deleted_at', null).order('created_at'),
       supabase.from('events').select('*').eq('entity', entity).eq('entity_id', entityId).neq('type', 'note_added').order('created_at').limit(500),
-      supabase.from('tasks').select('*').eq('entity', entity).eq('entity_id', entityId).is('deleted_at', null).order('due_at'),
       convQ,
       entity === 'company'
         ? Promise.resolve({ data: [] })
@@ -85,12 +60,10 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
       ...(events.data ?? [])
         .filter((e: CrmEvent) => !(e.type === 'created' && e.entity !== entity))
         .map((e: CrmEvent) => ({ kind: 'event' as const, at: e.created_at, data: e })),
-      ...(tasks.data ?? []).filter((t: Task) => t.is_completed).map((t: Task) => ({ kind: 'task' as const, at: t.completed_at ?? t.due_at, data: t })),
       ...msgs.map((m) => ({ kind: 'msg' as const, at: m.created_at, data: m })),
       ...((calls as any).data ?? []).map((c: Call) => ({ kind: 'call' as const, at: c.created_at, data: c })),
     ].sort((a, b) => a.at.localeCompare(b.at));
     setItems(all);
-    setOpenTasks((tasks.data ?? []).filter((t: Task) => !t.is_completed));
     setTimeout(() => bottom.current?.scrollIntoView(), 50);
   }, [entity, entityId, convId]);
 
@@ -120,24 +93,12 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
   }, [convs, entity, entityId]);
 
   async function submit() {
-    if (!text.trim() && mode !== 'task') return;
+    if (!text.trim()) return;
     setBusy(true);
     const supabase = sb();
     try {
       if (mode === 'note') {
         await supabase.from('notes').insert({ entity, entity_id: entityId, body: text, created_by: refs.me.id });
-      } else if (mode === 'task') {
-        const at = allDay ? new Date(due.slice(0, 10) + 'T23:59:00') : new Date(due);
-        await supabase.from('tasks').insert({
-          entity,
-          entity_id: entityId,
-          text,
-          type_id: taskType,
-          due_at: at.toISOString(),
-          all_day: allDay,
-          responsible_id: taskUser,
-          created_by: refs.me.id,
-        });
       } else if (mode === 'chat' && convId) {
         const r = await fetch('/api/messages/send', {
           method: 'POST',
@@ -154,14 +115,6 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
     }
   }
 
-  async function completeTask(t: Task, result: string) {
-    await sb().from('tasks').update({ is_completed: true, completed_at: new Date().toISOString(), result }).eq('id', t.id);
-    load();
-  }
-  async function deleteTask(t: Task) {
-    await sb().from('tasks').update({ deleted_at: new Date().toISOString() }).eq('id', t.id);
-    load();
-  }
   async function closeConversation(id: number) {
     await sb().from('conversations').update({ is_closed: true, closed_at: new Date().toISOString(), needs_reply: false }).eq('id', id);
     load();
@@ -223,25 +176,14 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
         <div ref={bottom} />
       </div>
 
-      {openTasks.map((t) => (
-        <OpenTask key={t.id} task={t} onComplete={completeTask} onDelete={deleteTask} />
-      ))}
-      {entity === 'lead' && !closed && openTasks.length === 0 && (
-        <div className="mx-4 mt-2 inline-flex w-fit items-center gap-2 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs">
-          <span className="text-amber-500">⏱</span>
-          Нет запланированных задач, рекомендуем{' '}
-          <button onClick={() => setMode('task')} className="text-amo-link underline">добавить</button>
-        </div>
-      )}
 
       <div className="m-4 mt-2 rounded border border-amo-border bg-white p-3">
         <div className="mb-2 flex flex-wrap items-center gap-1 text-sm">
-          <Dropdown align="left" trigger={<button className="link">{mode === 'chat' ? 'Чат' : mode === 'note' ? 'Примечание' : 'Задача'}</button>}>
+          <Dropdown align="left" trigger={<button className="link">{mode === 'chat' ? 'Чат' : 'Примечание'}</button>}>
             {(close) => (
               <>
-                {convs.length > 0 && <MenuItem onClick={() => { setMode('chat'); close(); }}>Чат</MenuItem>}
                 <MenuItem onClick={() => { setMode('note'); close(); }}>Примечание</MenuItem>
-                <MenuItem onClick={() => { setMode('task'); close(); }}>Задача</MenuItem>
+                {convs.length > 0 && <MenuItem onClick={() => { setMode('chat'); close(); }}>Чат</MenuItem>}
               </>
             )}
           </Dropdown>
@@ -263,41 +205,6 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
               )}
             </>
           )}
-          {mode === 'task' && (
-            <>
-              <span>на</span>
-              <Dropdown align="left" trigger={<button className="rounded border px-2 py-0.5">{allDay ? due.slice(0, 10) : dt(new Date(due).toISOString())}</button>}>
-                {(close) => (
-                  <div className="flex">
-                    <div className="border-r">
-                      {QUICK_DUE.map(([l, f]) => (
-                        <MenuItem key={l} onClick={() => { setDue(toLocal(f())); close(); }}>{l}</MenuItem>
-                      ))}
-                    </div>
-                    <div className="space-y-2 p-3">
-                      <input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} className="rounded border px-2 py-1" />
-                      <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} /> Весь день
-                      </label>
-                    </div>
-                  </div>
-                )}
-              </Dropdown>
-              <span>для</span>
-              <select className="link bg-transparent" value={taskUser} onChange={(e) => setTaskUser(e.target.value)}>
-                {refs.groups.map((g) => (
-                  <optgroup key={g.id} label={g.name}>
-                    {refs.profiles.filter((p) => p.group_id === g.id && p.is_active).map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-                  </optgroup>
-                ))}
-                {refs.profiles.filter((p) => !p.group_id && p.is_active).map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-              </select>
-              <span>:</span>
-              <select className="font-semibold" value={taskType ?? ''} onChange={(e) => setTaskType(Number(e.target.value))}>
-                {refs.taskTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </>
-          )}
         </div>
         <textarea
           value={text}
@@ -309,10 +216,10 @@ export function Feed({ entity, entityId, onChanged, closed }: { entity: 'lead' |
           placeholder="введите текст ..."
           className="w-full resize-y text-sm outline-none"
         />
-        {(text || mode === 'task') && (
+        {text && (
           <div className="mt-2 flex gap-2">
             <Button variant="primary" disabled={busy} onClick={submit}>
-              {mode === 'task' ? 'Поставить' : mode === 'chat' ? 'Отправить' : 'Добавить'}
+              {mode === 'chat' ? 'Отправить' : 'Добавить'}
             </Button>
             <Button variant="ghost" onClick={() => setText('')}>Отменить</Button>
           </div>
@@ -354,40 +261,6 @@ function Collapsed({ items }: { items: Item[] }) {
   );
 }
 
-function OpenTask({ task, onComplete, onDelete }: { task: Task; onComplete: (t: Task, r: string) => void; onDelete: (t: Task) => void }) {
-  const refs = useRefs();
-  const [res, setRes] = useState('');
-  const [open, setOpen] = useState(false);
-  const overdue = new Date(task.due_at) < new Date();
-  const type = refs.taskTypes.find((t) => t.id === task.type_id);
-  return (
-    <div className={clsx('mx-4 mb-2 rounded border bg-white p-3', overdue ? 'border-red-300' : 'border-green-300')}>
-      <div className="flex items-start gap-3">
-        <IconClock className={overdue ? 'text-red-500' : 'text-green-600'} />
-        <div className="flex-1 text-sm">
-          <div className={overdue ? 'text-red-500' : 'text-amo-muted'}>
-            {humanDay(task.due_at)} {task.all_day ? '' : time(task.due_at)} для {refs.userName(task.responsible_id)}
-          </div>
-          <div>
-            <b>{type?.name ?? 'Задача'}</b> {task.text && '— ' + task.text}
-          </div>
-          {open && (
-            <div className="mt-2 flex gap-2">
-              <input value={res} onChange={(e) => setRes(e.target.value)} placeholder="Добавить результат" className="flex-1 rounded border px-2 py-1" autoFocus />
-              <Button variant="primary" onClick={() => onComplete(task, res)}>Выполнить</Button>
-              <Button variant="ghost" onClick={() => onDelete(task)}>Удалить</Button>
-            </div>
-          )}
-        </div>
-        {!open && (
-          <button onClick={() => setOpen(true)} className="text-xs text-amo-link">
-            Выполнить
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
 
 /** Мәтіндегі сілтемелерді басылатын ету */
 function linkify(text: string) {
@@ -468,15 +341,6 @@ function FeedItem({ item }: { item: Item }) {
           {c.direction === 'in' ? 'Входящий' : 'Исходящий'} звонок {c.phone} · {Math.floor(c.duration_sec / 60)}:{String(c.duration_sec % 60).padStart(2, '0')} · {c.status}
           {c.recording_url && <audio controls src={c.recording_url} className="mt-2 h-8" />}
         </div>
-      </div>
-    );
-  }
-  if (item.kind === 'task') {
-    const t = item.data;
-    return (
-      <div className="my-1 pl-12 text-xs text-amo-muted">
-        {dt(t.completed_at)} {refs.userName(t.responsible_id)}: задача выполнена — <b>{refs.taskTypes.find((x) => x.id === t.type_id)?.name}</b> {t.text}
-        {t.result && <> · Результат: {t.result}</>}
       </div>
     );
   }

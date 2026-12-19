@@ -156,7 +156,6 @@ export function BulkActions({
     <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
       {btn('resp', '⟳ Сменить ответственного')}
       {entity === 'lead' && btn('stage', '◑ Сменить этап')}
-      {btn('task', '⊕ Поставить задачу')}
       {btn('field', '✎ Изменить поле')}
       {btn('tags', '# Теги')}
       {entity !== 'company' && btn('message', '✉ Написать в мессенджеры')}
@@ -172,10 +171,6 @@ export function BulkActions({
           {kind === 'resp' && (
             <>
               <Select value={val.user ?? ''} onChange={(e) => set('user', e.target.value)} placeholder="Новый ответственный" options={userOpts} />
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={val.tasksToo === '1'} onChange={(e) => set('tasksToo', e.target.checked ? '1' : '')} />
-                Передать также открытые задачи
-              </label>
             </>
           )}
           {kind === 'stage' && (
@@ -186,14 +181,7 @@ export function BulkActions({
               )}
             </>
           )}
-          {kind === 'task' && (
-            <>
-              <Select value={val.type ?? ''} onChange={(e) => set('type', e.target.value)} options={refs.taskTypes.map((t) => [t.id, t.name])} />
-              <Input type="datetime-local" value={val.due ?? ''} onChange={(e) => set('due', e.target.value)} />
-              <Select value={val.user ?? ''} onChange={(e) => set('user', e.target.value)} placeholder="Ответственный: я" options={userOpts} />
-              <Textarea placeholder="Текст задачи" value={val.text ?? ''} onChange={(e) => set('text', e.target.value)} />
-            </>
-          )}
+
           {kind === 'field' && (
             <>
               <Select

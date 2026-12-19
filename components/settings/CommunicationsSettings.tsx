@@ -30,7 +30,6 @@ const STEP_TYPES: [SalesbotStep['type'], string][] = [
   ['send_message', 'Отправить сообщение'],
   ['wait', 'Пауза'],
   ['change_stage', 'Сменить этап'],
-  ['create_task', 'Создать задачу'],
   ['add_tag', 'Добавить тег'],
   ['change_responsible', 'Сменить ответственного'],
   ['close_conversation', 'Закрыть беседу'],
@@ -302,13 +301,6 @@ export function CommunicationsSettings() {
                 {s.type === 'send_message' && <Textarea rows={2} value={s.text ?? ''} onChange={(e) => setStep(i, { ...s, text: e.target.value })} placeholder="Текст сообщения" />}
                 {s.type === 'wait' && <Input type="number" placeholder="Минут" value={s.minutes ?? ''} onChange={(e) => setStep(i, { ...s, minutes: Number(e.target.value) })} />}
                 {s.type === 'change_stage' && <Select value={s.stage_id ?? ''} onChange={(e) => setStep(i, { ...s, stage_id: Number(e.target.value) })} placeholder="Этап" options={refs.stages.map((x) => [x.id, `${refs.pipeline(x.pipeline_id)?.name} → ${x.name}`])} />}
-                {s.type === 'create_task' && (
-                  <div className="grid grid-cols-3 gap-2">
-                    <Input placeholder="Текст" value={s.text ?? ''} onChange={(e) => setStep(i, { ...s, text: e.target.value })} />
-                    <Select value={s.type_id ?? ''} onChange={(e) => setStep(i, { ...s, type_id: Number(e.target.value) })} options={refs.taskTypes.map((t) => [t.id, t.name])} />
-                    <Input type="number" placeholder="Срок, мин" value={s.due_minutes ?? 60} onChange={(e) => setStep(i, { ...s, due_minutes: Number(e.target.value) })} />
-                  </div>
-                )}
                 {s.type === 'add_tag' && <Input placeholder="Тег" value={s.tag ?? ''} onChange={(e) => setStep(i, { ...s, tag: e.target.value })} />}
                 {s.type === 'change_responsible' && <Select value={s.user_id ?? ''} onChange={(e) => setStep(i, { ...s, user_id: e.target.value })} options={refs.profiles.map((u) => [u.id, u.full_name])} />}
                 {s.type === 'webhook' && <Input placeholder="https://..." value={s.url ?? ''} onChange={(e) => setStep(i, { ...s, url: e.target.value })} />}

@@ -105,7 +105,6 @@ export function ListsView({ kind }: { kind: Kind }) {
     { key: 'web', label: 'Web (компания)', render: (r) => r.web ?? '' },
     { key: 'address', label: 'Адрес (компания)', render: (r) => r.address ?? '' },
     { key: 'responsible', label: 'Ответственный', render: (r) => refs.userName(r.responsible_id) },
-    { key: 'next_task', label: 'Ближайшая задача', render: (r) => dt((r._x as Enriched)?.nextTaskAt) },
     { key: 'created_at', label: 'Дата создания', render: (r) => dt(r.created_at) },
     { key: 'updated_at', label: 'Дата изменения', render: (r) => dt(r.updated_at) },
     { key: 'created_by', label: 'Кем создан', render: (r) => refs.userName(r.created_by) },

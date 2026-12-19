@@ -173,7 +173,7 @@ export function NewLeadCard({ pipelineId }: { pipelineId: number }) {
         </div>
       </div>
       <div className="flex flex-1 items-center justify-center bg-amo-bg text-sm text-amo-muted">
-        После сохранения здесь появится лента: примечания, задачи, чаты и история изменений.
+        После сохранения здесь появится лента: примечания, чаты и история изменений.
       </div>
     </div>
   );

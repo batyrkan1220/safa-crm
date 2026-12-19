@@ -113,7 +113,7 @@ export function EventsReport() {
           <div className="grid flex-1 grid-cols-2 gap-2 p-4">
             <Select value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="За все время" options={PERIOD_OPTIONS} />
             <MultiSelect placeholder="Менеджеры" options={refs.profiles.map((p) => [p.id, p.full_name])} value={users} onChange={setUsers} />
-            <MultiSelect placeholder="Все сущности" options={[['lead', 'Сделки'], ['contact', 'Контакты'], ['company', 'Компании'], ['task', 'Задачи'], ['conversation', 'Беседы'], ['file', 'Файлы'], ['user', 'Пользователи'], ['pipeline', 'Воронки'], ['stage', 'Этапы'], ['automation', 'Триггеры']]} value={entities} onChange={setEntities} />
+            <MultiSelect placeholder="Все сущности" options={[['lead', 'Сделки'], ['contact', 'Контакты'], ['company', 'Компании'], ['conversation', 'Беседы'], ['file', 'Файлы'], ['user', 'Пользователи'], ['pipeline', 'Воронки'], ['stage', 'Этапы'], ['automation', 'Триггеры']]} value={entities} onChange={setEntities} />
             <MultiSelect placeholder="Типы событий" options={Object.entries(EVENT_LABELS)} value={types} onChange={setTypes} />
             <Input placeholder="Значение до" value={before} onChange={(e) => setBefore(e.target.value)} />
             <Input placeholder="Значение после" value={after} onChange={(e) => setAfter(e.target.value)} />

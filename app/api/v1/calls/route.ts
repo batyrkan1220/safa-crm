@@ -46,9 +46,5 @@ export async function POST(req: Request) {
     .select()
     .single();
   if (error) return json({ error: error.message }, 400);
-  if (b.status === 'missed' && lead_id) {
-    const { data: lead } = await admin.from('leads').select('responsible_id').eq('id', lead_id).single();
-    await admin.from('tasks').insert({ entity: 'lead', entity_id: lead_id, text: `Пропущенный звонок ${phone}`, type_id: 1, responsible_id: lead?.responsible_id ?? user_id, due_at: new Date(Date.now() + 15 * 60e3).toISOString() });
-  }
   return json({ ok: true, call_id: data.id, lead_id, contact_id: contact.id });
 }

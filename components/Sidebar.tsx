@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import { useRefs } from './RefsProvider';
 import {
-  IconBell, IconChat, IconDashboard, IconLeads, IconLists, IconSettings, IconStats, IconTasks, IconUser,
+  IconBell, IconChat, IconDashboard, IconLeads, IconLists, IconSettings, IconStats, IconUser,
 } from './icons';
 import { ago } from '@/lib/format';
 
@@ -14,13 +14,12 @@ const NAV = [
   { key: 'dashboard', href: '/dashboard', label: 'Рабочий стол', Icon: IconDashboard },
   { key: 'leads', href: '/leads', label: 'Сделки', Icon: IconLeads },
   { key: 'imbox', href: '/imbox', label: 'imBox', Icon: IconChat },
-  { key: 'tasks', href: '/tasks', label: 'Задачи', Icon: IconTasks },
   { key: 'lists', href: '/contacts', label: 'Списки', Icon: IconLists, match: ['/contacts', '/companies', '/lists', '/files'] },
   { key: 'stats', href: '/stats', label: 'Аналитика', Icon: IconStats },
   { key: 'settings', href: '/settings', label: 'Настройки', Icon: IconSettings },
 ];
 
-export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox: number; tasks: number } }) {
+export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox: number } }) {
   const path = usePathname();
   const router = useRouter();
   const { me } = useRefs();
@@ -105,7 +104,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
       <nav className="flex-1 overflow-y-auto">
         {NAV.filter((n) => menu.includes(n.key)).map(({ key, href, label, Icon, match }) => {
           const active = (match ?? [href]).some((m) => path.startsWith(m));
-          const count = key === 'imbox' ? counters.imbox : key === 'tasks' ? counters.tasks : 0;
+          const count = key === 'imbox' ? counters.imbox : 0;
           return (
             <Link
               key={key}

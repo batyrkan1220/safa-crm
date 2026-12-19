@@ -105,9 +105,6 @@ export async function findOrCreateLead(opts: {
             .update({ custom: { ...lead.custom, ...(opts.custom ?? {}) }, utm: { ...lead.utm, ...(opts.utm ?? {}) }, ...(opts.price ? { price: opts.price } : {}) })
             .eq('id', lead.id);
         }
-        if (dup?.enabled && dup.create_task) {
-          await admin.from('tasks').insert({ entity: 'lead', entity_id: lead.id, text: 'Повторная заявка (дубль)', responsible_id: lead.responsible_id, due_at: new Date(Date.now() + 3600e3).toISOString(), type_id: 1 });
-        }
         return { lead, created: false };
       }
     }
