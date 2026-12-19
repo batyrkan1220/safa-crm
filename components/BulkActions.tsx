@@ -282,3 +282,45 @@ export function BulkBar({
     </div>
   );
 }
+
+/** Тізім режимі үшін amo-дағыдай жоғарғы жол: әрекеттер + жылдам таңдау + «Выбрано N на ₸…» */
+export function BulkInline({
+  count,
+  sumText,
+  total,
+  onSelectAll,
+  onSelectCount,
+  children,
+}: {
+  count: number;
+  sumText?: string;
+  total?: number;
+  onSelectAll?: () => void;
+  onSelectCount?: (n: number) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="min-w-0 flex-1">{children}</div>
+      {(onSelectCount || onSelectAll) && (
+        <div className="flex shrink-0 items-center overflow-hidden rounded border border-amo-border bg-white text-xs">
+          {onSelectCount &&
+            [30, 50, 100].map((n) => (
+              <button key={n} onClick={() => onSelectCount(n)} className={'px-2.5 py-1 hover:bg-gray-100 ' + (count === n ? 'bg-blue-50 font-semibold text-amo-blue' : '')}>
+                {n}
+              </button>
+            ))}
+          {onSelectAll && total !== undefined && (
+            <button onClick={onSelectAll} className={'border-l border-amo-border px-2.5 py-1 hover:bg-gray-100 ' + (count === total ? 'bg-blue-50 font-semibold text-amo-blue' : '')}>
+              Все {total}
+            </button>
+          )}
+        </div>
+      )}
+      <span className="shrink-0 whitespace-nowrap text-sm text-amo-muted">
+        Выбрано <b className="text-amo-text">{count}</b>
+        {sumText ? <> на <b className="text-amo-text">{sumText}</b></> : null}
+      </span>
+    </div>
+  );
+}

@@ -11,7 +11,7 @@ import { dt, normalizePhone, phoneFmt } from '@/lib/format';
 import { useRefs } from '../RefsProvider';
 import { FilterPanel } from '../FilterPanel';
 import { EntityTable, type Column } from '../EntityTable';
-import { BulkActions, BulkBar } from '../BulkActions';
+import { BulkActions, BulkInline } from '../BulkActions';
 import { Button, Dropdown, Input, MenuItem, Modal } from '../ui';
 import { IconDots } from '../icons';
 
@@ -156,15 +156,18 @@ export function ListsView({ kind }: { kind: Kind }) {
           onSelect={setSelected}
           showSettings={settings}
           onCloseSettings={() => setSettings(false)}
+          onSelectAll={kind !== 'all' ? () => selectFirst(10000) : undefined}
+          bulkBar={
+            kind !== 'all' ? (
+              <BulkInline count={selected.length} total={total} onSelectAll={() => selectFirst(10000)} onSelectCount={selectFirst}>
+                <BulkActions entity={entity} ids={selected} onExport={exportCsv} onDone={() => { setSelected([]); load(0); }} />
+              </BulkInline>
+            ) : undefined
+          }
           hasMore={rows.length < total}
           onLoadMore={() => load(page + 1)}
         />
       </div>
-      {kind !== 'all' && (
-        <BulkBar count={selected.length} total={total} onSelectAll={() => selectFirst(10000)} onSelectCount={selectFirst} onClear={() => setSelected([])}>
-          <BulkActions entity={entity} ids={selected} onExport={exportCsv} onDone={() => { setSelected([]); load(0); }} />
-        </BulkBar>
-      )}
       <NewContactModal open={newOpen} kind={kind === 'company' ? 'company' : 'contact'} onClose={() => setNewOpen(false)} onCreated={(id) => router.push(`/${kind === 'company' ? 'companies' : 'contacts'}/${id}`)} />
     </div>
   );

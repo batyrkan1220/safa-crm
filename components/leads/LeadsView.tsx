@@ -13,7 +13,7 @@ import type { Lead, Stage } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
 import { FilterPanel } from '../FilterPanel';
 import { EntityTable, type Column } from '../EntityTable';
-import { BulkActions, BulkBar } from '../BulkActions';
+import { BulkActions, BulkBar, BulkInline } from '../BulkActions';
 import { Button, Dropdown, Input, MenuItem, Modal, Select, StagePill, useToast } from '../ui';
 import { IconDots, IconKanban, IconList } from '../icons';
 
@@ -172,9 +172,24 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   }
 
   // Сүзгіге сай барлық сделкалардың id-лері (amo «Выбрать все»)
+  // Белгіленгендердің бюджеті («Выбрано N на ₸…»)
+  const [extraPrices, setExtraPrices] = useState<Record<number, number>>({});
+  const selSum = useMemo(() => {
+    const m: Record<number, number> = { ...extraPrices };
+    listRows.forEach((r) => (m[r.id] = Number(r.price)));
+    Object.values(cols).flat().forEach((r) => (m[r.id] = Number(r.price)));
+    return selected.reduce((a, id) => a + (m[id] ?? 0), 0);
+  }, [selected, listRows, cols, extraPrices]);
+  const takeIds = (data: any[] | null) => {
+    const ex: Record<number, number> = {};
+    (data ?? []).forEach((r: any) => (ex[r.id] = Number(r.price)));
+    setExtraPrices(ex);
+    setSelected((data ?? []).map((r: any) => r.id));
+  };
+
   async function selectAllByFilter() {
     const supabase = sb();
-    let q = supabase.from('leads').select('id');
+    let q = supabase.from('leads').select('id, price');
     q = (await applyFilter(supabase, q, 'lead', mode === 'kanban' ? { ...filter, pipelineId } : filter, ctx)).q;
     const { data } = await q.limit(10000);
     setSelected((data ?? []).map((r: any) => r.id));
@@ -183,11 +198,11 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const [selStage, setSelStage] = useState<number | 0>(0);
   async function selectFirst(n: number) {
     const supabase = sb();
-    let q = supabase.from('leads').select('id');
+    let q = supabase.from('leads').select('id, price');
     const f = mode === 'kanban' ? { ...filter, pipelineId, ...(selStage ? { stageIds: [selStage] } : {}) } : filter;
     q = (await applyFilter(supabase, q, 'lead', f, ctx)).q;
     const { data } = await q.order('created_at', { ascending: false }).limit(n);
-    setSelected((data ?? []).map((r: any) => r.id));
+    takeIds(data);
   }
   const totalForSelect = mode === 'kanban' ? visibleStages.reduce((a, s) => a + (stats[s.id]?.cnt ?? 0), 0) : listTotal;
   function afterBulk(msg?: string) {
@@ -461,7 +476,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           )}
         </div>
       ) : (
-        <div className={clsx('flex-1 overflow-y-auto', selected.length > 0 && 'pb-20')}>
+        <div className="flex-1 overflow-y-auto">
           <EntityTable
             entity="lead"
             columns={columns}
@@ -469,6 +484,18 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             rows={listRows}
             selected={selected}
             onSelect={setSelected}
+            onSelectAll={selectAllByFilter}
+            bulkBar={
+              <BulkInline
+                count={selected.length}
+                sumText={money(selSum, refs.account.currency)}
+                total={listTotal}
+                onSelectAll={selectAllByFilter}
+                onSelectCount={selectFirst}
+              >
+                <BulkActions entity="lead" ids={selected} pipelineId={pipelineId} onExport={exportCsv} onDone={afterBulk} />
+              </BulkInline>
+            }
             showSettings={tableSettings}
             onCloseSettings={() => setTableSettings(false)}
             hasMore={listRows.length < listTotal}
@@ -491,7 +518,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       </Modal>
 
       <NewLeadModal open={newOpen} onClose={() => setNewOpen(false)} stages={stages} onCreated={(id) => router.push(`/leads/${id}`)} />
-      {!dragId && (
+      {!dragId && mode === 'kanban' && (
         <BulkBar count={selected.length} total={totalForSelect} onSelectAll={selectAllByFilter} onSelectCount={selectFirst} onClear={() => setSelected([])}>
           <BulkActions entity="lead" ids={selected} pipelineId={pipelineId} onExport={exportCsv} onDone={afterBulk} />
         </BulkBar>

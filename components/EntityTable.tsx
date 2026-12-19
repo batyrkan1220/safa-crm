@@ -22,6 +22,7 @@ export function EntityTable<T extends { id: number }>({
   selected,
   onSelect,
   bulkBar,
+  onSelectAll,
   showSettings,
   onCloseSettings,
   onLoadMore,
@@ -34,6 +35,8 @@ export function EntityTable<T extends { id: number }>({
   selected: number[];
   onSelect: (ids: number[]) => void;
   bulkBar?: React.ReactNode;
+  /** Тақырып ұяшығы: сүзгіге сай барлығын таңдау (amo-дағыдай). Берілмесе — тек жүктелген жолдар. */
+  onSelectAll?: () => void;
   showSettings?: boolean;
   onCloseSettings?: () => void;
   onLoadMore?: () => void;
@@ -73,7 +76,7 @@ export function EntityTable<T extends { id: number }>({
   }
 
   const cols = visible.map((k) => columns.find((c) => c.key === k)).filter(Boolean) as Column<T>[];
-  const allSel = rows.length > 0 && selected.length === rows.length;
+  const allSel = rows.length > 0 && rows.every((r) => selected.includes(r.id));
   // Баған тақырыбын басып сұрыптау (amo-дағыдай ▲▼)
   const sortVal = (r: T, key: string) => {
     const c = columns.find((x) => x.key === key);
@@ -122,26 +125,36 @@ export function EntityTable<T extends { id: number }>({
       <div className="scroll-x px-4 pb-8">
         <table className="amo-table">
           <thead>
-            <tr>
-              <th className="w-10">
-                <input type="checkbox" checked={allSel} onChange={() => onSelect(allSel ? [] : rows.map((r) => r.id))} />
-              </th>
-              {cols.map((c) => (
-                <th key={c.key} style={{ minWidth: c.width ?? 140 }}>
-                  <button
-                    onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))}
-                    className="uppercase hover:text-amo-text"
-                  >
-                    {c.label} {sort?.key === c.key ? (sort.dir === 1 ? '▲' : '▼') : ''}
-                  </button>
-                </th>
-              ))}
-            </tr>
-            {selected.length > 0 && bulkBar && (
+            {selected.length > 0 && bulkBar ? (
+              // amo-дағыдай: белгіленгенде тақырып жолының орнына массалық әрекеттер панелі
               <tr>
-                <td colSpan={cols.length + 1} className="sticky top-[42px] z-10 bg-blue-50 py-2">
+                <th className="w-10 !bg-blue-50">
+                  <input type="checkbox" checked onChange={() => onSelect([])} title="Снять выделение" />
+                </th>
+                <th colSpan={cols.length} className="!bg-blue-50 !py-2 !text-sm !font-normal !normal-case !tracking-normal !text-amo-text">
                   {bulkBar}
-                </td>
+                </th>
+              </tr>
+            ) : (
+              <tr>
+                <th className="w-10">
+                  <input
+                    type="checkbox"
+                    checked={allSel}
+                    title="Выбрать все"
+                    onChange={() => (allSel ? onSelect([]) : onSelectAll ? onSelectAll() : onSelect(rows.map((r) => r.id)))}
+                  />
+                </th>
+                {cols.map((c) => (
+                  <th key={c.key} style={{ minWidth: c.width ?? 140 }}>
+                    <button
+                      onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))}
+                      className="uppercase hover:text-amo-text"
+                    >
+                      {c.label} {sort?.key === c.key ? (sort.dir === 1 ? '▲' : '▼') : ''}
+                    </button>
+                  </th>
+                ))}
               </tr>
             )}
           </thead>
