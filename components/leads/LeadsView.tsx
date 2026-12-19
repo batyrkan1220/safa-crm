@@ -271,7 +271,11 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       e.stopPropagation();
       if (!selected.length) setSelStage(stageId);
       toggleSel(id);
+      return;
     }
+    // Карточканың кез келген жерін басқанда сделка ашылады (батырмалар мен сілтемелер өз жұмысын істейді)
+    if (el.closest('button, a, select, input')) return;
+    router.push(`/leads/${id}`);
   }
   const toggleSel = (id: number) => setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
 
@@ -441,7 +445,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     onPointerLeave={cancelPress}
                     onClickCapture={(e) => cardClick(e, l.id, s.id)}
                     className={clsx(
-                      'group relative cursor-grab rounded border bg-white p-2.5 text-sm shadow-sm hover:shadow',
+                      'group relative cursor-pointer rounded border bg-white p-2.5 text-sm shadow-sm hover:border-amo-link/60 hover:shadow active:cursor-grabbing',
                       selected.includes(l.id) ? 'border-amo-blue bg-blue-50/60' : 'border-amo-border',
                       dragId === l.id && 'opacity-50',
                     )}
