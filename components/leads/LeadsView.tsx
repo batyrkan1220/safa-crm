@@ -179,7 +179,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     const { data } = await q.limit(10000);
     setSelected((data ?? []).map((r: any) => r.id));
   }
-  const totalForSelect = mode === 'kanban' ? Object.values(stats).reduce((a, x) => a + x.cnt, 0) : listTotal;
+  const totalForSelect = mode === 'kanban' ? visibleStages.reduce((a, s) => a + (stats[s.id]?.cnt ?? 0), 0) : listTotal;
   function afterBulk(msg?: string) {
     setSelected([]);
     if (msg) toast(msg);
