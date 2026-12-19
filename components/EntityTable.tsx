@@ -1,4 +1,5 @@
 'use client';
+import { AutoMore } from './AutoMore';
 import { ok } from '@/lib/db';
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
@@ -178,11 +179,7 @@ export function EntityTable<T extends { id: number }>({
             ))}
           </tbody>
         </table>
-        {hasMore && (
-          <div className="py-4 text-center">
-            <Button onClick={onLoadMore}>Показать ещё</Button>
-          </div>
-        )}
+        <AutoMore hasMore={!!hasMore && !!onLoadMore} count={rows.length} onMore={() => onLoadMore?.()} />
       </div>
     </div>
   );

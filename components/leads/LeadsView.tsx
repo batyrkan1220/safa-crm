@@ -1,4 +1,5 @@
 'use client';
+import { AutoMore } from '../AutoMore';
 import { kickBots } from '@/lib/bots/kick';
 import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -595,11 +596,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     ) : null}
                   </div>
                 ))}
-                {(cols[s.id]?.length ?? 0) < (stats[s.id]?.cnt ?? 0) && (
-                  <button onClick={() => loadMore(s)} className="w-full py-2 text-xs text-amo-link">
-                    Показать ещё
-                  </button>
-                )}
+                <AutoMore hasMore={(cols[s.id]?.length ?? 0) < (stats[s.id]?.cnt ?? 0)} count={cols[s.id]?.length ?? 0} onMore={() => loadMore(s)} />
               </div>
             </div>
           ))}

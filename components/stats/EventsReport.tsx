@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { AutoMore } from '../AutoMore';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
@@ -153,11 +154,7 @@ export function EventsReport() {
           ))}
         </tbody>
       </table>
-      {rows.length < total && (
-        <div className="py-4 text-center">
-          <Button onClick={() => load(page + 1)}>Показать ещё</Button>
-        </div>
-      )}
+      <AutoMore hasMore={rows.length < total} count={rows.length} onMore={() => load(page + 1)} />
     </StatsShell>
   );
 }

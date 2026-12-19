@@ -1,4 +1,5 @@
 'use client';
+import { AutoMore } from '../AutoMore';
 import { kickBots } from '@/lib/bots/kick';
 import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -669,11 +670,7 @@ export function ImboxView() {
               </div>
             );
           })}
-          {list.length < total && (
-            <button onClick={() => setLimit((l) => l + PAGE)} className="w-full py-3 text-sm text-amo-link hover:bg-gray-50">
-              Показать ещё ({total - list.length})
-            </button>
-          )}
+          <AutoMore hasMore={!loading && list.length < total} count={list.length} onMore={() => setLimit((l) => l + PAGE)} />
         </div>
       </div>
 
