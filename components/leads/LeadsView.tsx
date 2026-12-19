@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { applyFilter, isFilterEmpty, type EntityFilter } from '@/lib/filters';
@@ -214,6 +214,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   }
   // Жылдам таңдау: сүзгі бойынша алғашқы N сделка (канбанда — қажет болса бір этаптан)
   const [selStage, setSelStage] = useState<number | 0>(0);
+  const [pickOpen, setPickOpen] = useState(false);
   async function selectFirst(n: number) {
     const supabase = sb();
     let q = supabase.from('leads').select('id, price');
@@ -228,6 +229,39 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     if (msg) toast(msg);
     if (mode === 'kanban') loadKanban();
     else loadList(0);
+  }
+  // Таңдау тек әдейі: карточканы ~0,5 сек басып ұстау немесе Ctrl/⌘ + басу.
+  // Таңдау режимінде (бірдеңе белгіленгенде) карточканы басу — белгілеу/алу, ашылмайды.
+  const pressRef = useRef<{ t?: ReturnType<typeof setTimeout>; fired?: boolean; x?: number; y?: number }>({});
+  function startPress(e: React.PointerEvent, id: number) {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, input, select')) return;
+    pressRef.current = { x: e.clientX, y: e.clientY, fired: false };
+    pressRef.current.t = setTimeout(() => {
+      pressRef.current.fired = true;
+      setSelected((x) => (x.includes(id) ? x : [...x, id]));
+      if (navigator.vibrate) navigator.vibrate(30);
+    }, 500);
+  }
+  function cancelPress() {
+    if (pressRef.current.t) clearTimeout(pressRef.current.t);
+    pressRef.current.t = undefined;
+  }
+  function cardClick(e: React.MouseEvent, id: number) {
+    const el = e.target as HTMLElement;
+    if (el.closest('input[type=checkbox]')) return;
+    if (pressRef.current.fired) {
+      pressRef.current.fired = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || selected.length > 0) {
+      if (el.closest('button')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSel(id);
+    }
   }
   const toggleSel = (id: number) => setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
 
@@ -326,44 +360,10 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           total={`${totalCount} сделок${mode === 'kanban' ? ': ' + money(totalSum, refs.account.currency) : ''}`}
         />
         <div className="flex items-center gap-2 px-4">
-          <Dropdown trigger={<button className="rounded border border-amo-border px-3 py-1.5 text-xs font-bold uppercase text-amo-text hover:bg-gray-50" title="Массовое выделение">☐ Выбрать ▾</button>}>
-            {(close) => (
-              <div className="w-64 px-4 py-2">
-                {mode === 'kanban' && (
-                  <div className="mb-3">
-                    <div className="mb-1 text-[11px] uppercase text-amo-muted">Откуда</div>
-                    <select value={selStage} onChange={(e) => setSelStage(Number(e.target.value))} className="w-full rounded border border-amo-border px-2 py-1.5 text-sm">
-                      <option value={0}>Все этапы</option>
-                      {visibleStages.map((st) => (
-                        <option key={st.id} value={st.id}>{st.name} ({stats[st.id]?.cnt ?? 0})</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                <div className="mb-1 text-[11px] uppercase text-amo-muted">Сколько выбрать</div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[30, 50, 100].map((n) => (
-                    <button key={n} onClick={() => { close(); selectFirst(n); }} className="rounded border border-amo-border py-1.5 text-sm hover:border-amo-blue hover:text-amo-blue">
-                      {n}
-                    </button>
-                  ))}
-                  <button
-                    onClick={() => { close(); if (selStage) selectFirst(stats[selStage]?.cnt ?? 10000); else selectAllByFilter(); }}
-                    className="rounded border border-amo-border py-1.5 text-sm hover:border-amo-blue hover:text-amo-blue"
-                  >
-                    Все
-                  </button>
-                </div>
-                <div className="mt-2 text-[11px] text-amo-muted">Берутся последние сделки с учётом текущего фильтра.</div>
-                {selected.length > 0 && (
-                  <button onClick={() => { close(); setSelected([]); }} className="mt-2 text-xs text-amo-muted underline">Снять выделение</button>
-                )}
-              </div>
-            )}
-          </Dropdown>
           <Dropdown trigger={<button className="p-2 text-amo-muted"><IconDots /></button>}>
             {(close) => (
               <>
+                <MenuItem onClick={() => { close(); setPickOpen(true); }}>☐ Выбрать сделки (30 / 50 / 100 / все)</MenuItem>
                 <MenuItem onClick={() => { close(); exportCsv(); }}>Экспорт</MenuItem>
                 <MenuItem onClick={() => { close(); window.print(); }}>Печать</MenuItem>
                 {mode === 'list' && <MenuItem onClick={() => { close(); setTableSettings(true); }}>Настройки таблицы</MenuItem>}
@@ -394,7 +394,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             >
               <div className="pb-2 text-center">
                 <div className="group/h flex items-center justify-center gap-1.5">
-                  {(cols[s.id]?.length ?? 0) > 0 && (
+                  {selected.length > 0 && (cols[s.id]?.length ?? 0) > 0 && (
                     <input
                       type="checkbox"
                       title="Выбрать все сделки этапа"
@@ -403,7 +403,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                         const ids = (cols[s.id] ?? []).map((l) => l.id);
                         setSelected((x) => (e.target.checked ? Array.from(new Set([...x, ...ids])) : x.filter((y) => !ids.includes(y))));
                       }}
-                      className={clsx('h-3.5 w-3.5 cursor-pointer', selected.length ? 'opacity-100' : 'opacity-0 group-hover/h:opacity-100')}
+                      className="h-3.5 w-3.5 cursor-pointer"
                     />
                   )}
                   <div className="truncate text-xs font-bold uppercase tracking-wide">{s.name}</div>
@@ -425,8 +425,12 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                   <div
                     key={l.id}
                     draggable
-                    onDragStart={() => setDragId(l.id)}
+                    onDragStart={() => { cancelPress(); setDragId(l.id); }}
                     onDragEnd={() => setDragId(null)}
+                    onPointerDown={(e) => startPress(e, l.id)}
+                    onPointerUp={cancelPress}
+                    onPointerLeave={cancelPress}
+                    onClickCapture={(e) => cardClick(e, l.id)}
                     className={clsx(
                       'group relative cursor-grab rounded border bg-white p-2.5 text-sm shadow-sm hover:shadow',
                       selected.includes(l.id) ? 'border-amo-blue bg-blue-50/60' : 'border-amo-border',
@@ -440,7 +444,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                         checked={selected.includes(l.id)}
                         onChange={() => toggleSel(l.id)}
                         onClick={(e) => e.stopPropagation()}
-                        className={clsx('h-3.5 w-3.5 shrink-0 cursor-pointer', selected.length ? 'block' : 'hidden group-hover:block')}
+                        className={clsx('h-3.5 w-3.5 shrink-0 cursor-pointer', selected.length ? 'block' : 'hidden')}
                       />
                       <span className="flex-1 truncate">{l.x?.contactName ?? ''}</span>
                       <span className="shrink-0">{amoDate(l.created_at)}</span>
@@ -521,6 +525,42 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           />
         </div>
       )}
+
+      <Modal open={pickOpen} onClose={() => setPickOpen(false)} title="Выбрать сделки" width={340}>
+
+              <div>
+                {mode === 'kanban' && (
+                  <div className="mb-3">
+                    <div className="mb-1 text-[11px] uppercase text-amo-muted">Откуда</div>
+                    <select value={selStage} onChange={(e) => setSelStage(Number(e.target.value))} className="w-full rounded border border-amo-border px-2 py-1.5 text-sm">
+                      <option value={0}>Все этапы</option>
+                      {visibleStages.map((st) => (
+                        <option key={st.id} value={st.id}>{st.name} ({stats[st.id]?.cnt ?? 0})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="mb-1 text-[11px] uppercase text-amo-muted">Сколько выбрать</div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[30, 50, 100].map((n) => (
+                    <button key={n} onClick={() => { setPickOpen(false); selectFirst(n); }} className="rounded border border-amo-border py-1.5 text-sm hover:border-amo-blue hover:text-amo-blue">
+                      {n}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => { setPickOpen(false); if (selStage) selectFirst(stats[selStage]?.cnt ?? 10000); else selectAllByFilter(); }}
+                    className="rounded border border-amo-border py-1.5 text-sm hover:border-amo-blue hover:text-amo-blue"
+                  >
+                    Все
+                  </button>
+                </div>
+                <div className="mt-2 text-[11px] text-amo-muted">Берутся последние сделки с учётом текущего фильтра.</div>
+                {selected.length > 0 && (
+                  <button onClick={() => { setPickOpen(false); setSelected([]); }} className="mt-2 text-xs text-amo-muted underline">Снять выделение</button>
+                )}
+              </div>
+            
+      </Modal>
 
       <Modal open={!!lossFor} onClose={() => setLossFor(null)} title="Причина отказа">
         <div className="space-y-2">
