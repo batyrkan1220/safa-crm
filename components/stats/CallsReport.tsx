@@ -1,93 +1,94 @@
 'use client';
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
-import { dt, periodRange, PERIOD_OPTIONS, phoneFmt } from '@/lib/format';
-import type { Call } from '@/lib/types';
+import { periodRange } from '@/lib/format';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
-import { Select } from '../ui';
-import { StatsShell } from './StatsShell';
+import { PeriodPicker, StatsShell } from './StatsShell';
 
-const COLORS = ['#7ab8f5', '#f5d76e', '#f5b041', '#f37575', '#8bc34a', '#9575cd', '#4db6ac'];
+type Row = { id: string | null; in_cnt: number; out_cnt: number; in_sec: number; out_sec: number };
+const COLORS = ['#7ab8f5', '#f5d76e', '#f3a683', '#f37575', '#8bc34a', '#b39ddb', '#4db6ac', '#ffb74d'];
+const n = (v: unknown) => Number(v ?? 0);
+const hms = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
+/** «Звонки» — amo-дағыдай: әр сотрудникке кіріс/шығыс жолағы, «По количеству / По длительности» */
 export function CallsReport() {
   const refs = useRefs();
-  const [period, setPeriod] = useState('week');
-  const [users, setUsers] = useState<string[]>([]);
+  const [period, setPeriod] = useState<{ p: string; from?: string; to?: string }>({ p: 'month' });
+  const [groups, setGroups] = useState<number[]>([]);
   const [mode, setMode] = useState<'count' | 'duration'>('count');
-  const [calls, setCalls] = useState<Call[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const seq = useRef(0);
 
   const load = useCallback(async () => {
-    const [a, b] = periodRange(period);
-    let q = sb().from('calls').select('*').gte('created_at', a.toISOString()).lte('created_at', b.toISOString()).order('created_at', { ascending: false }).limit(20000);
-    if (users.length) q = q.in('user_id', users);
-    const { data } = await q;
-    setCalls(data ?? []);
-  }, [period, users]);
+    const my = ++seq.current;
+    const [a, b] = periodRange(period.p, period.from, period.to);
+    const { data } = await sb().rpc('calls_stats', { p_from: a.toISOString(), p_to: b.toISOString() });
+    if (my !== seq.current) return;
+    setRows((data ?? []) as Row[]);
+    setLoaded(true);
+  }, [period]);
+  useEffect(() => { load(); }, [load]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const agg = rows
+    .map((r) => ({ r, p: r.id ? refs.profiles.find((x) => x.id === r.id) : null }))
+    .filter(({ p }) => !groups.length || (p?.group_id && groups.includes(p.group_id)))
+    .map(({ r, p }) => ({
+      id: r.id, name: p?.full_name ?? 'Без сотрудника',
+      inV: mode === 'count' ? n(r.in_cnt) : n(r.in_sec), outV: mode === 'count' ? n(r.out_cnt) : n(r.out_sec),
+      dur: n(r.in_sec) + n(r.out_sec),
+    }))
+    .sort((a, b) => b.inV + b.outV - (a.inV + a.outV));
+  const max = Math.max(1, ...agg.map((a) => a.inV + a.outV));
+  const fmt = (v: number) => (mode === 'count' ? v.toLocaleString('ru-RU') : hms(v));
 
-  const people = refs.profiles.filter((p) => p.is_active && (!users.length || users.includes(p.id)));
-  const agg = people.map((p) => {
-    const mine = calls.filter((c) => c.user_id === p.id);
-    const inc = mine.filter((c) => c.direction === 'in');
-    const out = mine.filter((c) => c.direction === 'out');
-    const sum = (x: Call[]) => x.reduce((s, c) => s + c.duration_sec, 0);
-    return { p, in: mode === 'count' ? inc.length : sum(inc), out: mode === 'count' ? out.length : sum(out), dur: sum(mine) };
-  });
-  const max = Math.max(1, ...agg.map((a) => Math.max(a.in, a.out)));
-  const fmt = (v: number) => (mode === 'count' ? String(v) : `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`);
+  const filter = (
+    <>
+      <PeriodPicker value={period} onChange={setPeriod} />
+      <MultiSelect placeholder="Все группы пользователей" options={refs.groups.map((g) => [g.id, g.name] as [number, string])} value={groups} onChange={setGroups} />
+    </>
+  );
 
   return (
-    <StatsShell title="Звонки">
-      <div className="mb-4 flex items-center gap-2">
-        <div className="w-60"><MultiSelect placeholder="Все" options={refs.profiles.map((p) => [p.id, p.full_name])} value={users} onChange={setUsers} /></div>
-        <div className="w-60"><Select value={period} onChange={(e) => setPeriod(e.target.value)} options={PERIOD_OPTIONS} /></div>
-        <div className="flex-1" />
-        <div className="flex overflow-hidden rounded border text-sm">
-          <button onClick={() => setMode('count')} className={clsx('px-3 py-1.5', mode === 'count' && 'bg-gray-100 font-semibold')}>По количеству</button>
-          <button onClick={() => setMode('duration')} className={clsx('px-3 py-1.5', mode === 'duration' && 'bg-gray-100 font-semibold')}>По длительности</button>
+    <StatsShell title="Звонки" filter={filter} filterCount={groups.length ? 1 : 0} actions={<Link href="/records" className="flex h-9 items-center rounded-lg border border-amo-border px-3 text-sm font-semibold hover:bg-gray-50">🎧 Записи звонков</Link>}>
+      <div className="mb-4 rounded-xl border border-amo-blue/30 bg-amo-blue/[0.06] p-4 text-[13.5px] leading-relaxed text-amo-text/80">
+        В отчете по звонкам представлен график, который позволяет быстро оценить эффективность работы как всего отдела продаж, так и каждого менеджера в частности,
+        сравнив показатели по количеству и длительности звонков. Прослушать записи и оценить разговоры можно в разделе «Записи».
+      </div>
+      <div className="mb-3 flex items-center justify-between">
+        <div className="text-[13px] text-amo-muted">{groups.length ? `Групп: ${groups.length}` : 'Все группы пользователей'}</div>
+        <div className="flex overflow-hidden rounded-lg border border-amo-border text-sm">
+          <button onClick={() => setMode('count')} className={clsx('px-3 py-1.5 transition', mode === 'count' ? 'bg-amo-blue text-white' : 'hover:bg-gray-50')}>По количеству</button>
+          <button onClick={() => setMode('duration')} className={clsx('px-3 py-1.5 transition', mode === 'duration' ? 'bg-amo-blue text-white' : 'hover:bg-gray-50')}>По длительности</button>
         </div>
       </div>
-      <div className="rounded border bg-white p-6">
-        <div className="mb-2 pl-48 text-xs text-amo-muted">Входящий/Исходящий</div>
-        {agg.map((a, i) => (
-          <div key={a.p.id} className="mb-4 flex items-center gap-4">
-            <div className="w-44 text-right text-sm">
-              <div>{a.p.full_name}</div>
-              <div className="text-xs text-amo-muted">Продолжительность {fmt(a.dur).padStart(5, '0')}</div>
+      <div className="rounded-xl border border-amo-border bg-white p-5">
+        <div className="mb-3 pl-[236px] text-[12px] text-amo-muted">Входящий / Исходящий</div>
+        {agg.map((a, i) => {
+          const c = COLORS[i % COLORS.length];
+          const w = ((a.inV + a.outV) / max) * 100;
+          return (
+            <div key={a.id ?? 'none'} className="mb-3 flex items-center gap-4">
+              <div className="w-[220px] shrink-0 text-right leading-tight">
+                <div className="truncate text-[14px] font-medium">{a.name}</div>
+                <div className="text-[12px] text-amo-muted">Продолжительность: {hms(a.dur)}</div>
+              </div>
+              <div className="flex flex-1 items-center gap-3">
+                <div className="flex h-8 overflow-hidden rounded-md" style={{ width: `${Math.max(3, w)}%` }}>
+                  <div className="flex items-center px-2 text-[12px] text-black/60" style={{ flex: a.inV || 0.0001, background: c }}>{a.inV ? fmt(a.inV) : ''}</div>
+                  <div className="flex items-center justify-end px-2 text-[12px] text-black/50" style={{ flex: a.outV || 0.0001, background: c, opacity: 0.6 }}>{a.outV ? fmt(a.outV) : ''}</div>
+                </div>
+                <span className="text-[24px] font-light tabular-nums">{fmt(a.inV + a.outV)}</span>
+              </div>
             </div>
-            <div className="flex-1 space-y-1">
-              <div className="h-5 rounded" style={{ width: `${Math.max(2, (a.in / max) * 100)}%`, background: COLORS[i % 7] }} />
-              <div className="h-5 rounded opacity-60" style={{ width: `${Math.max(2, (a.out / max) * 100)}%`, background: COLORS[i % 7] }} />
-            </div>
-            <div className="w-16 text-lg">{fmt(a.in + a.out)}</div>
-          </div>
-        ))}
+          );
+        })}
+        {loaded && !agg.length && <div className="py-10 text-center text-amo-muted">За выбранный период звонков нет</div>}
+        {!loaded && <div className="py-10 text-center text-amo-muted">Загрузка…</div>}
       </div>
-      <h3 className="mb-2 mt-6 font-semibold">Журнал звонков</h3>
-      <table className="amo-table">
-        <thead><tr><th>Дата</th><th>Тип</th><th>Номер</th><th>Сотрудник</th><th>Длительность</th><th>Статус</th><th>Сделка</th><th>Запись</th></tr></thead>
-        <tbody>
-          {calls.slice(0, 300).map((c) => (
-            <tr key={c.id}>
-              <td>{dt(c.created_at)}</td>
-              <td>{c.direction === 'in' ? 'Входящий' : 'Исходящий'}</td>
-              <td>{phoneFmt(c.phone)}</td>
-              <td>{refs.userName(c.user_id)}</td>
-              <td>{Math.floor(c.duration_sec / 60)}:{String(c.duration_sec % 60).padStart(2, '0')}</td>
-              <td>{c.status}</td>
-              <td>{c.lead_id ? <Link href={`/leads/${c.lead_id}`} className="link">#{c.lead_id}</Link> : ''}</td>
-              <td>{c.recording_url && <audio controls src={c.recording_url} className="h-7" />}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </StatsShell>
   );
 }
