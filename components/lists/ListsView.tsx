@@ -39,10 +39,10 @@ export function ListsView({ kind }: { kind: Kind }) {
   const entity = kind === 'company' ? 'company' : 'contact';
   const [filter, setFilter] = useState<EntityFilter>({ preset: 'all' });
   const cKey = `lists:${refs.tenant.id}:${refs.me.id}:${kind}:${JSON.stringify(filter)}`;
-  const [snap0] = useState(() => (typeof window === 'undefined' ? null : cacheGet<{ rows: any[]; total: number }>(cKey)));
-  const [rows, setRows] = useState<any[]>(snap0?.rows ?? []);
-  const [total, setTotal] = useState(snap0?.total ?? 0);
-  const [loaded, setLoaded] = useState(!!snap0);
+  // Сервер мен браузер бірдей бос күйден бастайды (React #418 болмауы үшін); кэш load() ішінде қолданылады
+  const [rows, setRows] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loaded, setLoaded] = useState(false);
   const seq = useRef(0);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);

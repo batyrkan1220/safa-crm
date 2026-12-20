@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { humanError } from '@/lib/errors';
 import { PipelinesMenu } from '../settings/PipelineSettings';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cacheGet, cacheSet } from '@/lib/viewCache';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
@@ -37,16 +37,17 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   // Кэш: бетке қайта келгенде соңғы деректер бірден көрінеді, сосын үнсіз жаңарады
   const cKey = `leads:${refs.tenant.id}:${refs.me.id}:${pipelineId}:${mode}:${JSON.stringify(filter)}`;
   type Snap = { cols?: Record<number, Row[]>; stats?: Record<number, { cnt: number; total: number }>; rows?: Row[]; total?: number };
-  const [snap0] = useState(() => (typeof window === 'undefined' ? null : cacheGet<Snap>(cKey)));
-  const [cols, setCols] = useState<Record<number, Row[]>>(snap0?.cols ?? {});
-  const [stats, setStats] = useState<Record<number, { cnt: number; total: number }>>(snap0?.stats ?? {});
-  const [listRows, setListRows] = useState<Row[]>(snap0?.rows ?? []);
-  const [listTotal, setListTotal] = useState(snap0?.total ?? 0);
+  // Сервер мен браузер бірдей бос күйден бастайды (әйтпесе React #418 гидратация қатесі);
+  // кэш экранға шықпай тұрып (useLayoutEffect) қолданылады — жыпылықтамайды
+  const [cols, setCols] = useState<Record<number, Row[]>>({});
+  const [stats, setStats] = useState<Record<number, { cnt: number; total: number }>>({});
+  const [listRows, setListRows] = useState<Row[]>([]);
+  const [listTotal, setListTotal] = useState(0);
   /** Деректер кемінде бір рет келді ме — келмесе бос баған емес, қаңқа (skeleton) көрсетіледі */
-  const [loaded, setLoaded] = useState(!!snap0);
-  const loadedKey = useRef(snap0 ? cKey : '');
+  const [loaded, setLoaded] = useState(false);
+  const loadedKey = useRef('');
   // Сүзгі ауысса — сол сүзгінің кэші болса бірден көрсету, болмаса қаңқа
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (loadedKey.current === cKey) return;
     const c = cacheGet<Snap>(cKey);
     if (c) {
