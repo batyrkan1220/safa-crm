@@ -89,18 +89,39 @@ async function mapCount(admin: Admin, entity: string) {
   return count ?? 0;
 }
 
-/** import_upsert RPC: жолдар 150-ден бөлініп жіберіледі. Қате жолдар журналға. */
+/**
+ * import_upsert RPC: жолдар 150-ден бөлініп жіберіледі. Қате жолдар журналға.
+ * Сервердің 8 секундтық шегіне (statement timeout) тірелсе — бөлік автоматты кішірейеді (150 → 30 → 5 → 1);
+ * бір жолдың өзі сыймаса, сол жол ғана журналға түседі, импорт тоқтамайды.
+ */
 async function upsert(c: Ctx, entity: string, table: string, rows: Dict[], update = true): Promise<Dict<string>> {
   const out: Dict<string> = {};
-  for (const part of chunks(rows, 150)) {
+  const send = async (part: Dict[]): Promise<void> => {
     const { data, error } = await c.admin.rpc('import_upsert', { p_tenant: c.admin.tenantId, p_source: SRC, p_entity: entity, p_table: table, p_rows: part, p_update: update });
-    if (error) throw new Error(`${table}: ${error.message}`);
+    if (error) {
+      const timeout = /statement timeout|canceling statement|timeout/i.test(error.message);
+      if (timeout && part.length > 1) {
+        const size = part.length > 30 ? 30 : part.length > 5 ? 5 : 1;
+        for (const sub of chunks(part, size)) await send(sub);
+        return;
+      }
+      if (timeout) {
+        await c.err(entity, String(part[0]?._ext ?? '?'), `${table}: слишком большая запись (таймаут)`);
+        return;
+      }
+      throw new Error(`${table}: ${error.message}`);
+    }
     const res = (data ?? {}) as Dict;
     for (const [k, v] of Object.entries(res)) if (k !== '_errors') out[k] = String(v);
     for (const [ext, msg] of Object.entries((res._errors ?? {}) as Dict<string>)) await c.err(entity, ext, msg);
-  }
+  };
+  for (const part of chunks(rows, 150)) await send(part);
   return out;
 }
+
+/** Өте ұзын мәтінді қысқарту (Битрикс хаттарында HTML-ден мегабайттық мәтін болуы мүмкін) */
+const MAX_TEXT = 20000;
+const cap = (t: string) => (t.length > MAX_TEXT ? t.slice(0, MAX_TEXT) + '\n…(текст сокращён при импорте)' : t);
 
 // ───────────────────────── Өрістерді түрлендіру ─────────────────────────
 
@@ -635,8 +656,8 @@ async function importActivities(c: Ctx, rows: any[]) {
       skips.push([id, `session:${r.ASSOCIATED_ENTITY_ID ?? ''}`]);
       continue;
     }
-    const subject = plain(r.SUBJECT);
-    const desc = plain(r.DESCRIPTION);
+    const subject = cap(plain(r.SUBJECT));
+    const desc = cap(plain(r.DESCRIPTION));
     const completed = r.COMPLETED === 'Y';
     const type = String(r.TYPE_ID);
     const author = users[r.AUTHOR_ID] ?? users[r.RESPONSIBLE_ID] ?? null;
