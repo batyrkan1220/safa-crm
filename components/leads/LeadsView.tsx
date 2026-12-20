@@ -287,12 +287,25 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   // «Вид карточки»: канбан карточкасында не көрсетілетіні (әр пайдаланушының браузерінде сақталады)
   const [cardOpts, setCardOpts] = useState<Record<CardOpt, boolean>>(CARD_DEFAULTS);
   const [cardCfgOpen, setCardCfgOpen] = useState(false);
+  // Карточкада көрсетілетін қосымша өрістер (жүйедегі барлық өрістен таңдалады)
+  const [cardFields, setCardFields] = useState<string[]>([]);
+  const [fieldQ, setFieldQ] = useState('');
   useEffect(() => {
     try {
       const v = JSON.parse(localStorage.getItem('crm-card-view') ?? 'null');
       if (v) setCardOpts({ ...CARD_DEFAULTS, ...v });
+      const f = JSON.parse(localStorage.getItem('crm-card-fields') ?? 'null');
+      if (Array.isArray(f)) setCardFields(f);
     } catch {}
   }, []);
+  const toggleCardField = (key: string, on: boolean) =>
+    setCardFields((cur) => {
+      const n = on ? [...cur.filter((x) => x !== key), key] : cur.filter((x) => x !== key);
+      try { localStorage.setItem('crm-card-fields', JSON.stringify(n)); } catch {}
+      return n;
+    });
+  const leadFields = refs.fieldsOf('lead');
+  const shownFields = cardFields.map((k) => leadFields.find((f) => (f.code ?? String(f.id)) === k)).filter(Boolean) as typeof leadFields;
   const setCardOpt = (k: CardOpt, v: boolean) =>
     setCardOpts((o) => {
       const n = { ...o, [k]: v };
@@ -582,6 +595,25 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       </div>
                     )}
                     {cardOpts.price && Number(l.price) > 0 && <div className="mt-1 text-[13.5px] text-amo-text/85">{money(l.price, refs.account.currency)}</div>}
+                    {(cardOpts.responsible || cardOpts.source || cardOpts.id) && (
+                      <div className="mt-1 space-y-0.5 text-[12.5px] text-amo-muted">
+                        {cardOpts.responsible && l.responsible_id && <div className="truncate">👤 {refs.userName(l.responsible_id)}</div>}
+                        {cardOpts.source && l.source_id && <div className="truncate">Источник: {refs.sources.find((x) => x.id === l.source_id)?.name ?? '—'}</div>}
+                        {cardOpts.id && <div>№ {l.id}</div>}
+                      </div>
+                    )}
+                    {shownFields.length > 0 && (
+                      <div className="mt-1 space-y-0.5 text-[12.5px]">
+                        {shownFields.map((f) => {
+                          const v = cardVal(l.custom?.[f.code ?? String(f.id)] ?? (f.code ? l.utm?.[f.code] : undefined));
+                          return v ? (
+                            <div key={f.id} className="truncate" title={`${f.name}: ${v}`}>
+                              <span className="text-amo-muted">{f.name}:</span> {v}
+                            </div>
+                          ) : null;
+                        })}
+                      </div>
+                    )}
                     {s.kind === 'unsorted' && (
                       <div className="mt-2 flex gap-2">
                         <button onClick={() => acceptUnsorted(l.id)} className="flex-1 rounded bg-lime-500 py-1 text-xs font-semibold text-white hover:bg-lime-600">Принять</button>
@@ -607,7 +639,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           ))}
         </div>
         <KanbanScroller target={boardRef} deps={visibleStages.length} />
-        <Modal open={cardCfgOpen} onClose={() => setCardCfgOpen(false)} title="Вид карточки" width={420}>
+        <Modal open={cardCfgOpen} onClose={() => setCardCfgOpen(false)} title="Вид карточки" width={480}>
+          <div className="mb-1 px-2 text-xs font-semibold uppercase tracking-wide text-amo-muted">Основные</div>
           <div className="space-y-1">
             {CARD_OPTS.map(([k, l]) => (
               <label key={k} className="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 text-sm hover:bg-gray-50">
@@ -616,9 +649,30 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
               </label>
             ))}
           </div>
+          {leadFields.length > 0 && (
+            <>
+              <div className="mb-1 mt-4 flex items-center gap-2 px-2">
+                <span className="flex-1 text-xs font-semibold uppercase tracking-wide text-amo-muted">Поля сделки ({leadFields.length})</span>
+                {leadFields.length > 8 && <input value={fieldQ} onChange={(e) => setFieldQ(e.target.value)} placeholder="Поиск поля" className="w-40 rounded border border-amo-border bg-transparent px-2 py-1 text-xs outline-none focus:border-amo-blue" />}
+              </div>
+              <div className="max-h-[40vh] space-y-1 overflow-y-auto">
+                {leadFields
+                  .filter((f) => !fieldQ || f.name.toLowerCase().includes(fieldQ.toLowerCase()))
+                  .map((f) => {
+                    const key = f.code ?? String(f.id);
+                    return (
+                      <label key={f.id} className="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 text-sm hover:bg-gray-50">
+                        <input type="checkbox" checked={cardFields.includes(key)} onChange={(e) => toggleCardField(key, e.target.checked)} />
+                        {f.name}
+                      </label>
+                    );
+                  })}
+              </div>
+            </>
+          )}
           <div className="mt-4 flex gap-2">
             <Button variant="primary" onClick={() => setCardCfgOpen(false)}>Готово</Button>
-            <Button variant="ghost" onClick={() => { setCardOpts(CARD_DEFAULTS); try { localStorage.removeItem('crm-card-view'); } catch {} }}>По умолчанию</Button>
+            <Button variant="ghost" onClick={() => { setCardOpts(CARD_DEFAULTS); setCardFields([]); try { localStorage.removeItem('crm-card-view'); localStorage.removeItem('crm-card-fields'); } catch {} }}>По умолчанию</Button>
           </div>
         </Modal>
         </>
@@ -862,9 +916,12 @@ function channelChip(label: string, messenger?: string | null) {
   return pre ? `${pre} (${num}${waba ? ' WABA' : ''})` : num;
 }
 
-type CardOpt = 'contact' | 'date' | 'phone' | 'message' | 'price' | 'channel' | 'tags' | 'days' | 'unread';
+type CardOpt = 'contact' | 'date' | 'phone' | 'message' | 'price' | 'channel' | 'tags' | 'days' | 'unread' | 'responsible' | 'source' | 'id';
 const CARD_OPTS: [CardOpt, string][] = [
   ['contact', 'Имя контакта'],
+  ['responsible', 'Ответственный'],
+  ['source', 'Источник'],
+  ['id', 'Номер сделки'],
   ['date', 'Дата создания'],
   ['phone', 'Телефон'],
   ['message', 'Последнее сообщение (WhatsApp / Wazzup)'],
@@ -874,4 +931,14 @@ const CARD_OPTS: [CardOpt, string][] = [
   ['days', 'Дней в этапе'],
   ['unread', 'Метка «ждёт ответа»'],
 ];
-const CARD_DEFAULTS: Record<CardOpt, boolean> = { contact: true, date: true, phone: false, message: true, price: true, channel: true, tags: true, days: false, unread: true };
+const CARD_DEFAULTS: Record<CardOpt, boolean> = { contact: true, date: true, phone: false, message: true, price: true, channel: true, tags: true, days: false, unread: true, responsible: false, source: false, id: false };
+
+/** Қосымша өріс мәнін карточкада қысқа көрсету */
+function cardVal(v: unknown): string {
+  if (v === null || v === undefined || v === '' || v === false) return '';
+  if (v === true) return 'Да';
+  if (Array.isArray(v)) return v.filter((x) => x !== null && x !== '').join(', ');
+  if (typeof v === 'object') return JSON.stringify(v);
+  const str = String(v);
+  return /^\d{4}-\d{2}-\d{2}T/.test(str) ? new Date(str).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) : str;
+}
