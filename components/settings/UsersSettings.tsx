@@ -40,7 +40,10 @@ export function UsersSettings() {
   const [fTo, setFTo] = useState('');
   const [sel, setSel] = useState<string[]>([]);
   const [panel, setPanel] = useState(false);
-  const [transfer, setTransfer] = useState<{ ids: string[]; owned: Record<string, Owned>; then: () => void } | null>(null);
+  const [offboard, setOffboard] = useState<{ ids: string[]; mode: 'deactivate' | 'delete' } | null>(null);
+  const [groupFor, setGroupFor] = useState(false);
+  const [roleFor, setRoleFor] = useState(false);
+  const [pick, setPick] = useState('');
   const [edit, setEdit] = useState<any>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [rolesOpen, setRolesOpen] = useState(false);
@@ -90,14 +93,10 @@ export function UsersSettings() {
     setSel([]);
     reload();
   }
-  async function bulkDeactivate() {
-    const ids = sel.filter((id) => id !== refs.me.id && users.find((u) => u.id === id)?.is_active);
-    if (!ids.length) return toast('Нет активных пользователей для деактивации', true);
-    const owned: Record<string, Owned> = {};
-    await Promise.all(ids.map(async (id) => (owned[id] = await ownedOf(id))));
-    const run = () => bulk({ is_active: false, deactivated_at: new Date().toISOString() }, 'Деактивированы');
-    if (ids.some((id) => ownedTotal(owned[id]))) return setTransfer({ ids: ids.filter((id) => ownedTotal(owned[id])), owned, then: run });
-    if (await amoConfirm(`Деактивировать ${ids.length} польз.? Они не смогут войти в CRM.`)) run();
+  function bulkOffboard(mode: 'deactivate' | 'delete') {
+    const ids = sel.filter((id) => id !== refs.me.id && (mode === 'delete' || users.find((u) => u.id === id)?.is_active));
+    if (!ids.length) return toast(mode === 'delete' ? 'Нельзя удалить самого себя' : 'Нет активных пользователей для деактивации', true);
+    setOffboard({ ids, mode });
   }
   function bulkRole(roleIdV: number) {
     const role = roles.find((x) => x.id === roleIdV);
@@ -152,6 +151,7 @@ export function UsersSettings() {
               <>
                 <MenuItem onClick={() => { close(); setGroupsOpen(true); }}>Настройка групп</MenuItem>
                 <MenuItem onClick={() => { close(); setRolesOpen(true); }}>Роли</MenuItem>
+                <MenuItem onClick={() => { close(); router.push('/settings/users/log'); }}>Лог авторизаций</MenuItem>
                 <MenuItem onClick={() => { close(); router.push('/stats/events'); }}>Лог активности</MenuItem>
               </>
             )}
@@ -170,19 +170,20 @@ export function UsersSettings() {
               <tr>
                 <th className="w-10 !bg-blue-50"><input type="checkbox" checked onChange={() => setSel([])} title="Снять выделение" /></th>
                 <th colSpan={9} className="!bg-blue-50 !py-2 !text-sm !font-normal !normal-case !tracking-normal !text-amo-text">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="mr-2 font-semibold">Выбрано: {sel.length}</span>
-                    <select className="h-8 rounded-lg border border-amo-border bg-white px-2 text-sm" value="" onChange={(e) => e.target.value && bulk({ group_id: e.target.value === '0' ? null : Number(e.target.value) }, 'Группа изменена')}>
-                      <option value="">Изменить группу…</option>
-                      <option value="0">Без группы</option>
-                      {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                    </select>
-                    <select className="h-8 rounded-lg border border-amo-border bg-white px-2 text-sm" value="" onChange={(e) => e.target.value && bulkRole(Number(e.target.value))}>
-                      <option value="">Назначить роль…</option>
-                      {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                    </select>
-                    <Button onClick={() => bulk({ is_active: true, deactivated_at: null }, 'Активированы')}>Активировать</Button>
-                    <Button variant="danger" onClick={() => bulkDeactivate()}>Деактивировать</Button>
+                  {/* amo-дағыдай: белгіленгенде тақырып орнында әрекеттер */}
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="mr-3 font-semibold">Выбрано: {sel.length}</span>
+                    {([
+                      ['⇄', 'изменить группу', () => { setPick(''); setGroupFor(true); }, false],
+                      ['♛', 'назначить роль', () => { setPick(''); setRoleFor(true); }, false],
+                      ['●', 'активировать', () => bulk({ is_active: true, deactivated_at: null }, 'Активированы'), false],
+                      ['◌', 'деактивировать', () => bulkOffboard('deactivate'), false],
+                      ['🗑', 'удалить пользователей', () => bulkOffboard('delete'), true],
+                    ] as [string, string, () => void, boolean][]).map(([ic, l, fn, danger]) => (
+                      <button key={l} onClick={fn} className={clsx('flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] transition', danger ? 'text-red-500 hover:bg-red-50' : 'text-amo-text/80 hover:bg-white hover:text-amo-text')}>
+                        <span className="text-[12px] opacity-70">{ic}</span>{l}
+                      </button>
+                    ))}
                   </div>
                 </th>
               </tr>
@@ -240,7 +241,25 @@ export function UsersSettings() {
       </div>
 
       <UserPanel user={edit} users={users} onClose={() => setEdit(null)} groups={groups} roles={roles} onSaved={() => { setEdit(null); reload(); }} toast={toast} />
-      <TransferModal users={users} from={transfer} onClose={() => setTransfer(null)} onDone={() => { const t = transfer; setTransfer(null); t?.then(); }} />
+      <OffboardModal users={users} ids={offboard?.ids ?? null} mode={offboard?.mode ?? 'deactivate'} onClose={() => setOffboard(null)} onDone={() => { toast(offboard?.mode === 'delete' ? 'Пользователи удалены' : 'Пользователи деактивированы'); setOffboard(null); setSel([]); reload(); }} />
+      <Modal open={groupFor} onClose={() => setGroupFor(false)} title="Изменить группу" width={440}>
+        <div className="space-y-4">
+          <Select value={pick} onChange={(e) => setPick(e.target.value)} placeholder="Выберите группу…" options={[['0', 'Без группы'], ...groups.map((g) => [String(g.id), g.name] as [string, string])]} />
+          <div className="flex gap-2">
+            <Button variant="primary" disabled={!pick} onClick={() => { setGroupFor(false); bulk({ group_id: pick === '0' ? null : Number(pick) }, 'Группа изменена'); }}>Сохранить</Button>
+            <Button variant="ghost" onClick={() => setGroupFor(false)}>Отменить</Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal open={roleFor} onClose={() => setRoleFor(false)} title="Назначить роль" width={440}>
+        <div className="space-y-4">
+          <Select value={pick} onChange={(e) => setPick(e.target.value)} placeholder="Выберите роль…" options={roles.map((x) => [String(x.id), x.name] as [string, string])} />
+          <div className="flex gap-2">
+            <Button variant="primary" disabled={!pick} onClick={() => { setRoleFor(false); bulkRole(Number(pick)); }}>Сохранить</Button>
+            <Button variant="ghost" onClick={() => setRoleFor(false)}>Отменить</Button>
+          </div>
+        </div>
+      </Modal>
 
       <GroupsModal open={groupsOpen} onClose={() => setGroupsOpen(false)} groups={groups} users={users} onChanged={reload} />
 
@@ -269,7 +288,7 @@ function UserPanel({ user, users, onClose, groups, roles, onSaved, toast }: { us
   const [roleId, setRoleId] = useState<number | null>(null);
   const [rights, setRights] = useState<Rights>(defaultRights());
   const [stageRights, setStageRights] = useState<StageRights>({});
-  const [transfer, setTransfer] = useState<{ ids: string[]; owned: Record<string, Owned> } | null>(null);
+  const [transfer, setTransfer] = useState<string[] | null>(null);
   useEffect(() => {
     if (!user) return setU(null);
     setU({ ...user });
@@ -307,7 +326,7 @@ function UserPanel({ user, users, onClose, groups, roles, onSaved, toast }: { us
     // Белсенді пайдаланушыны сөндіру: алдымен оның деректерін басқаға беру керек
     if (!skipCheck && u.id && user?.is_active && !u.is_active) {
       const o = await ownedOf(u.id);
-      if (ownedTotal(o)) return setTransfer({ ids: [u.id], owned: { [u.id]: o } });
+      if (ownedTotal(o)) return setTransfer([u.id]);
     }
     const isAdm = !!role?.is_admin;
     const enumRole = isAdm ? 'admin' : Object.values(rights ?? {}).some((x: any) => x?.view === 'group') ? 'rop' : 'manager';
@@ -346,7 +365,7 @@ function UserPanel({ user, users, onClose, groups, roles, onSaved, toast }: { us
           <Button variant="ghost" onClick={onClose}>Отменить</Button>
           <Button variant="primary" onClick={() => save()}>Сохранить</Button>
         </div>
-        <TransferModal users={users} from={transfer} onClose={() => setTransfer(null)} onDone={() => { setTransfer(null); save(true); }} />
+        <OffboardModal users={users} ids={transfer} mode="deactivate" selfSave onClose={() => setTransfer(null)} onDone={() => { setTransfer(null); save(true); }} />
         <div className="space-y-6 p-8">
           <div className="flex gap-8 rounded-xl border border-amo-border bg-white p-6">
             <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-full bg-amo-blue/[0.12] text-4xl font-semibold text-amo-blue">
@@ -507,49 +526,81 @@ async function ownedOf(id: string): Promise<Owned> {
   return (data ?? { leads: 0, contacts: 0, companies: 0, tasks: 0 }) as Owned;
 }
 
-/** amo-дағыдай: менеджерді деактивациялау алдында оның сделкаларын/контактілерін/компанияларын/тапсырмаларын басқаға беру */
-function TransferModal({ users, from, onClose, onDone }: { users: Profile[]; from: { ids: string[]; owned: Record<string, Owned> } | null; onClose: () => void; onDone: () => void }) {
+/**
+ * amo-дағыдай «Вы действительно хотите деактивировать/удалить …?» —
+ * пайдаланушының барлық нысандары (сделка, контакт, компания, тапсырма) басқа белсенді қызметкерге беріледі.
+ * Деректері бар болса — алушыны таңдамай жалғастыру мүмкін емес.
+ */
+function OffboardModal({ users, ids, mode, onClose, onDone, selfSave }: { users: Profile[]; ids: string[] | null; mode: 'deactivate' | 'delete'; onClose: () => void; onDone: () => void; selfSave?: boolean }) {
   const [to, setTo] = useState('');
+  const [owned, setOwned] = useState<Record<string, Owned> | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { setTo(''); setErr(''); }, [from]);
-  if (!from) return null;
-  const sum = (k: keyof Owned) => from.ids.reduce((a, id) => a + (from.owned[id]?.[k] ?? 0), 0);
-  const names = from.ids.map((id) => users.find((u) => u.id === id)?.full_name).filter(Boolean).join(', ');
+  useEffect(() => {
+    setTo(''); setErr(''); setOwned(null);
+    if (!ids?.length) return;
+    let alive = true;
+    (async () => {
+      const o: Record<string, Owned> = {};
+      await Promise.all(ids.map(async (id) => (o[id] = await ownedOf(id))));
+      if (alive) setOwned(o);
+    })();
+    return () => { alive = false; };
+  }, [ids]);
+  if (!ids?.length) return null;
+  const sum = (k: keyof Owned) => ids.reduce((a, id) => a + (owned?.[id]?.[k] ?? 0), 0);
+  const total = sum('leads') + sum('contacts') + sum('companies') + sum('tasks');
+  const names = ids.map((id) => users.find((u) => u.id === id)?.full_name).filter(Boolean);
+  const title = `Вы действительно хотите ${mode === 'delete' ? 'удалить' : 'деактивировать'} ${names.length > 3 ? names.length + ' польз.' : names.join(', ')}?`;
+  const needTo = mode === 'delete' || total > 0;
   async function go() {
-    if (!to) return;
-    setBusy(true);
-    setErr('');
-    for (const id of from!.ids) {
-      if (!ownedTotal(from!.owned[id])) continue;
-      const { error } = await sb().rpc('transfer_user_data', { p_from: id, p_to: to });
-      if (error) { setErr(error.message); setBusy(false); return; }
+    if (needTo && !to) return setErr('Выберите сотрудника, которому передать данные');
+    setBusy(true); setErr('');
+    try {
+      for (const id of ids!) {
+        if (mode === 'delete') {
+          const res = await fetch('/api/admin/users', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, to }) });
+          if (!res.ok) throw new Error((await res.json()).error);
+        } else {
+          if (to && ownedTotal(owned?.[id])) {
+            const { error } = await sb().rpc('transfer_user_data', { p_from: id, p_to: to });
+            if (error) throw error;
+          }
+          if (!selfSave) {
+            const { error } = await sb().from('profiles').update({ is_active: false, deactivated_at: new Date().toISOString() }).eq('id', id);
+            if (error) throw error;
+          }
+        }
+      }
+      onDone();
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
-    onDone();
   }
   return (
-    <Modal open onClose={onClose} title="Передача данных сотрудника" width={500}>
+    <Modal open onClose={onClose} title={title} width={520}>
       <div className="space-y-4 text-sm">
-        <p>
-          За <b>{names}</b> закреплены данные. Пользователя нельзя деактивировать, пока они не переданы другому сотруднику.
-        </p>
-        <div className="grid grid-cols-4 gap-2 text-center">
-          {([['leads', 'Сделки'], ['contacts', 'Контакты'], ['companies', 'Компании'], ['tasks', 'Задачи']] as const).map(([k, l]) => (
-            <div key={k} className="rounded-lg border border-amo-border py-2">
-              <div className="text-lg font-semibold tabular-nums">{sum(k)}</div>
-              <div className="text-[12px] text-amo-muted">{l}</div>
-            </div>
-          ))}
-        </div>
+        {owned && total > 0 && (
+          <div className="grid grid-cols-4 gap-2 text-center">
+            {([['leads', 'Сделки'], ['contacts', 'Контакты'], ['companies', 'Компании'], ['tasks', 'Задачи']] as const).map(([k, l]) => (
+              <div key={k} className="rounded-lg border border-amo-border py-2">
+                <div className="text-lg font-semibold tabular-nums">{sum(k)}</div>
+                <div className="text-[12px] text-amo-muted">{l}</div>
+              </div>
+            ))}
+          </div>
+        )}
         <div>
-          <div className="mb-1.5 text-[12.5px] font-medium text-amo-muted">Кому передать</div>
-          <Select value={to} onChange={(e) => setTo(e.target.value)} placeholder="Выберите сотрудника…" options={users.filter((u) => u.is_active && !from.ids.includes(u.id)).map((u) => [u.id, u.full_name])} />
+          <div className="mb-1.5">Переведите все объекты данного пользователя на другого активного{needTo ? '' : ' (необязательно — объектов нет)'}:</div>
+          <Select value={to} onChange={(e) => setTo(e.target.value)} placeholder="Не выбран" options={users.filter((u) => u.is_active && !ids.includes(u.id)).map((u) => [u.id, u.full_name])} />
         </div>
+        {!owned && <div className="text-amo-muted">Считаем объекты пользователя…</div>}
         {err && <div className="text-red-600">{err}</div>}
         <div className="flex gap-2">
-          <Button variant="primary" disabled={!to || busy} onClick={go}>{busy ? 'Передаём…' : 'Передать и деактивировать'}</Button>
-          <Button variant="ghost" onClick={onClose}>Отмена</Button>
+          <Button variant="danger" disabled={busy || !owned || (needTo && !to)} onClick={go}>{busy ? 'Подождите…' : mode === 'delete' ? 'Удалить' : 'Отключить'}</Button>
+          <Button variant="ghost" onClick={onClose}>Отменить</Button>
         </div>
       </div>
     </Modal>

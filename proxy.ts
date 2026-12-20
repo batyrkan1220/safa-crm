@@ -35,7 +35,47 @@ export async function proxy(request: NextRequest) {
     url.searchParams.set('next', path);
     return NextResponse.redirect(url);
   }
+  // «Лог авторизаций»: бет ашылғанда, бір пайдаланушыдан 10 минутта бір рет жазылады
+  if (!path.startsWith('/api') && !request.cookies.get('crm_al')) {
+    await logVisit(request, data.claims as Record<string, unknown>, path);
+    response.cookies.set('crm_al', '1', { maxAge: 600, httpOnly: true, sameSite: 'lax', path: '/' });
+  }
   return response;
+}
+
+async function logVisit(request: NextRequest, claims: Record<string, unknown>, path: string) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return;
+  const hdr = { apikey: key, authorization: `Bearer ${key}` };
+  let tenant = Number((claims.app_metadata as { tenant_id?: number } | undefined)?.tenant_id);
+  if (!tenant) {
+    // Ескі аккаунттарда токенде компания жоқ — профильден аламыз
+    try {
+      const r = await fetch(`${url}/rest/v1/profiles?id=eq.${encodeURIComponent(String(claims.sub))}&select=tenant_id`, { headers: hdr, signal: AbortSignal.timeout(1500) });
+      tenant = Number((await r.json())?.[0]?.tenant_id);
+    } catch { /* */ }
+  }
+  if (!tenant) return;
+  const h = request.headers;
+  const row = {
+    tenant_id: tenant,
+    user_id: claims.sub,
+    kind: 'web',
+    page: (h.get('host') ?? '') + path,
+    ip: (h.get('x-forwarded-for') ?? '').split(',')[0].trim() || h.get('x-real-ip') || null,
+    user_agent: (h.get('user-agent') ?? '').slice(0, 300),
+  };
+  try {
+    await fetch(`${url}/rest/v1/auth_log`, {
+      method: 'POST',
+      headers: { ...hdr, 'content-type': 'application/json', prefer: 'return=minimal' },
+      body: JSON.stringify(row),
+      signal: AbortSignal.timeout(1500),
+    });
+  } catch {
+    // Лог жазылмаса да бет ашыла береді
+  }
 }
 
 export const config = {

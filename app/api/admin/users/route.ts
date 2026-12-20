@@ -38,3 +38,31 @@ export async function PATCH(req: Request) {
   if (error) return json({ error: error.message }, 400);
   return json({ ok: true });
 }
+
+/** Пайдаланушыны өшіру — amo-дағыдай: алдымен барлық деректері басқа белсенді қызметкерге беріледі */
+export async function DELETE(req: Request) {
+  const me = await requireAdmin();
+  if (!me) return json({ error: 'Только для администратора' }, 403);
+  const b = await req.json();
+  if (!b.id || !b.to) return json({ error: 'Выберите, кому передать данные пользователя' }, 400);
+  if (b.id === me.id) return json({ error: 'Нельзя удалить самого себя' }, 400);
+  const db = tdb(me.tenant_id);
+  const { data: target } = await db.from('profiles').select('id').eq('id', b.id).maybeSingle();
+  const { data: dest } = await db.from('profiles').select('id, is_active').eq('id', b.to).maybeSingle();
+  if (!target) return json({ error: 'Пользователь не найден' }, 404);
+  if (!dest?.is_active || b.to === b.id) return json({ error: 'Получатель не найден или неактивен' }, 400);
+  // Деректерді беру (сделка, контакт, компания, ашық тапсырма)
+  for (const t of ['leads', 'contacts', 'companies'] as const) {
+    const { error } = await db.from(t).update({ responsible_id: b.to }).eq('responsible_id', b.id);
+    if (error) return json({ error: error.message }, 400);
+  }
+  const tk = await db.from('tasks').update({ responsible_id: b.to }).eq('responsible_id', b.id).eq('is_completed', false);
+  if (tk.error) return json({ error: tk.error.message }, 400);
+  const { error } = await db.auth.admin.deleteUser(b.id);
+  if (error) {
+    // Өшіру мүмкін болмаса — деактивациялаймыз (деректер бәрібір берілді)
+    await db.from('profiles').update({ is_active: false, deactivated_at: new Date().toISOString() }).eq('id', b.id);
+    return json({ ok: true, deactivated: true });
+  }
+  return json({ ok: true });
+}
