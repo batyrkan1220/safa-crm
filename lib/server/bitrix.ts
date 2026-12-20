@@ -20,6 +20,8 @@ export function qs(obj: unknown, prefix = ''): string {
     if (v === null) out.push(`${encodeURIComponent(key)}=`);
     else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${key}[${i}]`));
     else if (typeof v === 'object') Object.entries(v as Record<string, unknown>).forEach(([k, x]) => walk(x, key ? `${key}[${k}]` : k));
+    // batch ішіндегі $result[...] сілтемесі кодталмайды — әйтпесе Битрикс оны алмастырмайды
+    else if (typeof v === 'string' && v.startsWith('$result[')) out.push(`${encodeURIComponent(key)}=${v}`);
     else out.push(`${encodeURIComponent(key)}=${encodeURIComponent(typeof v === 'boolean' ? (v ? 'Y' : 'N') : String(v))}`);
   };
   walk(obj, prefix);
@@ -123,5 +125,38 @@ export class Bitrix {
       if (part.length < 50) { end = true; break; }
     }
     return { rows, next: end ? null : from + pages * 50 };
+  }
+
+  /**
+   * Жылдам оқу (keyset): «ID > соңғы ID» сүзгісімен, start=-1 (жалпы санды есептемейді).
+   * Терең offset-тегі баяулық жоқ — 400 000-ыншы жазбаны оқу да бірінші беттей тез.
+   * Бір batch ішінде беттер бір-біріне $result сілтемесімен тізбектеледі.
+   */
+  async listAfterId(method: string, params: Record<string, any>, afterId: number, pages = 10) {
+    const cmds: Record<string, BatchCmd> = {};
+    for (let i = 0; i < pages; i++) {
+      const prev = i === 0 ? afterId : `$result[p${i - 1}][49][ID]`;
+      cmds[`p${i}`] = [method, { ...params, order: { ID: 'ASC' }, filter: { ...(params.filter ?? {}), '>ID': prev }, start: -1 }];
+    }
+    const b = await this.batch(cmds);
+    const rows: any[] = [];
+    let end = false;
+    let refsOk = true;
+    let prevLast = afterId;
+    for (let i = 0; i < pages; i++) {
+      const part = b.result[`p${i}`];
+      if (!Array.isArray(part)) {
+        if (i === 0) throw new BitrixError('BATCH', `${method}: ${JSON.stringify(b.errors[`p${i}`] ?? 'empty').slice(0, 300)}`);
+        refsOk = false; // толық беттен кейін сілтеме істемеді — соңы емес, келесі айналымда жалғасады
+        break;
+      }
+      // Сүзгі/сілтеме дұрыс істемесе (ID өспесе) — бұл бетті тастаймыз, сілтемесіз режимге көшеміз
+      if (part.length && Number(part[0].ID) <= prevLast) { refsOk = false; break; }
+      rows.push(...part);
+      if (part.length) prevLast = Number(part[part.length - 1].ID);
+      if (part.length < 50) { end = true; break; }
+    }
+    const last = rows.length ? Number(rows[rows.length - 1].ID) : afterId;
+    return { rows, last, end, refsOk };
   }
 }

@@ -437,6 +437,38 @@ async function listStep(c: Ctx, key: string, method: string, params: Dict, handl
   return false;
 }
 
+/**
+ * Keyset-қадам: соңғы өңделген Битрикс ID-ден кейінгілерін оқиды (offset-сіз — көп жазбада бірнеше есе жылдам).
+ * Бұрын offset-пен басталған импорт жалғасса — соңғы ID import_map-тан анықталады.
+ */
+async function keysetStep(c: Ctx, key: string, entity: string, method: string, params: Dict, handle: (rows: any[]) => Promise<void>) {
+  const cur = c.job.state.cursor ?? (c.job.state.cursor = {});
+  const idKey = `${key}_id`;
+  if (cur[`${key}_offset`]) return listStep(c, key, method, { ...params, order: { ID: 'ASC' } }, handle);
+  if (cur[idKey] === undefined) {
+    // Offset-тен көшу: импортталған ең үлкен ID (ID өсу ретімен оқылған, сондықтан одан кішілері түгел өткен)
+    const { data } = await c.admin.rpc('import_max_ext', { p_tenant: c.admin.tenantId, p_source: SRC, p_entity: entity });
+    cur[idKey] = Number(data ?? 0) || 0;
+  }
+  while (timeLeft(c, 15000)) {
+    const { rows, last, end, refsOk } = await c.b.listAfterId(method, params, Number(cur[idKey]), cur[`${key}_single`] ? 1 : 10);
+    if (!refsOk && cur[`${key}_single`]) {
+      // «>ID» сүзгісі мүлде істемейді — ескі offset тәсіліне қайтамыз (деректер жоғалмайды)
+      cur[`${key}_offset`] = true;
+      await c.save();
+      return listStep(c, key, method, { ...params, order: { ID: 'ASC' } }, handle);
+    }
+    if (!refsOk) cur[`${key}_single`] = true; // Битрикс batch-сілтемесін қолдамаса — бір-бір беттен (бәрібір offset-сіз, жылдам)
+    if (!rows.length && !end) { await c.save(); continue; }
+    if (rows.length) await handle(rows);
+    cur[idKey] = last;
+    cur[key] = Number(cur[key] ?? 0) + rows.length;
+    await c.save();
+    if (end) return true;
+  }
+  return false;
+}
+
 async function importCompanies(c: Ctx, rows: any[]) {
   const users = await mapGet(c.admin, 'user', rows.flatMap((r) => [r.ASSIGNED_BY_ID, r.CREATED_BY_ID]));
   const data = rows.map((r) => ({
@@ -980,7 +1012,7 @@ export async function runImport(jobId: number, budgetMs = 40000) {
     deals: (c) => listStep(c, 'deals', 'crm.deal.list', { order: { ID: 'ASC' }, select: ['*', 'UF_*'] }, (r) => importDeals(c, r)),
     deal_contacts: stepDealContacts,
     comments: stepComments,
-    activities: (c) => listStep(c, 'activities', 'crm.activity.list', { order: { ID: 'ASC' }, select: ['*'], filter: { '@OWNER_TYPE_ID': [2, 3, 4] } }, (r) => importActivities(c, r)),
+    activities: (c) => keysetStep(c, 'activities', 'activity', 'crm.activity.list', { select: ['*'], filter: { '@OWNER_TYPE_ID': [2, 3, 4] } }, (r) => importActivities(c, r)),
     tasks: (c) => listStep(c, 'tasks', 'tasks.task.list', { order: { ID: 'ASC' }, select: ['ID', 'TITLE', 'DESCRIPTION', 'DEADLINE', 'RESPONSIBLE_ID', 'CREATED_BY', 'STATUS', 'CLOSED_DATE', 'CREATED_DATE', 'UF_CRM_TASK'] }, (r) => importTasks(c, r), (r) => r?.tasks ?? []),
     chats: stepChats,
     verify: stepVerify,
