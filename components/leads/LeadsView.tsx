@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { humanError } from '@/lib/errors';
 import { PipelinesMenu } from '../settings/PipelineSettings';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cacheGet, cacheSet } from '@/lib/viewCache';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { applyFilter, isFilterEmpty, type EntityFilter } from '@/lib/filters';
@@ -33,10 +34,28 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const stages = useMemo(() => refs.stagesOf(pipelineId), [refs, pipelineId]);
   const pipeline = refs.pipeline(pipelineId);
   const [filter, setFilter] = useState<EntityFilter>({ preset: 'open', pipelineId });
-  const [cols, setCols] = useState<Record<number, Row[]>>({});
-  const [stats, setStats] = useState<Record<number, { cnt: number; total: number }>>({});
-  const [listRows, setListRows] = useState<Row[]>([]);
-  const [listTotal, setListTotal] = useState(0);
+  // Кэш: бетке қайта келгенде соңғы деректер бірден көрінеді, сосын үнсіз жаңарады
+  const cKey = `leads:${refs.tenant.id}:${refs.me.id}:${pipelineId}:${mode}:${JSON.stringify(filter)}`;
+  type Snap = { cols?: Record<number, Row[]>; stats?: Record<number, { cnt: number; total: number }>; rows?: Row[]; total?: number };
+  const [snap0] = useState(() => (typeof window === 'undefined' ? null : cacheGet<Snap>(cKey)));
+  const [cols, setCols] = useState<Record<number, Row[]>>(snap0?.cols ?? {});
+  const [stats, setStats] = useState<Record<number, { cnt: number; total: number }>>(snap0?.stats ?? {});
+  const [listRows, setListRows] = useState<Row[]>(snap0?.rows ?? []);
+  const [listTotal, setListTotal] = useState(snap0?.total ?? 0);
+  /** Деректер кемінде бір рет келді ме — келмесе бос баған емес, қаңқа (skeleton) көрсетіледі */
+  const [loaded, setLoaded] = useState(!!snap0);
+  const loadedKey = useRef(snap0 ? cKey : '');
+  // Сүзгі ауысса — сол сүзгінің кэші болса бірден көрсету, болмаса қаңқа
+  useEffect(() => {
+    if (loadedKey.current === cKey) return;
+    const c = cacheGet<Snap>(cKey);
+    if (c) {
+      if (c.cols) setCols(c.cols);
+      if (c.stats) setStats(c.stats);
+      if (c.rows) { setListRows(c.rows); setListTotal(c.total ?? 0); }
+      setLoaded(true);
+    } else setLoaded(false);
+  }, [cKey]);
   const [listPage, setListPage] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);
   const [dragId, setDragId] = useState<number | null>(null);
@@ -88,10 +107,9 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     if (empty) {
       // Жылдам жол: бүкіл канбан + санауыштар — 2 параллель сұраныс
       // kanban_board тек ашық этаптарды береді — жабық екеуі бөлек жүктеледі
-      const [board, st, closedRes] = await Promise.all([
+      const [board, st] = await Promise.all([
         supabase.rpc('kanban_board', { p_pipeline: pipelineId, p_limit: PAGE }),
         supabase.rpc('stage_stats', { p_pipeline: pipelineId }),
-        Promise.all(closed.map((s) => loadStage(s, 0))),
       ]);
       const stt: Record<number, { cnt: number; total: number }> = {};
       (st.data ?? []).forEach((r: any) => (stt[r.stage_id] = { cnt: Number(r.cnt), total: Number(r.total) }));
@@ -99,10 +117,17 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
         const next: Record<number, Row[]> = {};
         targets.forEach((s) => (next[s.id] = []));
         for (const r of (board.data ?? []) as Row[]) (next[r.stage_id] ??= []).push(r);
-        closed.forEach((s, i) => (next[s.id] = closedRes[i].rows));
+        // Ескі kanban_board (жабық этаптарсыз) болса — жабық бағандарды бөлек жүктеу
+        const miss = closed.filter((s) => !next[s.id]?.length && (stt[s.id]?.cnt ?? 0) > 0);
+        if (miss.length) {
+          const extra = await Promise.all(miss.map((s) => loadStage(s, 0)));
+          miss.forEach((s, i) => (next[s.id] = extra[i].rows));
+        }
         if (my !== kSeq.current) return;
         setCols(next);
         setStats(stt);
+        setLoaded(true); loadedKey.current = cKey;
+        cacheSet(cKey, { cols: next, stats: stt });
         return;
       }
       setStats(stt);
@@ -121,13 +146,16 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     if (my !== kSeq.current) return;
     setCols(next);
     if (!empty) setStats(st2);
+    setLoaded(true); loadedKey.current = cKey;
+    cacheSet(cKey, { cols: next, stats: empty ? undefined : st2 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter, pipelineId, stages, loadStage]);
 
   const loadList = useCallback(
     async (page = 0) => {
       const my = page === 0 ? ++lSeq.current : lSeq.current;
       const supabase = sb();
-      let q = supabase.from('leads').select('*', { count: 'exact' });
+      let q = supabase.from('leads').select('*', page === 0 ? { count: 'exact' } : {});
       q = (await applyFilter(supabase, q, 'lead', filter, ctx)).q;
       const { data, count } = await q.order('created_at', { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
       const rows: Row[] = data ?? [];
@@ -135,8 +163,9 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       rows.forEach((r) => (r.x = x[r.id]));
       if (my !== lSeq.current) return;
       setListRows((prev) => (page === 0 ? rows : [...prev, ...rows]));
-      setListTotal(count ?? 0);
+      if (page === 0) setListTotal(count ?? 0);
       setListPage(page);
+      if (page === 0) { setLoaded(true); loadedKey.current = cKey; cacheSet(cKey, { rows, total: count ?? 0 }); }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filter],
@@ -548,6 +577,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       Быстрое добавление
                     </button>
                   ))}
+                {!loaded && <ColSkeleton n={4 - (visibleStages.indexOf(s) % 3)} />}
                 {(cols[s.id] ?? []).map((l) => (
                   <div
                     key={l.id}
@@ -700,6 +730,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             showSettings={tableSettings}
             onCloseSettings={() => setTableSettings(false)}
             hasMore={listRows.length < listTotal}
+            loading={!loaded}
             onLoadMore={() => loadList(listPage + 1)}
           />
         </div>
@@ -941,4 +972,22 @@ function cardVal(v: unknown): string {
   if (typeof v === 'object') return JSON.stringify(v);
   const str = String(v);
   return /^\d{4}-\d{2}-\d{2}T/.test(str) ? new Date(str).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) : str;
+}
+
+/** Деректер келгенше бағандағы қаңқа карточкалар — бос «сделка жоқ» көрінбейді */
+function ColSkeleton({ n }: { n: number }) {
+  return (
+    <>
+      {Array.from({ length: n }).map((_, j) => (
+        <div key={j} className="space-y-2 rounded-sm border border-amo-border bg-amo-panel p-2.5">
+          <div className="flex justify-between">
+            <div className="h-2.5 w-24 animate-pulse rounded bg-amo-border" />
+            <div className="h-2.5 w-14 animate-pulse rounded bg-amo-border/70" />
+          </div>
+          <div className="h-3 w-40 animate-pulse rounded bg-amo-link/25" />
+          <div className="h-4 w-32 animate-pulse rounded-sm bg-amo-border/60" />
+        </div>
+      ))}
+    </>
+  );
 }

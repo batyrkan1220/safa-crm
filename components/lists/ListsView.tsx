@@ -2,7 +2,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { cacheGet, cacheSet } from '@/lib/viewCache';
 import { sb } from '@/lib/supabase/client';
 import { applyFilter, type EntityFilter } from '@/lib/filters';
 import { enrich, type Enriched } from '@/lib/enrich';
@@ -37,8 +38,12 @@ export function ListsView({ kind }: { kind: Kind }) {
   const router = useRouter();
   const entity = kind === 'company' ? 'company' : 'contact';
   const [filter, setFilter] = useState<EntityFilter>({ preset: 'all' });
-  const [rows, setRows] = useState<any[]>([]);
-  const [total, setTotal] = useState(0);
+  const cKey = `lists:${refs.tenant.id}:${refs.me.id}:${kind}:${JSON.stringify(filter)}`;
+  const [snap0] = useState(() => (typeof window === 'undefined' ? null : cacheGet<{ rows: any[]; total: number }>(cKey)));
+  const [rows, setRows] = useState<any[]>(snap0?.rows ?? []);
+  const [total, setTotal] = useState(snap0?.total ?? 0);
+  const [loaded, setLoaded] = useState(!!snap0);
+  const seq = useRef(0);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);
   const [settings, setSettings] = useState(false);
@@ -48,22 +53,30 @@ export function ListsView({ kind }: { kind: Kind }) {
   const load = useCallback(
     async (p = 0) => {
       const supabase = sb();
-      const tables: ('contact' | 'company')[] = kind === 'all' ? ['contact', 'company'] : [kind];
-      let all: any[] = [];
-      let cnt = 0;
-      for (const t of tables) {
-        let q = supabase.from(t === 'contact' ? 'contacts' : 'companies').select('*', { count: 'exact' });
-        q = (await applyFilter(supabase, q, t, filter, ctx)).q;
-        const { data, count } = await q.order('created_at', { ascending: false }).range(p * PAGE, p * PAGE + PAGE - 1);
-        const x = await enrich(supabase, t, (data ?? []).map((r: any) => r.id));
-        all = all.concat((data ?? []).map((r: any) => ({ ...r, _type: t, _x: x[r.id], _key: t === 'company' ? -r.id : r.id })));
-        cnt += count ?? 0;
+      const my = p === 0 ? ++seq.current : seq.current;
+      if (p === 0) {
+        const c = cacheGet<{ rows: any[]; total: number }>(cKey);
+        if (c) { setRows(c.rows); setTotal(c.total); setLoaded(true); } else if (!loaded) setLoaded(false);
       }
+      const tables: ('contact' | 'company')[] = kind === 'all' ? ['contact', 'company'] : [kind];
+      // Контактілер мен компаниялар — параллель; жалпы санды тек бірінші бетте санаймыз (үлкен базада қымбат)
+      const parts = await Promise.all(
+        tables.map(async (t) => {
+          let q = supabase.from(t === 'contact' ? 'contacts' : 'companies').select('*', p === 0 ? { count: 'exact' } : {});
+          q = (await applyFilter(supabase, q, t, filter, ctx)).q;
+          const { data, count } = await q.order('created_at', { ascending: false }).range(p * PAGE, p * PAGE + PAGE - 1);
+          const x = await enrich(supabase, t, (data ?? []).map((r: any) => r.id));
+          return { rows: (data ?? []).map((r: any) => ({ ...r, _type: t, _x: x[r.id], _key: t === 'company' ? -r.id : r.id })), count: count ?? 0 };
+        }),
+      );
+      if (my !== seq.current) return;
+      let all: any[] = parts.flatMap((x) => x.rows);
+      const cnt = parts.reduce((a, x) => a + x.count, 0);
       if (kind === 'all') all.sort((a, b) => b.created_at.localeCompare(a.created_at));
       // company/contact id-лері қақтығыспауы үшін 'all' режимде _key қолданамыз
       const mapped = all.map((r) => ({ ...r, id: kind === 'all' ? r._key : r.id }));
       setRows((prev) => (p === 0 ? mapped : [...prev, ...mapped]));
-      setTotal(cnt);
+      if (p === 0) { setTotal(cnt); setLoaded(true); cacheSet(cKey, { rows: mapped, total: cnt }); }
       setPage(p);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -157,6 +170,7 @@ export function ListsView({ kind }: { kind: Kind }) {
             ) : undefined
           }
           hasMore={rows.length < total}
+          loading={!loaded}
           onLoadMore={() => load(page + 1)}
         />
       </div>

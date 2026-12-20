@@ -2,6 +2,8 @@
 const nextConfig = {
   output: 'standalone',
   poweredByHeader: false,
-  experimental: { serverActions: { bodySizeLimit: '25mb' } },
+  compress: true,
+  // Тек қолданылған функциялар бандлға кіреді — JS жеңілірек, бет тезірек ашылады
+  experimental: { serverActions: { bodySizeLimit: '25mb' }, optimizePackageImports: ['date-fns'] },
 };
 export default nextConfig;

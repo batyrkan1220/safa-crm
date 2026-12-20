@@ -1,11 +1,11 @@
-# Render Blueprint: тегін веб-сервис (Франкфурт).
+# Render Blueprint: Standard веб-сервис (1 CPU, 2 GB, Франкфурт) — ұйықтамайды.
 # Автоматтандыру (salesbot, триггерлер, вебхуктар) — Supabase pg_cron әр 2 минут сайын
 # /api/cron/automations шақырады (supabase/migrations/*_cron.sql). Бұл серверді ұйықтатпайды да.
 services:
   - type: web
     name: safa-crm
     runtime: node
-    plan: free
+    plan: standard
     region: frankfurt
     buildCommand: npm ci && npm run build
     startCommand: npm start

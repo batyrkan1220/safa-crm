@@ -29,6 +29,7 @@ export function EntityTable<T extends { id: number }>({
   onCloseSettings,
   onLoadMore,
   hasMore,
+  loading,
 }: {
   entity: string;
   columns: Column<T>[];
@@ -43,6 +44,8 @@ export function EntityTable<T extends { id: number }>({
   onCloseSettings?: () => void;
   onLoadMore?: () => void;
   hasMore?: boolean;
+  /** Алғашқы деректер әлі келмеді — қаңқа жолдар */
+  loading?: boolean;
 }) {
   const { me } = useRefs();
   const [visible, setVisible] = useState<string[]>(defaultColumns);
@@ -177,6 +180,15 @@ export function EntityTable<T extends { id: number }>({
                 ))}
               </tr>
             ))}
+            {loading && !rows.length &&
+              Array.from({ length: 10 }).map((_, i) => (
+                <tr key={'sk' + i}>
+                  <td><div className="h-3.5 w-3.5 animate-pulse rounded-sm bg-amo-border" /></td>
+                  {cols.map((c, j) => (
+                    <td key={c.key}><div className="h-3 animate-pulse rounded bg-amo-border/70" style={{ width: `${45 + ((i * 7 + j * 13) % 45)}%` }} /></td>
+                  ))}
+                </tr>
+              ))}
           </tbody>
         </table>
         <AutoMore hasMore={!!hasMore && !!onLoadMore} count={rows.length} onMore={() => onLoadMore?.()} />
