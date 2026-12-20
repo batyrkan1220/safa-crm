@@ -12,12 +12,12 @@ export function Button({
     <button
       {...props}
       className={clsx(
-        'inline-flex items-center justify-center gap-1 rounded-md px-3.5 py-1.5 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50',
+        'inline-flex min-h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-1.5 text-sm font-semibold transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
         variant === 'primary' && 'bg-amo-blue text-white shadow-sm shadow-amo-blue/30 hover:brightness-110',
         variant === 'default' && 'border border-amo-border bg-white text-amo-text hover:border-amo-blue/60 hover:bg-gray-50',
         variant === 'danger' && 'bg-red-500 text-white shadow-sm shadow-red-500/30 hover:bg-red-600',
-        variant === 'link' && 'px-0 py-0 font-normal text-amo-link hover:underline',
-        variant === 'ghost' && 'text-amo-muted hover:text-amo-text',
+        variant === 'link' && '!min-h-0 px-0 py-0 font-normal text-amo-link hover:underline',
+        variant === 'ghost' && 'text-amo-muted hover:bg-gray-100 hover:text-amo-text',
         className,
       )}
     />
@@ -29,7 +29,7 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
     <input
       {...props}
       className={clsx(
-        'w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none transition focus:border-amo-blue',
+        'h-9 w-full rounded-lg border border-amo-border bg-white px-3 text-sm outline-none transition placeholder:text-amo-muted/70 hover:border-amo-text/25 focus:border-amo-blue',
         props.className,
       )}
     />
@@ -41,7 +41,7 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
     <textarea
       {...props}
       className={clsx(
-        'w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none transition focus:border-amo-blue',
+        'w-full rounded-lg border border-amo-border bg-white px-3 py-2 text-sm outline-none transition placeholder:text-amo-muted/70 hover:border-amo-text/25 focus:border-amo-blue',
         props.className,
       )}
     />
@@ -57,7 +57,7 @@ export function Select({
     <select
       {...props}
       className={clsx(
-        'w-full rounded-md border border-amo-border bg-white px-2.5 py-1.5 text-sm outline-none transition focus:border-amo-blue',
+        'h-9 w-full cursor-pointer rounded-lg border border-amo-border bg-white px-2.5 text-sm outline-none transition hover:border-amo-text/25 focus:border-amo-blue',
         props.className,
       )}
     >
@@ -112,11 +112,11 @@ export function Modal({
   }, [open, onClose]);
   if (!open) return null;
   const node = (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto whitespace-normal bg-black/40 p-3 text-left font-normal normal-case sm:p-6" onMouseDown={onClose}>
-      <div className="mt-6 max-w-full rounded bg-white p-4 shadow-xl sm:mt-10 sm:p-6" style={{ width }} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto whitespace-normal bg-slate-900/45 p-3 backdrop-blur-[2px] text-left font-normal normal-case sm:p-6" onMouseDown={onClose}>
+      <div className="modal-pop mt-6 max-w-full rounded-xl border border-amo-border bg-white p-4 shadow-2xl sm:mt-10 sm:p-6" style={{ width }} onMouseDown={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-semibold">{title}</h3>
-          <button onClick={onClose} className="text-2xl leading-none text-amo-muted hover:text-amo-text">
+          <h3 className="text-[17px] font-semibold tracking-tight">{title}</h3>
+          <button onClick={onClose} title="Закрыть" className="-mr-1 flex h-8 w-8 items-center justify-center rounded-lg text-2xl leading-none text-amo-muted transition hover:bg-gray-100 hover:text-amo-text">
             ×
           </button>
         </div>
@@ -187,7 +187,7 @@ export function MenuItem({ onClick, children, danger }: { onClick?: () => void; 
 
 export function StagePill({ name, color }: { name: string; color: string }) {
   return (
-    <span className="stage-chip inline-block max-w-full truncate rounded px-1.5 py-0.5 text-xs font-semibold" style={{ background: color }}>
+    <span className="stage-chip inline-block max-w-full truncate rounded-md px-2 py-0.5 text-[12px] font-semibold" style={{ background: color }}>
       {name}
     </span>
   );
@@ -240,7 +240,7 @@ export function Tabs({ tabs, value, onChange, dark }: { tabs: [string, string][]
 
 export function TopBar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-amo-border bg-white px-6">{children}</div>
+    <div className="page-head sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-amo-border bg-white px-6">{children}</div>
   );
 }
 
@@ -266,10 +266,10 @@ export function Card({
   titleExtra?: React.ReactNode;
 }) {
   return (
-    <div className={clsx('rounded-lg border border-amo-border bg-amo-panel p-6 shadow-sm', className)}>
+    <div className={clsx('rounded-xl border border-amo-border bg-amo-panel p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04)]', className)}>
       {(title || actions) && (
         <div className={clsx('flex items-start justify-between gap-4', description ? 'mb-1' : 'mb-4')}>
-          <h3 className="flex items-center gap-3 text-[17px] font-semibold text-amo-text">
+          <h3 className="flex items-center gap-3 text-[16px] font-semibold tracking-tight text-amo-text">
             {title}
             {titleExtra}
           </h3>
@@ -285,7 +285,7 @@ export function Card({
 export function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs text-amo-muted">{label}</span>
+      <span className="mb-1.5 block text-[12.5px] font-medium text-amo-muted">{label}</span>
       {children}
     </label>
   );
@@ -301,7 +301,7 @@ export function useToast() {
   const node = msg ? (
     <div
       className={clsx(
-        'fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded px-4 py-2 text-sm text-white shadow-lg',
+        'fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-xl',
         msg.error ? 'bg-red-600' : 'bg-gray-800',
       )}
     >

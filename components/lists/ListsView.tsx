@@ -23,7 +23,7 @@ export function ListsMenu({ current }: { current: string }) {
   const { can } = useRefs();
   const items: [string, string][] = [['/contacts', 'Контакты'], ...(can('files') ? [['/files', 'Файлы'] as [string, string]] : [])];
   return (
-    <Dropdown align="left" trigger={<button className="text-base font-bold uppercase tracking-wide">{items.find(([h]) => h === current)?.[1]} ▾</button>}>
+    <Dropdown align="left" trigger={<button className="page-title flex items-center gap-1 hover:text-amo-link">{items.find(([h]) => h === current)?.[1]} <span className="text-[11px] text-amo-muted">▾</span></button>}>
       {items.map(([h, l]) => (
         <Link key={h} href={h} className="block px-4 py-2 text-sm hover:bg-gray-100">
           {l}
@@ -106,7 +106,7 @@ export function ListsView({ kind }: { kind: Kind }) {
         </Link>
       ),
     },
-    { key: 'phone', label: 'Телефон', render: (r) => r.phones?.[0] ? <a href={`tel:+${r.phones[0]}`} className="underline">{phoneFmt(r.phones[0])}</a> : '' },
+    { key: 'phone', label: 'Телефон', render: (r) => r.phones?.[0] ? <a href={`tel:+${r.phones[0]}`} className="tabular-nums text-amo-text/85 hover:text-amo-link">{phoneFmt(r.phones[0])}</a> : '' },
     { key: 'email', label: 'Email', render: (r) => r.emails?.[0] ?? '' },
     { key: 'position', label: 'Должность (контакт)', render: (r) => r.position ?? '' },
     { key: 'address', label: 'Адрес (компания)', render: (r) => r.address ?? '' },
@@ -129,7 +129,7 @@ export function ListsView({ kind }: { kind: Kind }) {
   const title = kind === 'contact' ? '/contacts' : kind === 'company' ? '/companies' : '/lists/all';
   return (
     <div className="flex h-screen flex-col">
-      <div className="flex h-16 shrink-0 items-center border-b border-amo-border bg-white">
+      <div className="page-head flex h-16 shrink-0 items-center border-b border-amo-border bg-white">
         <div className="px-6">
           <ListsMenu current={title} />
         </div>

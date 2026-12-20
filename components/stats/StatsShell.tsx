@@ -20,9 +20,9 @@ export function StatsShell({ title, actions, children }: { title: React.ReactNod
     <div>
       <div className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-amo-border bg-white px-6">
         <div className="relative">
-          <button onClick={() => setOpen((o) => !o)} className="text-xl">☰</button>
+          <button onClick={() => setOpen((o) => !o)} title="Отчёты" className="flex h-9 w-9 items-center justify-center rounded-lg text-xl text-amo-text/80 transition hover:bg-gray-100">☰</button>
           {open && (
-            <div className="absolute left-0 top-10 z-50 w-64 rounded border bg-white py-2 shadow-xl">
+            <div className="absolute left-0 top-11 z-50 w-64 rounded-xl border bg-white py-2 shadow-xl">
               <div className="px-5 py-2 text-xs font-bold uppercase text-amo-muted">Аналитика</div>
               {ITEMS.map(([h, l]) => (
                 <Link key={h} href={h} onClick={() => setOpen(false)} className={clsx('block px-5 py-2.5 text-sm hover:bg-gray-50', path === h && 'font-semibold text-amo-blue')}>

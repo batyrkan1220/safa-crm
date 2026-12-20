@@ -493,10 +493,11 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
 
   return (
     <div className="flex h-screen flex-col">
-      <div className="flex h-16 shrink-0 items-center border-b border-amo-border bg-white">
+      <div className="page-head flex h-16 shrink-0 items-center border-b border-amo-border bg-white">
         <div className="relative flex items-center gap-3 px-6">
-          <button onClick={() => setPipeMenu((o) => !o)} className="text-base font-bold uppercase tracking-wide">
+          <button onClick={() => setPipeMenu((o) => !o)} className="page-title flex items-center gap-1 hover:text-amo-link">
             {pipeline?.name}
+            <span className="text-[11px] text-amo-muted">▾</span>
           </button>
           {pipeMenu && (
             // Воронкаларды басқару осы жерден: ауысу, ✎ атауын өзгерту / архив / жою, ⚙ этаптар, + қосу

@@ -58,9 +58,9 @@ export function SettingsShell({ title, actions, children }: { title: React.React
         </div>
       </nav>
       <div className="min-w-0 flex-1">
-        <div className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-amo-border bg-amo-bg/95 px-6 backdrop-blur">
+        <div className="page-head sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-amo-border bg-white px-6">
           <button onClick={() => setOpen((o) => !o)} title="Меню настроек" className="text-xl text-amo-text/80 hover:text-amo-text md:hidden">☰</button>
-          <div className="flex-1 truncate text-lg font-semibold text-amo-text">{title}</div>
+          <div className="page-title flex-1 truncate">{title}</div>
           {actions}
         </div>
         <div className="mx-auto max-w-6xl space-y-5 p-6">{children}</div>
