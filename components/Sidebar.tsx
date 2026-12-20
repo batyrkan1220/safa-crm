@@ -4,7 +4,7 @@ import { ok } from '@/lib/db';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
 import { useRefs } from './RefsProvider';
 import {
@@ -28,6 +28,23 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState<{ id: number; title: string; body: string | null; link: string | null; is_read: boolean; created_at: string }[]>([]);
   const [accOpen, setAccOpen] = useState(false);
+  const accRef = useRef<HTMLDivElement>(null);
+  const accBtn = useRef<HTMLButtonElement>(null);
+  // Сыртқа басу / Esc / бет ауысу — мәзір өзі жабылады
+  useEffect(() => {
+    if (!accOpen) return;
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (accRef.current?.contains(t) || accBtn.current?.contains(t)) return;
+      setAccOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAccOpen(false);
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', esc); };
+  }, [accOpen]);
+  // Басқа бетке өткенде жабу
+  useEffect(() => setAccOpen(false), [path]);
   const [themeNow, setThemeNow] = useState<Theme>('light');
   useEffect(() => {
     const t = getTheme();
@@ -103,7 +120,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
   return (
     <aside className="fixed inset-y-0 left-0 z-40 flex w-[65px] flex-col border-r border-white/5 bg-side text-white/65">
       <div className="relative">
-        <button onClick={() => setAccOpen((o) => !o)} className="flex w-full flex-col items-center py-2 hover:bg-sideHover" title={me.full_name}>
+        <button ref={accBtn} onClick={() => setAccOpen((o) => !o)} className={clsx("flex w-full flex-col items-center py-2 hover:bg-sideHover", accOpen && "bg-sideHover text-white")} title={me.full_name}>
           {me.avatar_url ? (
             <img src={me.avatar_url} alt="" className="mb-0.5 h-[30px] w-[30px] rounded-full object-cover ring-1 ring-white/30" />
           ) : (
@@ -112,46 +129,50 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
           <span className="text-[11px]">Аккаунт</span>
         </button>
         {accOpen && (
-          <>
-            <div className="fixed inset-0 z-40 bg-black/20" onClick={() => setAccOpen(false)} />
-            {/* amoCRM-дегідей: жоғарыдан ашылатын аккаунт панелі */}
-            <div className="fixed left-[65px] right-0 top-0 z-50 flex h-[88px] items-stretch bg-[#13283d] text-white shadow-2xl">
-              <div className="flex min-w-0 flex-1 items-center gap-4 px-6">
-                {me.avatar_url ? (
-                  <img src={me.avatar_url} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white/20" />
-                ) : (
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-amo-blue text-lg font-bold">
-                    {(me.full_name || me.email || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase()}
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <div className="truncate text-xl font-semibold">{me.full_name}</div>
-                  <div className="truncate text-sm text-white/60">{me.email}</div>
-                </div>
+          // Шағын қалқымалы мәзір: бетті жаппайды, астындағы CRM жұмыс істей береді.
+          // Сыртқа басқанда, Esc немесе басқа бетке өткенде өзі жабылады.
+          <div
+            ref={accRef}
+            className="modal-pop fixed left-[71px] top-2 z-50 w-[272px] overflow-hidden rounded-xl border border-amo-border bg-white text-amo-text shadow-2xl"
+          >
+            <Link href="/profile" onClick={() => setAccOpen(false)} className="flex items-center gap-3 px-4 py-3.5 transition hover:bg-gray-50">
+              {me.avatar_url ? (
+                <img src={me.avatar_url} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+              ) : (
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-amo-blue text-sm font-bold text-white">
+                  {(me.full_name || me.email || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase()}
+                </span>
+              )}
+              <div className="min-w-0">
+                <div className="truncate text-[14.5px] font-semibold">{me.full_name}</div>
+                <div className="truncate text-[12.5px] text-amo-muted">{me.email}</div>
               </div>
-              <Link href="/profile" onClick={() => setAccOpen(false)} className="flex w-[110px] flex-col items-center justify-center gap-1.5 bg-white/5 text-white/80 hover:bg-white/10 hover:text-white">
-                <span className="text-xl">✎</span>
-                <span className="text-sm">профиль</span>
+            </Link>
+            <div className="border-t border-amo-border px-2 py-1.5">
+              <Link href="/profile" onClick={() => setAccOpen(false)} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition hover:bg-gray-100">
+                <span className="w-4 text-center text-amo-muted">✎</span> Профиль
               </Link>
-              <button onClick={logout} className="flex w-[110px] flex-col items-center justify-center gap-1.5 text-white/80 hover:bg-white/10 hover:text-white">
-                <span className="text-xl">⏻</span>
-                <span className="text-sm">выйти</span>
-              </button>
-              <div className="flex-1" />
-              <div className="flex">
-                {([['auto', '◐', 'auto'], ['light', '☀', 'light'], ['dark', '☾', 'dark']] as const).map(([k, icon, l]) => (
+            </div>
+            <div className="border-t border-amo-border px-4 py-3">
+              <div className="mb-2 text-[11.5px] font-semibold uppercase tracking-wider text-amo-muted">Тема</div>
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
+                {([['light', '☀', 'Светлая'], ['dark', '☾', 'Тёмная']] as const).map(([k, icon, l]) => (
                   <button
                     key={k}
                     onClick={() => { applyTheme(k); setThemeNow(k); }}
-                    className={clsx('flex w-[96px] flex-col items-center justify-center gap-1.5 transition', themeNow === k ? 'bg-white/15 text-white' : 'text-white/55 hover:bg-white/10 hover:text-white')}
+                    className={clsx('flex items-center justify-center gap-1.5 rounded-md py-1.5 text-sm font-medium transition', themeNow === k ? 'bg-white text-amo-text shadow-sm' : 'text-amo-muted hover:text-amo-text')}
                   >
-                    <span className="text-xl leading-none">{icon}</span>
-                    <span className="text-sm">{l}</span>
+                    <span>{icon}</span> {l}
                   </button>
                 ))}
               </div>
             </div>
-          </>
+            <div className="border-t border-amo-border px-2 py-1.5">
+              <button onClick={logout} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-red-600 transition hover:bg-red-50">
+                <span className="w-4 text-center">⏻</span> Выйти
+              </button>
+            </div>
+          </div>
         )}
       </div>
       <nav className="flex-1 overflow-y-auto">
