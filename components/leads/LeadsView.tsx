@@ -13,7 +13,7 @@ import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { applyFilter, isFilterEmpty, type EntityFilter } from '@/lib/filters';
 import { enrich, type Enriched } from '@/lib/enrich';
-import { amoDate, daysSince, dt, money } from '@/lib/format';
+import { amoDate, daysSince, dt, initials, money } from '@/lib/format';
 import { createLead, downloadCsv } from '@/lib/crud';
 import type { Lead, Stage } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
@@ -426,18 +426,33 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
 
   const columns: Column<Row>[] = [
     { key: 'stage', label: 'Этап сделки', render: (r) => { const s = refs.stage(r.stage_id); return s ? <StagePill name={s.name} color={s.color} /> : null; } },
-    { key: 'responsible', label: 'Ответственный', render: (r) => refs.userName(r.responsible_id) },
+    {
+      key: 'responsible', label: 'Ответственный', render: (r) => r.responsible_id ? (
+        <span className="flex items-center gap-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-200 text-[10px] font-semibold text-amo-text/80">{initials(refs.userName(r.responsible_id))}</span>
+          <span className="truncate">{refs.userName(r.responsible_id)}</span>
+        </span>
+      ) : <span className="text-amo-muted">—</span>,
+    },
     {
       key: 'name', label: 'Название сделки', width: 220,
       render: (r) => (
-        <span>
-          <Link href={`/leads/${r.id}`} className="link">{r.name}</Link>
+        <span className="flex items-center gap-2">
+          {r.x?.needsReply && <span className="h-2 w-2 shrink-0 rounded-full bg-[#f2526d]" title="Ждёт ответа" />}
+          <Link href={`/leads/${r.id}`} className="truncate font-medium text-amo-link hover:underline">{r.name}</Link>
         </span>
       ),
     },
-    { key: 'contact', label: 'Основной контакт', render: (r) => r.x?.contactName ?? '' },
-    { key: 'phone', label: 'Телефон (контакт)', render: (r) => r.x?.contactPhone ?? '' },
-    { key: 'price', label: 'Бюджет', render: (r) => money(r.price, refs.account.currency) },
+    {
+      key: 'contact', label: 'Основной контакт', render: (r) => r.x?.contactName ? (
+        <span className="flex items-center gap-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amo-blue/[0.12] text-[10px] font-semibold text-amo-blue">{initials(r.x.contactName)}</span>
+          <span className="truncate">{r.x.contactName}</span>
+        </span>
+      ) : '',
+    },
+    { key: 'phone', label: 'Телефон (контакт)', render: (r) => (r.x?.contactPhone ? <span className="tabular-nums text-amo-text/80">+{r.x.contactPhone}</span> : '') },
+    { key: 'price', label: 'Бюджет', render: (r) => (Number(r.price) > 0 ? <span className="font-semibold tabular-nums">{money(r.price, refs.account.currency)}</span> : <span className="text-amo-muted">—</span>) },
     { key: 'created_at', label: 'Дата создания', render: (r) => dt(r.created_at) },
     { key: 'updated_at', label: 'Дата изменения', render: (r) => dt(r.updated_at) },
     { key: 'closed_at', label: 'Дата закрытия', render: (r) => dt(r.closed_at) },
@@ -600,41 +615,56 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     onPointerLeave={cancelPress}
                     onClickCapture={(e) => cardClick(e, l.id, s.id)}
                     className={clsx(
-                      'group relative cursor-pointer rounded-md border bg-white px-3.5 py-3 leading-snug transition-colors hover:border-amo-link/70 active:cursor-grabbing',
+                      'lead-card group relative cursor-pointer overflow-hidden rounded-lg border bg-white py-2.5 pl-3.5 pr-3 leading-snug shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-all hover:-translate-y-px hover:border-amo-link/50 hover:shadow-[0_4px_12px_rgba(16,24,40,0.10)] active:cursor-grabbing',
                       selected.includes(l.id) ? 'border-amo-blue bg-blue-50/60' : 'border-amo-border',
                       dragId === l.id && 'opacity-50',
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[13.5px] text-amo-text/85">
+                    {/* Этап түсіндегі жіңішке жолақ — карточка қай бағанда екені бірден көрінеді */}
+                    <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: s.color }} />
+                    <div className="flex items-start gap-2">
                       <input
                         type="checkbox"
                         title="Выбрать"
                         checked={selected.includes(l.id)}
                         onChange={() => toggleSel(l.id)}
                         onClick={(e) => e.stopPropagation()}
-                        className={clsx('h-3.5 w-3.5 shrink-0 cursor-pointer', selected.length ? 'block' : 'hidden')}
+                        className={clsx('mt-[3px] h-3.5 w-3.5 shrink-0 cursor-pointer', selected.length ? 'block' : 'hidden group-hover:block')}
                       />
-                      <span className="flex-1 truncate">{cardOpts.contact ? l.x?.contactName ?? '' : ''}</span>
-                      {cardOpts.date && <span className="shrink-0 text-amo-muted">{amoDate(l.created_at)}</span>}
+                      <Link href={`/leads/${l.id}`} draggable={false} className="line-clamp-2 flex-1 break-words text-[14.5px] font-semibold text-amo-link hover:underline">{l.name}</Link>
+                      {cardOpts.unread && l.x?.needsReply && <span className="mt-1.5 h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#f2526d]" title="Ждёт ответа" />}
                     </div>
-                    <Link href={`/leads/${l.id}`} draggable={false} className="mt-1 block truncate text-[15.5px] font-medium text-amo-link hover:underline">{l.name}</Link>
-                    {cardOpts.phone && l.x?.contactPhone && <div className="truncate text-[13.5px] text-amo-muted">+{l.x.contactPhone}</div>}
+                    {cardOpts.price && Number(l.price) > 0 && (
+                      <div className="mt-1 text-[14px] font-semibold tabular-nums text-amo-text">{money(l.price, refs.account.currency)}</div>
+                    )}
+                    {((cardOpts.contact && l.x?.contactName) || (cardOpts.phone && l.x?.contactPhone)) && (
+                      <div className="mt-1.5 flex min-w-0 items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amo-blue/[0.12] text-[10.5px] font-semibold uppercase text-amo-blue">
+                          {initials(l.x?.contactName || l.x?.contactPhone || '?')}
+                        </span>
+                        <div className="min-w-0 flex-1 leading-tight">
+                          {cardOpts.contact && l.x?.contactName && <div className="truncate text-[13px] text-amo-text/90">{l.x.contactName}</div>}
+                          {cardOpts.phone && l.x?.contactPhone && <div className="truncate text-[12px] tabular-nums text-amo-muted">+{l.x.contactPhone}</div>}
+                        </div>
+                      </div>
+                    )}
                     {cardOpts.message && l.x?.lastText && (
-                      <div className={clsx('mt-1 truncate text-[13.5px]', l.x.needsReply ? 'text-amo-text' : 'text-amo-muted')} title={l.x.lastText}>
-                        {l.x.lastAuthor ? <span className="text-amo-muted">{l.x.lastAuthor}: </span> : null}
+                      <div
+                        className={clsx('mt-2 line-clamp-2 rounded-md px-2 py-1.5 text-[12.5px] leading-snug', l.x.needsReply ? 'bg-red-50 text-amo-text' : 'bg-gray-50 text-amo-muted')}
+                        title={l.x.lastText}
+                      >
+                        {l.x.lastAuthor ? <span className="font-medium text-amo-text/70">{l.x.lastAuthor}: </span> : null}
                         {l.x.lastText}
                       </div>
                     )}
-                    {cardOpts.price && Number(l.price) > 0 && <div className="mt-1 text-[13.5px] text-amo-text/85">{money(l.price, refs.account.currency)}</div>}
-                    {(cardOpts.responsible || cardOpts.source || cardOpts.id) && (
-                      <div className="mt-1 space-y-0.5 text-[12.5px] text-amo-muted">
-                        {cardOpts.responsible && l.responsible_id && <div className="truncate">👤 {refs.userName(l.responsible_id)}</div>}
+                    {(cardOpts.source || cardOpts.id) && (
+                      <div className="mt-1.5 space-y-0.5 text-[12px] text-amo-muted">
                         {cardOpts.source && l.source_id && <div className="truncate">Источник: {refs.sources.find((x) => x.id === l.source_id)?.name ?? '—'}</div>}
                         {cardOpts.id && <div>№ {l.id}</div>}
                       </div>
                     )}
                     {shownFields.length > 0 && (
-                      <div className="mt-1 space-y-0.5 text-[12.5px]">
+                      <div className="mt-1.5 space-y-0.5 text-[12px]">
                         {shownFields.map((f) => {
                           const v = cardVal(l.custom?.[f.code ?? String(f.id)] ?? (f.code ? l.utm?.[f.code] : undefined));
                           return v ? (
@@ -651,15 +681,24 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                         <button onClick={() => declineUnsorted(l.id)} className="flex-1 rounded border border-amo-border py-1 text-xs text-amo-muted hover:bg-gray-50">Отклонить</button>
                       </div>
                     )}
-                    {((cardOpts.channel && l.x?.channel) || (cardOpts.tags && l.x?.tags.length) || (cardOpts.unread && l.x?.needsReply) || cardOpts.days) ? (
-                      <div className="mt-2 flex items-center gap-1.5">
-                        {cardOpts.channel && l.x?.channel && <span className="truncate rounded-sm border border-amo-border px-1.5 py-0.5 text-[12.5px] text-amo-muted">{channelChip(l.x.channel, l.x.messenger)}</span>}
+                    {((cardOpts.channel && l.x?.channel) || (cardOpts.tags && l.x?.tags.length) || cardOpts.days || cardOpts.date || (cardOpts.responsible && l.responsible_id)) ? (
+                      <div className="mt-2 flex items-center gap-1.5 border-t border-amo-border/60 pt-2">
+                        {cardOpts.responsible && l.responsible_id && (
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gray-200 text-[9.5px] font-semibold uppercase text-amo-text/80" title={refs.userName(l.responsible_id)}>
+                            {initials(refs.userName(l.responsible_id))}
+                          </span>
+                        )}
+                        {cardOpts.channel && l.x?.channel && <span className="truncate rounded-full bg-gray-100 px-2 py-0.5 text-[11.5px] text-amo-muted">{channelChip(l.x.channel, l.x.messenger)}</span>}
                         {cardOpts.tags && l.x?.tags.slice(0, 2).map((t) => (
-                          <span key={t} className="truncate rounded-sm border border-amo-border px-1.5 text-[12px] text-amo-muted">{t}</span>
+                          <span key={t} className="truncate rounded-full bg-amo-link/10 px-2 py-0.5 text-[11.5px] text-amo-link">{t}</span>
                         ))}
                         <span className="ml-auto" />
-                        {cardOpts.days && l.stage_changed_at && <span className="shrink-0 text-[11.5px] text-amo-muted" title="Дней в этапе">{daysSince(l.stage_changed_at)} дн</span>}
-                        {cardOpts.unread && l.x?.needsReply && <span className="h-2 w-2 shrink-0 rounded-full bg-[#f2526d]" title="Ждёт ответа" />}
+                        {cardOpts.days && l.stage_changed_at && (
+                          <span className={clsx('shrink-0 rounded-full px-1.5 py-0.5 text-[11px] tabular-nums', daysSince(l.stage_changed_at) > 7 ? 'bg-amber-50 text-amber-700' : 'text-amo-muted')} title="Дней в этапе">
+                            {daysSince(l.stage_changed_at)} дн
+                          </span>
+                        )}
+                        {cardOpts.date && <span className="shrink-0 text-[11.5px] text-amo-muted">{amoDate(l.created_at)}</span>}
                       </div>
                     ) : null}
                   </div>
@@ -980,7 +1019,7 @@ function ColSkeleton({ n }: { n: number }) {
   return (
     <>
       {Array.from({ length: n }).map((_, j) => (
-        <div key={j} className="space-y-2 rounded-sm border border-amo-border bg-amo-panel p-2.5">
+        <div key={j} className="space-y-2 rounded-lg border border-amo-border bg-amo-panel p-3">
           <div className="flex justify-between">
             <div className="h-2.5 w-24 animate-pulse rounded bg-amo-border" />
             <div className="h-2.5 w-14 animate-pulse rounded bg-amo-border/70" />
@@ -992,3 +1031,4 @@ function ColSkeleton({ n }: { n: number }) {
     </>
   );
 }
+

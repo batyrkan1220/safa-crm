@@ -110,3 +110,10 @@ export const amoDate = (v?: string | null) => {
   if (days === 1) return 'Вчера ' + format(x, 'HH:mm');
   return format(x, 'dd.MM.yyyy');
 };
+
+/** Аты-жөнінен екі бас әріп: «Айгерім Сәрсен» → «АС» */
+export function initials(name: string) {
+  const w = name.replace(/[+\d()\-\s]+$/, '').trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return name.replace(/\D/g, '').slice(-2) || '?';
+  return ((w[0][0] ?? '') + (w[1]?.[0] ?? '')).toUpperCase();
+}
