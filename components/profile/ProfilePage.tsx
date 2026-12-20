@@ -192,15 +192,6 @@ export function ProfilePage() {
                   </button>
                 ))}
               </div>
-              <div className="mt-4">
-                <Row label="Язык интерфейса">
-                  <select className={field} value={p.language} onChange={(e) => setP({ ...p, language: e.target.value })}>
-                    <option value="ru">Русский</option>
-                    <option value="kk">Қазақша</option>
-                    <option value="en">English</option>
-                  </select>
-                </Row>
-              </div>
             </Section>
 
             <Section title="Уведомления">

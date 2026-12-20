@@ -257,7 +257,6 @@ export function ProfileSettings() {
                 options={[['dark', 'Темная (как в amoCRM)'], ['light', 'Светлая']]}
               />
             </Field>
-            <Field label="Language / Язык"><Select value={p.language} onChange={(e) => setP({ ...p, language: e.target.value })} options={[['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']]} /></Field>
             <Field label="Имя"><Input value={p.full_name} onChange={(e) => setP({ ...p, full_name: e.target.value })} /></Field>
             <Field label="Телефон"><Input value={p.phone ?? ''} onChange={(e) => setP({ ...p, phone: e.target.value })} /></Field>
             <Field label="Email"><Input value={p.email ?? ''} disabled /></Field>
