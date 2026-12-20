@@ -21,7 +21,7 @@ export function AutoMore({ hasMore, count, onMore, className }: { hasMore: boole
         asked.current = count;
         fn.current();
       },
-      { rootMargin: '300px 0px' },
+      { rootMargin: '800px 0px' },
     );
     io.observe(el); // count өзгергенде қайта бақылайды: әлі көрініп тұрса — тағы жүктейді
     return () => io.disconnect();

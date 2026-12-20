@@ -400,9 +400,33 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   }
   const toggleSel = (id: number) => setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
 
+  /** Бағанның соңына жеткен этаптар (сервер бұдан артық бермейді) — «Загружается…» мәңгі айналып қалмайды */
+  const [doneStages, setDoneStages] = useState<Record<number, boolean>>({});
+  useEffect(() => setDoneStages({}), [filter, pipelineId]);
+  const moreBusy = useRef<Record<number, boolean>>({});
   async function loadMore(stage: Stage) {
-    const res = await loadStage(stage, cols[stage.id]?.length ?? 0);
-    setCols((c) => ({ ...c, [stage.id]: [...(c[stage.id] ?? []), ...res.rows] }));
+    if (moreBusy.current[stage.id]) return;
+    moreBusy.current[stage.id] = true;
+    try {
+      const offset = cols[stage.id]?.length ?? 0;
+      let rows: Row[] | null = null;
+      // Сүзгісіз: бір жылдам сұраныс (индекс бойынша, санаусыз, бірден байытылған)
+      if (isFilterEmpty(filter) && (filter.preset === 'open' || !filter.preset)) {
+        const { data, error } = await sb().rpc('kanban_stage', { p_stage: stage.id, p_offset: offset, p_limit: PAGE });
+        if (!error) rows = (data ?? []) as Row[];
+      }
+      if (!rows) rows = (await loadStage(stage, offset)).rows;
+      const got = rows;
+      setCols((c) => {
+        const have = new Set((c[stage.id] ?? []).map((r) => r.id));
+        return { ...c, [stage.id]: [...(c[stage.id] ?? []), ...got.filter((r) => !have.has(r.id))] };
+      });
+      if (got.length < PAGE) setDoneStages((d) => ({ ...d, [stage.id]: true }));
+    } catch {
+      setDoneStages((d) => ({ ...d, [stage.id]: true }));
+    } finally {
+      moreBusy.current[stage.id] = false;
+    }
   }
 
   async function exportCsv() {
@@ -703,7 +727,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     ) : null}
                   </div>
                 ))}
-                <AutoMore hasMore={(cols[s.id]?.length ?? 0) < (stats[s.id]?.cnt ?? 0)} count={cols[s.id]?.length ?? 0} onMore={() => loadMore(s)} />
+                <AutoMore hasMore={!doneStages[s.id] && (cols[s.id]?.length ?? 0) < (stats[s.id]?.cnt ?? 0)} count={cols[s.id]?.length ?? 0} onMore={() => loadMore(s)} />
               </div>
             </div>
           ))}
