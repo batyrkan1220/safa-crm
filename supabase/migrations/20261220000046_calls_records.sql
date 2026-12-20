@@ -30,3 +30,23 @@ begin
    where id = p_id and tenant_id = public.current_tenant();
 end $$;
 grant execute on function public.review_call(bigint, smallint, text) to authenticated;
+
+-- «Записи» бетіндегі жоғарғы көрсеткіштер (сүзгімен)
+create or replace function public.calls_summary(p_from timestamptz, p_to timestamptz, p_users uuid[] default null, p_dir text default null)
+returns jsonb language sql stable security invoker set search_path = public as $$
+  select jsonb_build_object(
+    'total', count(*),
+    'recorded', count(*) filter (where recording_url is not null),
+    'answered', count(*) filter (where status = 'answered'),
+    'missed', count(*) filter (where status <> 'answered'),
+    'avg_sec', coalesce(round(avg(duration_sec) filter (where duration_sec > 0)), 0),
+    'total_sec', coalesce(sum(duration_sec), 0),
+    'reviewed', count(*) filter (where reviewed_at is not null),
+    'avg_score', round(avg(review_score)::numeric, 1)
+  )
+  from calls
+  where created_at between p_from and p_to
+    and (p_users is null or user_id = any(p_users))
+    and (p_dir is null or direction = p_dir)
+$$;
+grant execute on function public.calls_summary(timestamptz, timestamptz, uuid[], text) to authenticated;

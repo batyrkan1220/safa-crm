@@ -32,3 +32,4 @@ export const IconBack = svg(<path d="M15 18l-6-6 6-6" />);
 export const IconClock = svg(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>);
 export const IconFilter = svg(<path d="M3 5h18l-7 8v6l-4 2v-8z" />);
 export const IconRobot = svg(<><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6" /></>);
+export const IconRecords = svg(<><path d="M4 14v-2a8 8 0 0116 0v2" /><rect x="3" y="14" width="4" height="6" rx="1.5" /><rect x="17" y="14" width="4" height="6" rx="1.5" /></>);
