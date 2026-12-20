@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
-import { d } from '@/lib/format';
+import { d, initials } from '@/lib/format';
 import type { Profile, RoleDef, StageRights, UserGroup } from '@/lib/types';
 import { RightsEditor, defaultRights, type Rights } from './RightsEditor';
 import { useRefs } from '../RefsProvider';
@@ -35,6 +35,10 @@ export function UsersSettings() {
   const [fGroups, setFGroups] = useState<number[]>([]);
   const [fRoles, setFRoles] = useState<number[]>([]);
   const [q, setQ] = useState('');
+  const [fStatus, setFStatus] = useState<'' | 'active' | 'inactive'>('');
+  const [fFrom, setFFrom] = useState('');
+  const [fTo, setFTo] = useState('');
+  const [sel, setSel] = useState<string[]>([]);
   const [panel, setPanel] = useState(false);
   const [edit, setEdit] = useState<any>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
@@ -67,81 +71,162 @@ export function UsersSettings() {
       (preset === 'active' ? u.is_active : preset === 'inactive' ? !u.is_active : preset === 'admin' ? isAdmin(u) : preset === 'free' ? u.is_free : true) &&
       (!fGroups.length || fGroups.includes(u.group_id ?? -1)) &&
       (!fRoles.length || fRoles.includes(u.role_id ?? -1)) &&
-      (u.full_name + (u.email ?? '')).toLowerCase().includes(q.toLowerCase()),
+      (!fStatus || (fStatus === 'active' ? u.is_active : !u.is_active)) &&
+      (!fFrom || (u.created_at ?? '').slice(0, 10) >= fFrom || (u.deactivated_at ?? '').slice(0, 10) >= fFrom) &&
+      (!fTo || (u.created_at ?? '').slice(0, 10) <= fTo) &&
+      (u.full_name + (u.email ?? '') + (u.phone ?? '')).toLowerCase().includes(q.toLowerCase()),
   );
+  const filtersOn = fGroups.length + fRoles.length + (fStatus ? 1 : 0) + (fFrom || fTo ? 1 : 0);
+  const presetLabel = PRESETS.find(([k]) => k === preset)?.[1] ?? '';
+  const allSel = shown.length > 0 && shown.every((u) => sel.includes(u.id));
+
+  async function bulk(patch: Record<string, unknown>, label: string) {
+    const ids = sel.filter((id) => id !== refs.me.id || patch.is_active !== false);
+    if (!ids.length) return;
+    const { error } = await sb().from('profiles').update(patch).in('id', ids);
+    if (error) return toast(error.message, true);
+    toast(`${label}: ${ids.length} польз.`);
+    setSel([]);
+    reload();
+  }
+  function bulkRole(roleIdV: number) {
+    const role = roles.find((x) => x.id === roleIdV);
+    if (!role) return;
+    const enumRole = role.is_admin ? 'admin' : Object.values(role.rights ?? {}).some((x: any) => x?.view === 'group') ? 'rop' : 'manager';
+    bulk({ role_id: role.id, role: enumRole, rights: null, stage_rights: null }, `Роль «${role.name}»`);
+  }
 
   return (
     <AdminOnly>
-      <div className="sticky top-0 z-30 flex h-16 items-center border-b border-amo-border bg-white">
-        <a href="/settings" className="flex h-full items-center border-r px-6 text-xl">☰</a>
+      <div className="page-head sticky top-0 z-30 flex h-16 items-center border-b border-amo-border bg-white">
+        <a href="/settings" title="Настройки" className="flex h-full w-16 shrink-0 items-center justify-center border-r border-amo-border text-xl text-amo-text/70 transition hover:bg-gray-50 hover:text-amo-text">☰</a>
         <div className="relative flex h-full flex-1 items-center gap-2 px-4" ref={panelRef}>
           <IconSearch size={18} className="text-amo-muted" />
-          <input className="flex-1 outline-none" placeholder="Поиск и фильтр" value={q} onFocus={() => setPanel(true)} onChange={(e) => setQ(e.target.value)} />
-          <span className="text-sm text-amo-muted">{shown.length} польз.</span>
+          {(preset !== 'active' || filtersOn > 0) && (
+            <button onClick={() => { setPreset('active'); setFGroups([]); setFRoles([]); setFStatus(''); setFFrom(''); setFTo(''); }} title="Сбросить фильтр" className="flex shrink-0 items-center gap-1 rounded-md bg-amo-blue/10 px-2 py-1 text-[12.5px] font-medium text-amo-link hover:bg-amo-blue/20">
+              {presetLabel}{filtersOn ? ` +${filtersOn}` : ''} <span className="text-amo-muted">×</span>
+            </button>
+          )}
+          <input className="h-full flex-1 bg-transparent text-[14px] outline-none placeholder:text-amo-muted" placeholder="Поиск и фильтр" value={q} onFocus={() => setPanel(true)} onChange={(e) => setQ(e.target.value)} />
+          <span className="shrink-0 text-sm text-amo-muted">{shown.length} польз.</span>
           {panel && (
-            <div className="absolute left-0 top-16 z-40 flex w-[640px] rounded-b border bg-white shadow-xl">
-              <div className="w-56 border-r py-2">
+            <div className="modal-pop absolute left-0 top-[64px] z-40 flex w-[min(720px,calc(100vw-100px))] overflow-hidden rounded-b-xl border border-amo-border bg-white shadow-2xl">
+              <div className="w-60 shrink-0 border-r border-amo-border py-2">
                 {PRESETS.map(([k, l]) => (
-                  <button key={k} onClick={() => { setPreset(k); setPanel(false); }} className={clsx('block w-full px-5 py-2.5 text-left text-sm hover:bg-gray-50', preset === k && 'font-semibold text-amo-blue')}>
+                  <button key={k} onClick={() => { setPreset(k); setPanel(false); }} className={clsx('block w-full border-b border-amo-border/60 px-5 py-3 text-left text-sm transition last:border-b-0 hover:bg-gray-50', preset === k ? 'font-semibold text-amo-link' : 'text-amo-text')}>
                     {l}
                   </button>
                 ))}
               </div>
-              <div className="flex-1 space-y-2 p-4">
+              <div className="flex-1 space-y-2.5 p-4">
+                <div className="flex items-center gap-2">
+                  <span className="w-28 shrink-0 text-[12.5px] text-amo-muted">Дата добавления</span>
+                  <Input type="date" value={fFrom} onChange={(e) => setFFrom(e.target.value)} />
+                  <span className="text-amo-muted">—</span>
+                  <Input type="date" value={fTo} onChange={(e) => setFTo(e.target.value)} />
+                </div>
                 <MultiSelect placeholder="Все группы" options={groups.map((g) => [g.id, g.name])} value={fGroups} onChange={setFGroups} />
                 <MultiSelect placeholder="Все роли" options={roles.map((r) => [r.id, r.name])} value={fRoles} onChange={setFRoles} />
+                <Select value={fStatus} onChange={(e) => setFStatus(e.target.value as '' | 'active' | 'inactive')} options={[['', 'Активные и неактивные'], ['active', 'Активные пользователи'], ['inactive', 'Неактивные пользователи']]} />
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button variant="ghost" onClick={() => { setFGroups([]); setFRoles([]); setFStatus(''); setFFrom(''); setFTo(''); }}>Сбросить</Button>
+                  <Button variant="primary" onClick={() => setPanel(false)}>Применить</Button>
+                </div>
               </div>
             </div>
           )}
         </div>
         <div className="flex items-center gap-2 px-4">
-          <Dropdown trigger={<button className="p-2 text-amo-muted"><IconDots /></button>}>
+          <Dropdown trigger={<button className="flex h-9 w-9 items-center justify-center rounded-lg text-amo-muted transition hover:bg-gray-100 hover:text-amo-text"><IconDots /></button>}>
             {(close) => (
               <>
                 <MenuItem onClick={() => { close(); setGroupsOpen(true); }}>Настройка групп</MenuItem>
                 <MenuItem onClick={() => { close(); setRolesOpen(true); }}>Роли</MenuItem>
-                <MenuItem onClick={() => { close(); router.push('/stats/events'); }}>Мониторинг активности</MenuItem>
+                <MenuItem onClick={() => { close(); router.push('/stats/events'); }}>Лог активности</MenuItem>
               </>
             )}
           </Dropdown>
-          <Button variant="primary" className="uppercase" onClick={() => setEdit({ is_active: true, role_id: roles.find((r) => r.name === 'Менеджер')?.id ?? null })}>
-            Добавить
+          <Button variant="primary" onClick={() => setEdit({ is_active: true, role_id: roles.find((r) => r.name === 'Менеджер')?.id ?? null })}>
+            + Добавить
           </Button>
         </div>
       </div>
 
       <div className="p-4">
+        <div className="overflow-x-auto rounded-xl border border-amo-border bg-white">
         <table className="amo-table">
           <thead>
-            <tr>
-              <th>Имя</th><th>Группа</th><th>E-mail</th><th>Дата добавления / деактивации</th>
-              <th>Сделки</th><th>Контакты</th><th>Этапы</th>
-            </tr>
+            {sel.length > 0 ? (
+              <tr>
+                <th className="w-10 !bg-blue-50"><input type="checkbox" checked onChange={() => setSel([])} title="Снять выделение" /></th>
+                <th colSpan={9} className="!bg-blue-50 !py-2 !text-sm !font-normal !normal-case !tracking-normal !text-amo-text">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="mr-2 font-semibold">Выбрано: {sel.length}</span>
+                    <select className="h-8 rounded-lg border border-amo-border bg-white px-2 text-sm" value="" onChange={(e) => e.target.value && bulk({ group_id: e.target.value === '0' ? null : Number(e.target.value) }, 'Группа изменена')}>
+                      <option value="">Изменить группу…</option>
+                      <option value="0">Без группы</option>
+                      {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </select>
+                    <select className="h-8 rounded-lg border border-amo-border bg-white px-2 text-sm" value="" onChange={(e) => e.target.value && bulkRole(Number(e.target.value))}>
+                      <option value="">Назначить роль…</option>
+                      {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                    <Button onClick={() => bulk({ is_active: true, deactivated_at: null }, 'Активированы')}>Активировать</Button>
+                    <Button variant="danger" onClick={async () => { if (await amoConfirm(`Деактивировать ${sel.length} польз.? Они не смогут войти в CRM.`)) bulk({ is_active: false, deactivated_at: new Date().toISOString() }, 'Деактивированы'); }}>Деактивировать</Button>
+                  </div>
+                </th>
+              </tr>
+            ) : (
+              <tr>
+                <th className="w-10"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? [] : shown.map((u) => u.id))} title="Выбрать все" /></th>
+                <th>Имя</th><th>Группа</th><th>E-mail</th><th>Дата добавления / деактивации</th>
+                <th>Сделки</th><th>Контакты</th><th>Компании</th><th>Задачи</th><th>Этапы</th>
+              </tr>
+            )}
           </thead>
           <tbody>
             {shown.map((u) => {
               const r = roleOf(u);
-              const cell = (ent: string) =>
-                isAdmin(u) ? <span className="text-lime-600">Администратор</span> : (
-                  <button onClick={() => setEdit({ ...u })} className="hover:underline">
-                    {r ? r.name : <Dots rights={u.rights} ent={ent} />}
-                  </button>
-                );
               const denied = Object.keys((r ? r.stage_rights : u.stage_rights) ?? {}).length;
+              const open = () => setEdit({ ...u });
               return (
-                <tr key={u.id}>
-                  <td><button className="text-amo-link hover:underline" onClick={() => setEdit({ ...u })}>{u.full_name}</button></td>
-                  <td>{groups.find((g) => g.id === u.group_id)?.name ?? '—'}</td>
-                  <td>{u.email}</td>
-                  <td className={u.is_active ? '' : 'text-red-500'}>{d(u.created_at)}{u.deactivated_at ? ' / ' + d(u.deactivated_at) : ''}</td>
-                  <td>{cell('lead')}</td>
-                  <td>{cell('contact')}</td>
-                  <td>{isAdmin(u) || !denied ? '' : <span className="text-amo-blue">● {denied}</span>}</td>
+                <tr key={u.id} className={clsx(!u.is_active && 'opacity-60')}>
+                  <td><input type="checkbox" checked={sel.includes(u.id)} onChange={() => setSel(sel.includes(u.id) ? sel.filter((x) => x !== u.id) : [...sel, u.id])} /></td>
+                  <td>
+                    <button className="flex max-w-[240px] items-center gap-2.5 text-left" onClick={open}>
+                      {u.avatar_url ? (
+                        <img src={u.avatar_url} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
+                      ) : (
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amo-blue/[0.12] text-[10.5px] font-semibold text-amo-blue">{initials(u.full_name || u.email || '?')}</span>
+                      )}
+                      <span className="truncate font-medium text-amo-link hover:underline">{u.full_name}</span>
+                    </button>
+                  </td>
+                  <td>{groups.find((g) => g.id === u.group_id)?.name ?? <span className="text-amo-muted">—</span>}</td>
+                  <td className="max-w-[220px] truncate text-amo-text/80">{u.email}</td>
+                  <td className="tabular-nums">
+                    {d(u.created_at)}
+                    {u.deactivated_at && <span className="text-red-500"> / {d(u.deactivated_at)}</span>}
+                  </td>
+                  {isAdmin(u) ? (
+                    <td colSpan={4}><button onClick={open} className="font-medium text-lime-600 hover:underline">♛ Администратор</button></td>
+                  ) : r ? (
+                    <td colSpan={4}><button onClick={open} className="hover:text-amo-link hover:underline">{r.name}</button></td>
+                  ) : (
+                    ['lead', 'contact', 'company', 'task'].map((ent) => (
+                      <td key={ent}><button onClick={open} title="Свои права"><Dots rights={u.rights} ent={ent} /></button></td>
+                    ))
+                  )}
+                  <td>{isAdmin(u) || !denied ? '' : <span className="inline-flex items-center gap-1 text-amo-blue" title="Особые права на этапы"><span className="h-2 w-2 rounded-full bg-amo-blue" />{denied}</span>}</td>
                 </tr>
               );
             })}
+            {!shown.length && (
+              <tr><td colSpan={10} className="py-14 text-center text-amo-muted">Пользователи не найдены</td></tr>
+            )}
           </tbody>
         </table>
+        </div>
       </div>
 
       <UserPanel user={edit} onClose={() => setEdit(null)} groups={groups} roles={roles} onSaved={() => { setEdit(null); reload(); }} toast={toast} />
@@ -160,7 +245,7 @@ function Dots({ rights, ent }: { rights: any; ent: string }) {
   if (!rights) return <span className="text-amo-muted">—</span>;
   return (
     <span className="inline-flex gap-0.5">
-      {['add', 'view', 'edit', 'delete', 'export'].map((a) => (
+      {(ent === 'task' ? ['view', 'edit', 'delete'] : ['add', 'view', 'edit', 'delete', 'export']).map((a) => (
         <span key={a} className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color[rights?.[ent]?.[a] ?? 'all'] }} />
       ))}
     </span>
@@ -237,18 +322,19 @@ function UserPanel({ user, onClose, groups, roles, onSaved, toast }: { user: any
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onMouseDown={onClose}>
-      <div className="h-full w-[780px] max-w-[calc(100vw-65px)] overflow-y-auto bg-amo-bg" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 z-20 flex h-16 items-center justify-end gap-3 border-b bg-white px-6">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]" onMouseDown={onClose}>
+      <div className="slide-in h-full w-[820px] max-w-[calc(100vw-65px)] overflow-y-auto bg-amo-bg shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 z-20 flex h-16 items-center justify-end gap-3 border-b border-amo-border bg-white px-6">
+          <div className="mr-auto truncate text-[16px] font-semibold">{u.id ? u.full_name : 'Новый пользователь'}</div>
           <Button variant="ghost" onClick={onClose}>Отменить</Button>
           <Button variant="primary" onClick={save}>Сохранить</Button>
         </div>
         <div className="space-y-6 p-8">
-          <div className="flex gap-8 rounded border bg-white p-6">
-            <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-100 text-4xl text-sky-700">
+          <div className="flex gap-8 rounded-xl border border-amo-border bg-white p-6">
+            <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-full bg-amo-blue/[0.12] text-4xl font-semibold text-amo-blue">
               {u.avatar_url ? <img src={u.avatar_url} alt="" className="h-full w-full object-cover" /> : (u.full_name?.[0] ?? '+')}
             </div>
-            <div className="grid flex-1 grid-cols-[100px_1fr] items-center gap-3 text-sm">
+            <div className="grid flex-1 grid-cols-[110px_1fr] items-center gap-3 text-sm">
               <span>Активность</span>
               <span><Toggle checked={!!u.is_active} onChange={(v) => setU({ ...u, is_active: v })} /></span>
               <span>Имя</span>
@@ -264,20 +350,20 @@ function UserPanel({ user, onClose, groups, roles, onSaved, toast }: { user: any
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-0">
+          <div className="flex flex-wrap items-center gap-1.5">
             {roles.map((r) => (
-              <button key={r.id} onClick={() => pickRole(r)} className={clsx('-ml-px border px-4 py-2 text-sm font-semibold', roleId === r.id ? 'relative z-10 border-amo-blue bg-white text-amo-text' : 'border-amo-border bg-white/60 text-amo-muted hover:text-amo-text')}>
+              <button key={r.id} onClick={() => pickRole(r)} className={clsx('rounded-lg border px-3.5 py-2 text-sm font-semibold transition', roleId === r.id ? 'border-amo-blue bg-amo-blue text-white shadow-sm' : 'border-amo-border bg-white text-amo-muted hover:border-amo-blue/50 hover:text-amo-text')}>
                 {r.is_admin && '♛ '}{r.name}
               </button>
             ))}
-            <button onClick={() => pickRole(null)} className={clsx('-ml-px border px-4 py-2 text-sm font-semibold', roleId === null ? 'relative z-10 border-amo-blue bg-white' : 'border-amo-border bg-white/60 text-amo-muted')}>
+            <button onClick={() => pickRole(null)} className={clsx('rounded-lg border px-3.5 py-2 text-sm font-semibold transition', roleId === null ? 'border-amo-blue bg-amo-blue text-white shadow-sm' : 'border-amo-border bg-white text-amo-muted hover:border-amo-blue/50 hover:text-amo-text')}>
               Свои права
             </button>
-            {roleId === null && <button onClick={saveAsRole} className="ml-4 text-sm text-amo-link underline">Сохранить как роль</button>}
+            {roleId === null && <button onClick={saveAsRole} className="ml-3 text-sm text-amo-link underline">Сохранить как роль</button>}
           </div>
 
           {role?.is_admin ? (
-            <div className="rounded border bg-white p-6 text-sm text-amo-muted">Администратор имеет полный доступ ко всем разделам, данным и настройкам.</div>
+            <div className="rounded-xl border border-amo-border bg-white p-6 text-sm text-amo-muted">Администратор имеет полный доступ ко всем разделам, данным и настройкам.</div>
           ) : (
             <RightsEditor rights={rights} stageRights={stageRights} onChange={(r) => own(() => setRights(r))} onStageChange={(s) => own(() => setStageRights(s))} />
           )}

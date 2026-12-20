@@ -10,7 +10,11 @@ export type Rights = RoleDef['rights'];
 export const RIGHT_ENTITIES: [string, string][] = [
   ['lead', 'Сделки'],
   ['contact', 'Контакты'],
+  ['company', 'Компании'],
+  ['task', 'Задачи'],
 ];
+/** Задачаларда amo-дағыдай тек «Правка» мен «Удаление» (көру — жауаптыға қарай) */
+const ACTIONS_OF: Record<string, string[]> = { task: ['view', 'edit', 'delete'] };
 export const RIGHT_ACTIONS: [string, string][] = [
   ['add', 'Создание'],
   ['view', 'Просмотр'],
@@ -25,20 +29,23 @@ const LEVELS: [Scope, string, string][] = [
   ['group', 'Для группы', '#4c8bf7'],
   ['all', 'Разрешено', '#8bc34a'],
 ];
-export const EXTRA_RIGHTS: [string, string][] = [
-  ['imbox_all', 'Доступ ко всем чатам (иначе — только чаты своих сделок)'],
-  ['mail', 'Доступ к почте'],
+export const ACCESS_RIGHTS: [string, string, string?][] = [
+  ['imbox_all', 'Доступ ко всем чатам', 'иначе — только чаты своих сделок'],
+  ['mail', 'Доступ к почте', 'отключите, чтобы у пользователя не было доступа к разделу почта'],
   ['files', 'Доступ к файлам'],
   ['import', 'Доступ к импорту'],
   ['analytics', 'Доступ к аналитике'],
-  ['bulk_responsible', 'Массовое действие: сменить ответственного'],
-  ['bulk_stage', 'Массовое действие: изменить этап'],
-  ['bulk_field', 'Массовое действие: изменить поле'],
-  ['bulk_delete', 'Массовое действие: удалить'],
-  ['bulk_tags', 'Массовое действие: редактировать теги'],
-  ['bulk_message', 'Массовое действие: написать в мессенджеры'],
-  ['bulk_merge', 'Массовое действие: объединить'],
 ];
+export const BULK_RIGHTS: [string, string][] = [
+  ['bulk_responsible', 'сменить ответственного'],
+  ['bulk_stage', 'изменить этап'],
+  ['bulk_field', 'изменить поле'],
+  ['bulk_delete', 'удалить'],
+  ['bulk_tags', 'редактировать теги'],
+  ['bulk_message', 'написать в мессенджеры'],
+  ['bulk_merge', 'объединить'],
+];
+export const EXTRA_RIGHTS: [string, string][] = [...ACCESS_RIGHTS.map(([k, l]) => [k, l] as [string, string]), ...BULK_RIGHTS.map(([k, l]) => [k, 'Массовое действие: ' + l] as [string, string])];
 
 export function defaultRights(level: Scope = 'own'): Rights {
   const r: any = {};
@@ -53,14 +60,20 @@ function Slider({ value, onChange, two }: { value: Scope; onChange: (v: Scope) =
   const idx = Math.max(0, levels.findIndex(([k]) => k === value));
   return (
     <div className="relative mx-auto flex w-4 flex-col items-center" style={{ height: (levels.length - 1) * 14 + 12 }}>
-      <div className="absolute inset-y-1.5 w-2 rounded-full border border-amo-border bg-white" />
+      <div className="absolute inset-y-1.5 w-2 rounded-full border border-amo-border bg-amo-panel" />
       {levels.map(([k, l, c], i) => (
         <button
           key={k}
+          type="button"
           title={l}
           onClick={() => onChange(k)}
-          className="relative z-10 rounded-full"
-          style={{ position: 'absolute', top: i * 14, left: 2, width: 12, height: 12, background: i === idx ? c : 'white', border: '1px solid #c5c9cc' }}
+          className="relative z-10 rounded-full transition hover:scale-125"
+          style={{
+            position: 'absolute', top: i * 14, left: 2, width: 12, height: 12,
+            background: i === idx ? c : 'rgb(var(--amo-panel))',
+            border: `1px solid ${i === idx ? c : 'rgb(var(--amo-text) / 0.25)'}`,
+            boxShadow: i === idx ? `0 0 0 3px ${c}33` : undefined,
+          }}
         />
       ))}
     </div>
@@ -91,62 +104,77 @@ export function RightsEditor({
   const sr = (id: number) => stageRights?.[String(id)] ?? { view: true, edit: true, delete: true };
   const setSr = (id: number, k: 'view' | 'edit' | 'delete', v: boolean) => onStageChange({ ...stageRights, [String(id)]: { ...sr(id), [k]: v } });
 
+  const legend4 = (
+    <td className="px-3 text-[11px] leading-[14px] text-amo-muted">
+      {LEVELS.map(([k, l, c]) => (
+        <div key={k} className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full" style={{ background: c }} />{l}</div>
+      ))}
+    </td>
+  );
+  const legend2 = (
+    <td className="px-3 text-[11px] leading-[14px] text-amo-muted">
+      <div className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full" style={{ background: LEVELS[0][2] }} />Запрещено</div>
+      <div className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full" style={{ background: LEVELS[3][2] }} />Разрешено</div>
+    </td>
+  );
+
   return (
-    <div className="rounded border border-amo-border bg-white">
+    <div className="space-y-4">
+    <div className="overflow-hidden rounded-xl border border-amo-border bg-white">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b text-[11px] font-bold uppercase tracking-wide text-amo-muted">
+          <tr className="border-b border-amo-border text-[11px] font-semibold uppercase tracking-wider text-amo-muted">
             <th className="w-48" />
-            {RIGHT_ACTIONS.map(([k, l]) => <th key={k} className="border-l py-3">{l}</th>)}
-            <th className="w-40" />
+            {RIGHT_ACTIONS.map(([k, l]) => <th key={k} className="border-l border-amo-border py-3">{l}</th>)}
+            <th className="w-44" />
           </tr>
         </thead>
         <tbody>
           {RIGHT_ENTITIES.map(([e, el]) => (
-            <tr key={e} className="border-b">
-              <td className="px-4 py-3">{el}</td>
+            <tr key={e} className="border-b border-amo-border transition hover:bg-gray-50">
+              <td className="px-4 py-3 font-medium">{el}</td>
               {RIGHT_ACTIONS.map(([a]) => (
-                <td key={a} className="border-l py-3">
-                  <Slider value={get(e, a)} two={a === 'add'} onChange={(v) => set(e, a, v)} />
+                <td key={a} className="border-l border-amo-border py-3">
+                  {(ACTIONS_OF[e] ?? RIGHT_ACTIONS.map(([x]) => x)).includes(a) ? (
+                    <Slider value={get(e, a)} two={a === 'add'} onChange={(v) => set(e, a, v)} />
+                  ) : null}
                 </td>
               ))}
-              <td className="px-3 text-[11px] leading-[14px] text-amo-muted">
-                Запрещено<br />Если ответственный<br />Для группы<br />Разрешено
-              </td>
+              {legend4}
             </tr>
           ))}
-          <tr className="border-b">
-            <td className="px-4 py-3">Товары</td>
+          <tr className="border-b border-amo-border transition hover:bg-gray-50">
+            <td className="px-4 py-3 font-medium">Товары</td>
             {RIGHT_ACTIONS.map(([a]) => (
-              <td key={a} className="border-l py-3">
+              <td key={a} className="border-l border-amo-border py-3">
                 <Slider two value={(get('product', a) === 'none' ? 'none' : 'all') as Scope} onChange={(v) => set('product', a, v)} />
               </td>
             ))}
-            <td className="px-3 text-[11px] text-amo-muted">Запрещено<br />Разрешено</td>
+            {legend2}
           </tr>
           {rows.map((id) => {
             const s = refs.stage(id);
             if (!s) return null;
             const isSpecial = special.includes(id);
             return (
-              <tr key={id} className="border-b">
+              <tr key={id} className="border-b border-amo-border transition hover:bg-gray-50">
                 <td className="px-4 py-2">
                   <div className="text-[11px] text-amo-muted">{refs.pipeline(s.pipeline_id)?.name}</div>
                   <div className="flex items-center gap-1">
-                    <span className={clsx('truncate rounded px-1', isSpecial && 'stage-chip')} style={{ background: isSpecial ? s.color : undefined }}>{s.name}</span>
+                    <span className={clsx('truncate rounded-md px-1.5', isSpecial && 'stage-chip')} style={{ background: isSpecial ? s.color : undefined }}>{s.name}</span>
                     {isSpecial && (
                       <button className="text-xs text-red-500" title="Убрать особые права" onClick={() => { const n = { ...stageRights }; delete n[String(id)]; onStageChange(n); }}>×</button>
                     )}
                   </div>
                 </td>
-                <td className="border-l" />
+                <td className="border-l border-amo-border" />
                 {(['view', 'edit', 'delete'] as const).map((k) => (
-                  <td key={k} className="border-l py-2">
+                  <td key={k} className="border-l border-amo-border py-2">
                     <Slider two value={sr(id)[k] ? 'all' : 'none'} onChange={(v) => setSr(id, k, v === 'all')} />
                   </td>
                 ))}
-                <td className="border-l" />
-                <td className="px-3 text-[11px] text-amo-muted">Запрещено<br />Разрешено</td>
+                <td className="border-l border-amo-border" />
+                {legend2}
               </tr>
             );
           })}
@@ -171,14 +199,29 @@ export function RightsEditor({
           </div>
         )}
       </div>
-      <div className="grid gap-2 border-t p-4 md:grid-cols-2">
-        {EXTRA_RIGHTS.map(([k, l]) => (
-          <label key={k} className={clsx('flex items-center gap-2 text-sm')}>
-            <input type="checkbox" checked={extra[k] ?? (k === 'mail' || k === 'files' || k.startsWith('bulk_'))} onChange={(e) => onChange({ ...rights, extra: { ...extra, [k]: e.target.checked } as any })} />
-            {l}
+    </div>
+    {/* Доступ */}
+    <div className="overflow-hidden rounded-xl border border-amo-border bg-white">
+      {ACCESS_RIGHTS.map(([k, l, hint]) => (
+        <label key={k} className="flex cursor-pointer items-center gap-3 border-b border-amo-border px-4 py-3 text-sm transition last:border-b-0 hover:bg-gray-50">
+          <input type="checkbox" className="h-4 w-4 accent-amo-blue" checked={extra[k] ?? (k === 'mail' || k === 'files')} onChange={(e) => onChange({ ...rights, extra: { ...extra, [k]: e.target.checked } as any })} />
+          <span>{l}</span>
+          {hint && <span className="text-amo-muted">({hint})</span>}
+        </label>
+      ))}
+    </div>
+    {/* Массовые действия — әр бөлім үшін (amo-дағыдай) */}
+    <div className="overflow-hidden rounded-xl border border-amo-border bg-white">
+      <div className="border-b border-amo-border px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-amo-muted">Массовые действия</div>
+      <div className="grid sm:grid-cols-2">
+        {BULK_RIGHTS.map(([k, l]) => (
+          <label key={k} className="flex cursor-pointer items-center gap-3 border-b border-amo-border px-4 py-2.5 text-sm transition hover:bg-gray-50">
+            <input type="checkbox" className="h-4 w-4 accent-amo-blue" checked={extra[k] ?? true} onChange={(e) => onChange({ ...rights, extra: { ...extra, [k]: e.target.checked } as any })} />
+            Доступ к массовому действию «{l}»
           </label>
         ))}
       </div>
+    </div>
     </div>
   );
 }
