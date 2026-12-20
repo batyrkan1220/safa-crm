@@ -51,7 +51,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const [newOpen, setNewOpen] = useState(false);
   const [pipeMenu, setPipeMenu] = useState(false);
 
-  const visibleStages = stages.filter((s) => s.kind === 'open' || (s.kind === 'unsorted' && !!pipeline?.unsorted_enabled && (stats[s.id]?.cnt ?? 0) > 0));
+  // Канбанда барлық этап: ашықтар, сосын «Успешно реализовано» және «Закрыто и не реализовано»
+  const visibleStages = stages.filter((s) => s.kind === 'open' || s.kind === 'won' || s.kind === 'lost' || (s.kind === 'unsorted' && !!pipeline?.unsorted_enabled && (stats[s.id]?.cnt ?? 0) > 0));
   const ctx = { meId: refs.me.id, stages: refs.stages };
 
   const loadStage = useCallback(
@@ -82,12 +83,15 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     const my = ++kSeq.current;
     const supabase = sb();
     const empty = isFilterEmpty(filter) && (filter.preset === 'open' || !filter.preset);
-    const targets = stages.filter((s) => s.kind === 'open' || s.kind === 'unsorted');
+    const targets = stages.filter((s) => s.kind === 'open' || s.kind === 'unsorted' || s.kind === 'won' || s.kind === 'lost');
+    const closed = stages.filter((s) => s.kind === 'won' || s.kind === 'lost');
     if (empty) {
       // Жылдам жол: бүкіл канбан + санауыштар — 2 параллель сұраныс
-      const [board, st] = await Promise.all([
+      // kanban_board тек ашық этаптарды береді — жабық екеуі бөлек жүктеледі
+      const [board, st, closedRes] = await Promise.all([
         supabase.rpc('kanban_board', { p_pipeline: pipelineId, p_limit: PAGE }),
         supabase.rpc('stage_stats', { p_pipeline: pipelineId }),
+        Promise.all(closed.map((s) => loadStage(s, 0))),
       ]);
       const stt: Record<number, { cnt: number; total: number }> = {};
       (st.data ?? []).forEach((r: any) => (stt[r.stage_id] = { cnt: Number(r.cnt), total: Number(r.total) }));
@@ -95,6 +99,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
         const next: Record<number, Row[]> = {};
         targets.forEach((s) => (next[s.id] = []));
         for (const r of (board.data ?? []) as Row[]) (next[r.stage_id] ??= []).push(r);
+        closed.forEach((s, i) => (next[s.id] = closedRes[i].rows));
         if (my !== kSeq.current) return;
         setCols(next);
         setStats(stt);
