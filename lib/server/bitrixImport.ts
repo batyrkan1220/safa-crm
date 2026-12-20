@@ -412,7 +412,9 @@ async function listStep(c: Ctx, key: string, method: string, params: Dict, handl
   const cur = c.job.state.cursor ?? (c.job.state.cursor = {});
   while (timeLeft(c, 15000)) {
     const from = Number(cur[key] ?? 0);
-    const { rows, next } = await c.b.listPages(method, params, from, 20, pick);
+    // Ауыр қадамдарда (дела, комментарии) бір айналымда аз бет: әр 100 жазбадан кейін прогресс сақталады
+    const pages = key === 'activities' || key === 'comments' ? 2 : 20;
+    const { rows, next } = await c.b.listPages(method, params, from, pages, pick);
     if (rows.length) await handle(rows);
     cur[key] = next ?? from + rows.length;
     await c.save();
@@ -917,10 +919,13 @@ async function stepVerify(c: Ctx) {
 
 // ───────────────────────── Іске қосу ─────────────────────────
 
+/** Құлыптың қоры: бір бөлікті өңдеу ұзаққа созылса да, құлып ешқашан мерзімінен бұрын босамайды */
+const LOCK_MS = 180000;
+
 export async function runImport(jobId: number, budgetMs = 40000) {
   const root = sbAdmin();
   // Бір уақытта бір ғана өңдеуші (PATCH+фильтр жаңартылған жолды қайтармайды — сондықтан RPC)
-  const { data: locked } = await root.rpc('import_lock', { p_id: jobId, p_seconds: Math.ceil(budgetMs / 1000) + 30 });
+  const { data: locked } = await root.rpc('import_lock', { p_id: jobId, p_seconds: Math.ceil((budgetMs + LOCK_MS) / 1000) });
   const job = locked?.[0] as (Job & { tenant_id: number }) | undefined;
   if (!job) return null;
   // Барлық жазу — тек осы импорттың компаниясында
@@ -945,7 +950,11 @@ export async function runImport(jobId: number, budgetMs = 40000) {
       await admin.from('import_errors').insert({ job_id: jobId, entity, ext_id: ext, message: msg.slice(0, 1000) });
     },
     save: async () => {
-      await admin.from('import_jobs').update({ step: job.step, state: job.state, totals: job.totals, done: job.done, log: job.log, errors_count: job.errors_count, updated_at: new Date().toISOString() }).eq('id', jobId);
+      // Құлыпты ұзарту (heartbeat): ұзақ бөлік өңделіп жатқанда екінші өңдеуші (cron/бет) сол деректерді қатар өңдемеуі үшін
+      await admin.from('import_jobs').update({
+        step: job.step, state: job.state, totals: job.totals, done: job.done, log: job.log, errors_count: job.errors_count,
+        updated_at: new Date().toISOString(), locked_until: new Date(Date.now() + LOCK_MS).toISOString(),
+      }).eq('id', jobId);
     },
   };
   const RUN: Record<Step, (c: Ctx) => Promise<boolean>> = {
