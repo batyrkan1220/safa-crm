@@ -63,24 +63,32 @@ export function Feed({
         : entity === 'contact'
           ? supabase.from('conversations').select('*').eq('contact_id', entityId)
           : Promise.resolve({ data: [] });
-    const [notes, events, conv, calls] = await Promise.all([
-      supabase.from('notes').select('*').eq('entity', entity).eq('entity_id', entityId).is('deleted_at', null).order('created_at'),
-      supabase.from('events').select('*').eq('entity', entity).eq('entity_id', entityId).neq('type', 'note_added').order('created_at').limit(500),
+    // Бәрі ПАРАЛЛЕЛЬ, бір айналымда: хабарламалар беседаның id-ін күтпей, беседа арқылы (inner join) бірден сұралады.
+    // Ұзақ тарихтан тек соңғылары (жаңадан ескіге алып, кері аударамыз) — үлкен сделкада да жылдам ашылады.
+    const msgQ =
+      entity === 'company'
+        ? Promise.resolve({ data: [] })
+        : supabase
+            .from('messages')
+            .select('*, cv:conversations!inner(lead_id, contact_id)')
+            .eq(entity === 'lead' ? 'cv.lead_id' : 'cv.contact_id', entityId)
+            .order('created_at', { ascending: false })
+            .limit(400);
+    const [notes, events, conv, calls, msgRes] = await Promise.all([
+      supabase.from('notes').select('*').eq('entity', entity).eq('entity_id', entityId).is('deleted_at', null).order('created_at', { ascending: false }).limit(300),
+      supabase.from('events').select('*').eq('entity', entity).eq('entity_id', entityId).neq('type', 'note_added').order('created_at', { ascending: false }).limit(300),
       convQ,
       entity === 'company'
         ? Promise.resolve({ data: [] })
-        : supabase.from('calls').select('*').eq(entity === 'lead' ? 'lead_id' : 'contact_id', entityId).order('created_at'),
+        : supabase.from('calls').select('*').eq(entity === 'lead' ? 'lead_id' : 'contact_id', entityId).order('created_at', { ascending: false }).limit(200),
+      msgQ,
     ]);
     const cs: Conversation[] = (conv as any).data ?? [];
     setConvs(cs);
     // Чат таңдалып тұрады, бірақ ашылғанда әрқашан «Примечание» — менеджер қажет болса «Чат»-ты өзі таңдайды
     if (cs.length && !convId) setConvId(preferConvId && cs.some((c) => c.id === preferConvId) ? preferConvId : cs[0].id);
     if (!cs.length && defaultMode === 'chat') setMode('note');
-    let msgs: Message[] = [];
-    if (cs.length) {
-      const { data } = await supabase.from('messages').select('*').in('conversation_id', cs.map((c) => c.id)).order('created_at').limit(1000);
-      msgs = data ?? [];
-    }
+    const msgs: Message[] = (((msgRes as any).data ?? []) as any[]).map(({ cv: _cv, ...m }) => m as Message); // eslint-disable-line @typescript-eslint/no-unused-vars
     const all: Item[] = [
       ...(notes.data ?? []).map((n: Note) => ({ kind: 'note' as const, at: n.created_at, data: n })),
       ...(events.data ?? [])

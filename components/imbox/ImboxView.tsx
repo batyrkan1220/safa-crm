@@ -4,7 +4,8 @@ import { kickBots } from '@/lib/bots/kick';
 import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { cacheGet, cacheSet } from '@/lib/viewCache';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { MessengerIcon } from '../MessengerIcon';
@@ -122,6 +123,19 @@ export function ImboxView() {
   const listNow = useRef<Conv[]>([]);
   // Сүзгі не іздеу өзгерсе — белгілеу тазаланады
   useEffect(() => { setPicked(new Set()); setAllSel(false); anchor.current = null; keep.current = new Set(); }, [filter, search]);
+  // Кэш: чаттар беті ашылғанда соңғы тізім бірден (экранға шықпай тұрып) көрінеді, сосын үнсіз жаңарады
+  const cKey = `imbox:${refs.tenant.id}:${refs.me.id}`;
+  useLayoutEffect(() => {
+    const c = cacheGet<{ rows: Conv[]; total: number; waiting: number }>(cKey);
+    if (!c?.rows?.length) return;
+    setList(c.rows);
+    listNow.current = c.rows;
+    setTotal(c.total);
+    setWaiting(c.waiting);
+    setLoading(false);
+    setSel((s) => s ?? (window.innerWidth < 768 ? null : c.rows.find((r) => r.id === Number(new URLSearchParams(window.location.search).get('c'))) ?? c.rows[0] ?? null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [now, setNow] = useState(() => Date.now());
   const fRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -202,19 +216,22 @@ export function ImboxView() {
 
   const load = useCallback(async () => {
     const my = ++seq.current;
+    const isDefault = !search && JSON.stringify(filter) === JSON.stringify(EMPTY_F) && limit === PAGE;
     const supabase = sb();
     let qb = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
-    qb = (await applyF(qb)).qb;
-    const [{ data: fv }, { count: wcount }] = await Promise.all([
+    // Барлық сұраныс ПАРАЛЛЕЛЬ — бір айналымда (бұрын екі кезекпен жүретін)
+    const [{ qb: q1 }, { qb: q2 }] = await Promise.all([
+      applyF(qb),
+      applyF(supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true)),
+    ]);
+    qb = filter.sort === 'unanswered' ? q1.order('needs_reply', { ascending: false }).order('last_message_at', { ascending: false }) : q1.order('last_message_at', { ascending: false, nullsFirst: false });
+    const [{ data: fv }, { count: wcount }, { data, count }, { count: wf }] = await Promise.all([
       supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id),
       supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true),
+      qb.limit(limit),
+      q2,
     ]);
     const favIds = (fv ?? []).map((r: any) => r.conversation_id);
-    qb = filter.sort === 'unanswered' ? qb.order('needs_reply', { ascending: false }).order('last_message_at', { ascending: false }) : qb.order('last_message_at', { ascending: false, nullsFirst: false });
-    const [{ data, count }, { count: wf }] = await Promise.all([
-      qb.limit(limit),
-      (await applyF(supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true))).qb,
-    ]);
     if (my !== seq.current) return; // ескі жауап — жаңасын бұзбасын
     let rows: Conv[] = data ?? [];
     // Оқылды деп белгіленген чаттар тізімнен жоғалмасын (орнында қалады)
@@ -231,6 +248,7 @@ export function ImboxView() {
     setList(rows);
     listNow.current = rows;
     setTotal(count ?? 0);
+    if (isDefault) cacheSet(cKey, { rows: rows.slice(0, 60), total: count ?? 0, waiting: wcount ?? 0 });
     setWaitingInFilter(wf ?? 0);
     setLoading(false);
     setSel((s) => {
@@ -242,7 +260,7 @@ export function ImboxView() {
       if (s) return rows.find((r) => r.id === s.id) ?? s;
       return typeof window !== 'undefined' && window.innerWidth < 768 ? null : rows[0] ?? null;
     });
-  }, [filter, limit, refs.me.id, applyF]);
+  }, [filter, limit, refs.me.id, applyF, search, cKey]);
 
   // Жиі келетін хабарларда тізімді бір рет қана жаңарту
   const reloadT = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -259,18 +277,16 @@ export function ImboxView() {
 
   useEffect(() => {
     sb().from('channels').select('id, kind, name, is_active, pipeline_id').then(({ data }: any) => setChannels(data ?? []));
-    // Каналдар сүзгісі: әр Wazzup нөмірі жеке (беседалардағы channel_label бойынша)
-    sb()
-      .from('conversations')
-      .select('channel_id, channel_label, messenger')
-      .not('channel_label', 'is', null)
-      .order('last_message_at', { ascending: false })
-      .limit(5000)
-      .then(({ data }: any) => {
-        const m = new Map<string, { label: string; messenger: string | null; channel_id: number }>();
-        (data ?? []).forEach((r: any) => !m.has(r.channel_label) && m.set(r.channel_label, { label: r.channel_label, messenger: r.messenger, channel_id: r.channel_id }));
-        setLabels([...m.values()]);
-      });
+    // Каналдар сүзгісі: әр Wazzup нөмірі жеке — базада топталған қысқа тізім (бұрын 5000 беседа жүктелетін)
+    sb().rpc('imbox_labels').then(({ data, error }: any) => {
+      if (!error) return setLabels(data ?? []);
+      sb().from('conversations').select('channel_id, channel_label, messenger').not('channel_label', 'is', null).order('last_message_at', { ascending: false }).limit(2000)
+        .then(({ data: d }: any) => {
+          const m = new Map<string, { label: string; messenger: string | null; channel_id: number }>();
+          (d ?? []).forEach((x: any) => !m.has(x.channel_label) && m.set(x.channel_label, { label: x.channel_label, messenger: x.messenger, channel_id: x.channel_id }));
+          setLabels([...m.values()]);
+        });
+    });
   }, []);
 
   // Жаңа хабар / беседа өзгерісі → тізімді жаңарту + дыбыс
