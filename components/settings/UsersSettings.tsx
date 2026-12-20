@@ -40,6 +40,7 @@ export function UsersSettings() {
   const [fTo, setFTo] = useState('');
   const [sel, setSel] = useState<string[]>([]);
   const [panel, setPanel] = useState(false);
+  const [transfer, setTransfer] = useState<{ ids: string[]; owned: Record<string, Owned>; then: () => void } | null>(null);
   const [edit, setEdit] = useState<any>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [rolesOpen, setRolesOpen] = useState(false);
@@ -88,6 +89,15 @@ export function UsersSettings() {
     toast(`${label}: ${ids.length} польз.`);
     setSel([]);
     reload();
+  }
+  async function bulkDeactivate() {
+    const ids = sel.filter((id) => id !== refs.me.id && users.find((u) => u.id === id)?.is_active);
+    if (!ids.length) return toast('Нет активных пользователей для деактивации', true);
+    const owned: Record<string, Owned> = {};
+    await Promise.all(ids.map(async (id) => (owned[id] = await ownedOf(id))));
+    const run = () => bulk({ is_active: false, deactivated_at: new Date().toISOString() }, 'Деактивированы');
+    if (ids.some((id) => ownedTotal(owned[id]))) return setTransfer({ ids: ids.filter((id) => ownedTotal(owned[id])), owned, then: run });
+    if (await amoConfirm(`Деактивировать ${ids.length} польз.? Они не смогут войти в CRM.`)) run();
   }
   function bulkRole(roleIdV: number) {
     const role = roles.find((x) => x.id === roleIdV);
@@ -172,7 +182,7 @@ export function UsersSettings() {
                       {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </select>
                     <Button onClick={() => bulk({ is_active: true, deactivated_at: null }, 'Активированы')}>Активировать</Button>
-                    <Button variant="danger" onClick={async () => { if (await amoConfirm(`Деактивировать ${sel.length} польз.? Они не смогут войти в CRM.`)) bulk({ is_active: false, deactivated_at: new Date().toISOString() }, 'Деактивированы'); }}>Деактивировать</Button>
+                    <Button variant="danger" onClick={() => bulkDeactivate()}>Деактивировать</Button>
                   </div>
                 </th>
               </tr>
@@ -229,7 +239,8 @@ export function UsersSettings() {
         </div>
       </div>
 
-      <UserPanel user={edit} onClose={() => setEdit(null)} groups={groups} roles={roles} onSaved={() => { setEdit(null); reload(); }} toast={toast} />
+      <UserPanel user={edit} users={users} onClose={() => setEdit(null)} groups={groups} roles={roles} onSaved={() => { setEdit(null); reload(); }} toast={toast} />
+      <TransferModal users={users} from={transfer} onClose={() => setTransfer(null)} onDone={() => { const t = transfer; setTransfer(null); t?.then(); }} />
 
       <GroupsModal open={groupsOpen} onClose={() => setGroupsOpen(false)} groups={groups} users={users} onChanged={reload} />
 
@@ -253,11 +264,12 @@ function Dots({ rights, ent }: { rights: any; ent: string }) {
 }
 
 /** Пайдаланушы карточкасы — оң жақтан шығатын панель (amo-дағыдай) */
-function UserPanel({ user, onClose, groups, roles, onSaved, toast }: { user: any; onClose: () => void; groups: UserGroup[]; roles: RoleDef[]; onSaved: () => void; toast: (t: string, e?: boolean) => void }) {
+function UserPanel({ user, users, onClose, groups, roles, onSaved, toast }: { user: any; users: Profile[]; onClose: () => void; groups: UserGroup[]; roles: RoleDef[]; onSaved: () => void; toast: (t: string, e?: boolean) => void }) {
   const [u, setU] = useState<any>(null);
   const [roleId, setRoleId] = useState<number | null>(null);
   const [rights, setRights] = useState<Rights>(defaultRights());
   const [stageRights, setStageRights] = useState<StageRights>({});
+  const [transfer, setTransfer] = useState<{ ids: string[]; owned: Record<string, Owned> } | null>(null);
   useEffect(() => {
     if (!user) return setU(null);
     setU({ ...user });
@@ -291,7 +303,12 @@ function UserPanel({ user, onClose, groups, roles, onSaved, toast }: { user: any
     toast(`Роль «${name}» сохранена`);
   }
 
-  async function save() {
+  async function save(skipCheck = false) {
+    // Белсенді пайдаланушыны сөндіру: алдымен оның деректерін басқаға беру керек
+    if (!skipCheck && u.id && user?.is_active && !u.is_active) {
+      const o = await ownedOf(u.id);
+      if (ownedTotal(o)) return setTransfer({ ids: [u.id], owned: { [u.id]: o } });
+    }
     const isAdm = !!role?.is_admin;
     const enumRole = isAdm ? 'admin' : Object.values(rights ?? {}).some((x: any) => x?.view === 'group') ? 'rop' : 'manager';
     const body: any = {
@@ -327,8 +344,9 @@ function UserPanel({ user, onClose, groups, roles, onSaved, toast }: { user: any
         <div className="sticky top-0 z-20 flex h-16 items-center justify-end gap-3 border-b border-amo-border bg-white px-6">
           <div className="mr-auto truncate text-[16px] font-semibold">{u.id ? u.full_name : 'Новый пользователь'}</div>
           <Button variant="ghost" onClick={onClose}>Отменить</Button>
-          <Button variant="primary" onClick={save}>Сохранить</Button>
+          <Button variant="primary" onClick={() => save()}>Сохранить</Button>
         </div>
+        <TransferModal users={users} from={transfer} onClose={() => setTransfer(null)} onDone={() => { setTransfer(null); save(true); }} />
         <div className="space-y-6 p-8">
           <div className="flex gap-8 rounded-xl border border-amo-border bg-white p-6">
             <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-full bg-amo-blue/[0.12] text-4xl font-semibold text-amo-blue">
@@ -379,8 +397,12 @@ function GroupsModal({ open, onClose, groups, users, onChanged }: { open: boolea
   const [removed, setRemoved] = useState<number[]>([]);
   const [newName, setNewName] = useState('');
   const [err, setErr] = useState('');
+  /** Ішінде адам бар топты өшіру: алдымен оларды басқа топқа ауыстыру */
+  const [moving, setMoving] = useState<{ g: UserGroup; n: number } | null>(null);
+  const [moveTo, setMoveTo] = useState<string>('');
   useEffect(() => {
     if (open) {
+      setMoving(null);
       setDraft(groups.map((g) => ({ ...g })));
       setRemoved([]);
       setNewName('');
@@ -389,13 +411,16 @@ function GroupsModal({ open, onClose, groups, users, onChanged }: { open: boolea
   }, [open, groups]);
   function del(g: UserGroup) {
     const n = users.filter((u) => u.group_id === g.id).length;
-    if (n) return setErr(`В группе «${g.name}» ${n} польз. — сначала перенесите их в другую группу`);
+    if (n) { setErr(''); setMoveTo(''); return setMoving({ g, n }); }
     setRemoved([...removed, g.id]);
     setDraft(draft.filter((x) => x.id !== g.id));
   }
   async function save() {
     const supabase = sb();
-    for (const id of removed) await supabase.from('user_groups').delete().eq('id', id);
+    for (const id of removed) {
+      const { error } = await supabase.from('user_groups').delete().eq('id', id);
+      if (error) return setErr(error.message);
+    }
     for (const [i, g] of draft.entries()) await supabase.from('user_groups').update({ name: g.name, sort: i }).eq('id', g.id);
     if (newName.trim()) await supabase.from('user_groups').insert({ name: newName.trim(), sort: draft.length });
     onClose();
@@ -415,6 +440,26 @@ function GroupsModal({ open, onClose, groups, users, onChanged }: { open: boolea
           <span className="w-5" />
         </div>
       </div>
+      {moving && (
+        <div className="mt-4 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+          <div>В группе «{moving.g.name}» <b>{moving.n}</b> польз. Перед удалением переведите их в другую группу:</div>
+          <select className="h-9 w-full rounded-lg border border-amo-border bg-white px-2.5 text-sm" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+            <option value="">Выберите группу…</option>
+            {draft.filter((x) => x.id !== moving.g.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+          <div className="flex gap-2">
+            <Button variant="danger" disabled={!moveTo} onClick={async () => {
+              const { error } = await sb().from('profiles').update({ group_id: Number(moveTo) }).eq('group_id', moving.g.id);
+              if (error) return setErr(error.message);
+              setRemoved([...removed, moving.g.id]);
+              setDraft(draft.filter((x) => x.id !== moving.g.id));
+              setMoving(null);
+              onChanged();
+            }}>Перевести и удалить</Button>
+            <Button variant="ghost" onClick={() => setMoving(null)}>Отмена</Button>
+          </div>
+        </div>
+      )}
       {err && <div className="mt-2 text-sm text-red-600">{err}</div>}
       <div className="mt-5 flex gap-2">
         <Button onClick={save}>Сохранить</Button>
@@ -451,6 +496,62 @@ function RolesModal({ open, onClose, roles, users, onChanged }: { open: boolean;
         ))}
       </div>
       {err && <div className="mt-2 text-sm text-red-600">{err}</div>}
+    </Modal>
+  );
+}
+
+type Owned = { leads: number; contacts: number; companies: number; tasks: number };
+const ownedTotal = (o?: Owned | null) => (o ? o.leads + o.contacts + o.companies + o.tasks : 0);
+async function ownedOf(id: string): Promise<Owned> {
+  const { data } = await sb().rpc('user_owned_counts', { p_user: id });
+  return (data ?? { leads: 0, contacts: 0, companies: 0, tasks: 0 }) as Owned;
+}
+
+/** amo-дағыдай: менеджерді деактивациялау алдында оның сделкаларын/контактілерін/компанияларын/тапсырмаларын басқаға беру */
+function TransferModal({ users, from, onClose, onDone }: { users: Profile[]; from: { ids: string[]; owned: Record<string, Owned> } | null; onClose: () => void; onDone: () => void }) {
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { setTo(''); setErr(''); }, [from]);
+  if (!from) return null;
+  const sum = (k: keyof Owned) => from.ids.reduce((a, id) => a + (from.owned[id]?.[k] ?? 0), 0);
+  const names = from.ids.map((id) => users.find((u) => u.id === id)?.full_name).filter(Boolean).join(', ');
+  async function go() {
+    if (!to) return;
+    setBusy(true);
+    setErr('');
+    for (const id of from!.ids) {
+      if (!ownedTotal(from!.owned[id])) continue;
+      const { error } = await sb().rpc('transfer_user_data', { p_from: id, p_to: to });
+      if (error) { setErr(error.message); setBusy(false); return; }
+    }
+    setBusy(false);
+    onDone();
+  }
+  return (
+    <Modal open onClose={onClose} title="Передача данных сотрудника" width={500}>
+      <div className="space-y-4 text-sm">
+        <p>
+          За <b>{names}</b> закреплены данные. Пользователя нельзя деактивировать, пока они не переданы другому сотруднику.
+        </p>
+        <div className="grid grid-cols-4 gap-2 text-center">
+          {([['leads', 'Сделки'], ['contacts', 'Контакты'], ['companies', 'Компании'], ['tasks', 'Задачи']] as const).map(([k, l]) => (
+            <div key={k} className="rounded-lg border border-amo-border py-2">
+              <div className="text-lg font-semibold tabular-nums">{sum(k)}</div>
+              <div className="text-[12px] text-amo-muted">{l}</div>
+            </div>
+          ))}
+        </div>
+        <div>
+          <div className="mb-1.5 text-[12.5px] font-medium text-amo-muted">Кому передать</div>
+          <Select value={to} onChange={(e) => setTo(e.target.value)} placeholder="Выберите сотрудника…" options={users.filter((u) => u.is_active && !from.ids.includes(u.id)).map((u) => [u.id, u.full_name])} />
+        </div>
+        {err && <div className="text-red-600">{err}</div>}
+        <div className="flex gap-2">
+          <Button variant="primary" disabled={!to || busy} onClick={go}>{busy ? 'Передаём…' : 'Передать и деактивировать'}</Button>
+          <Button variant="ghost" onClick={onClose}>Отмена</Button>
+        </div>
+      </div>
     </Modal>
   );
 }

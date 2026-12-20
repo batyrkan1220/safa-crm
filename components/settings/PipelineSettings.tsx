@@ -471,6 +471,10 @@ export function PipelinesMenu({ currentId, onClose, onRenamed, hrefFor, classNam
   const router = useRouter();
   const [editing, setEditing] = useState<number | null>(null);
   const [name, setName] = useState('');
+  /** Сделкасы бар воронканы өшіру: алдымен сделкаларды басқа воронканың этапына көшіру */
+  const [delPipe, setDelPipe] = useState<{ id: number; name: string; count: number } | null>(null);
+  const [toStage, setToStage] = useState<number | null>(null);
+  const [delErr, setDelErr] = useState('');
   async function rename(id: number) {
     const n = name.trim();
     if (!n) return;
@@ -485,16 +489,57 @@ export function PipelinesMenu({ currentId, onClose, onRenamed, hrefFor, classNam
     router.refresh();
   }
   async function remove(id: number) {
-    const { count } = await sb().from('leads').select('id', { count: 'exact', head: true }).eq('pipeline_id', id).is('deleted_at', null);
-    if (count) return alert(`В воронке ${count} сделок. Перенесите их или отправьте воронку в архив.`);
+    // Себеттегі сделкаларды да санаймыз — олар да воронкаға байланысқан
+    const { count } = await sb().from('leads').select('id', { count: 'exact', head: true }).eq('pipeline_id', id);
+    if (count) {
+      const other = refs.pipelines.find((p) => p.id !== id);
+      setDelErr('');
+      setToStage(other ? refs.stagesOf(other.id).find((x) => x.kind === 'open')?.id ?? null : null);
+      setDelPipe({ id, name: refs.pipeline(id)?.name ?? '', count });
+      return;
+    }
     if (!(await amoConfirm('Удалить воронку?'))) return;
     await ok(sb().from('pipelines').delete().eq('id', id));
     setEditing(null);
     if (id === currentId) router.push('/settings/pipelines');
     router.refresh();
   }
+  async function moveAndDelete() {
+    if (!delPipe || !toStage) return;
+    setDelErr('');
+    const mv = await sb().rpc('move_pipeline_leads', { p_from: delPipe.id, p_to_stage: toStage });
+    if (mv.error) return setDelErr(mv.error.message);
+    const del = await sb().from('pipelines').delete().eq('id', delPipe.id);
+    if (del.error) return setDelErr(del.error.message);
+    const id = delPipe.id;
+    setDelPipe(null);
+    setEditing(null);
+    if (id === currentId) router.push('/settings/pipelines');
+    router.refresh();
+  }
   return (
-    <div className={clsx('absolute left-0 z-50 w-[300px] rounded border border-amo-border bg-white py-2 shadow-xl', className ?? 'top-16')} onClick={(e) => e.stopPropagation()}>
+    <div className={clsx('absolute left-0 z-50 w-[300px] rounded-xl border border-amo-border bg-white py-2 shadow-xl', className ?? 'top-16')} onClick={(e) => e.stopPropagation()}>
+      <Modal open={!!delPipe} onClose={() => setDelPipe(null)} title="Удаление воронки" width={480}>
+        {delPipe && (
+          <div className="space-y-4 text-sm">
+            <p>В воронке «{delPipe.name}» <b>{delPipe.count}</b> сделок. Удалить воронку можно только после переноса сделок. Выберите, куда их перенести:</p>
+            <select className="h-9 w-full rounded-lg border border-amo-border bg-white px-2.5 text-sm" value={toStage ?? ''} onChange={(e) => setToStage(Number(e.target.value) || null)}>
+              <option value="">Выберите этап…</option>
+              {refs.pipelines.filter((p) => p.id !== delPipe.id).map((p) => (
+                <optgroup key={p.id} label={p.name}>
+                  {refs.stagesOf(p.id).filter((x) => x.kind !== 'unsorted').map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            {delErr && <div className="text-red-600">{delErr}</div>}
+            <div className="flex gap-2">
+              <Button variant="danger" disabled={!toStage} onClick={moveAndDelete}>Перенести и удалить</Button>
+              <Button variant="ghost" onClick={() => setDelPipe(null)}>Отмена</Button>
+            </div>
+            <p className="text-xs text-amo-muted">Или отправьте воронку в архив (🗄) — сделки останутся на месте.</p>
+          </div>
+        )}
+      </Modal>
       <div className="flex items-center justify-between px-5 py-2 text-xs font-bold uppercase text-amo-muted">
         Сделки <button onClick={onClose}>×</button>
       </div>
