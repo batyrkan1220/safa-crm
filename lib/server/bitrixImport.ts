@@ -119,6 +119,20 @@ async function upsert(c: Ctx, entity: string, table: string, rows: Dict[], updat
   return out;
 }
 
+/**
+ * Ескертпелерді (дела, комментарий) бір сұраныспен жазу — әр жолға жеке субтранзакциясыз, бірнеше есе жылдам.
+ * Қате болса — ескі, жолма-жол жолға (upsert) қайтамыз.
+ */
+async function bulkNotes(c: Ctx, entity: string, rows: Dict[]): Promise<Dict<string>> {
+  const out: Dict<string> = {};
+  for (const part of chunks(rows, 100)) {
+    const { data, error } = await c.admin.rpc('import_notes_bulk', { p_tenant: c.admin.tenantId, p_source: SRC, p_entity: entity, p_rows: part });
+    if (error) Object.assign(out, await upsert(c, entity, 'notes', part, false));
+    else for (const [k, v] of Object.entries((data ?? {}) as Dict)) out[k] = String(v);
+  }
+  return out;
+}
+
 /** Өте ұзын мәтінді қысқарту (Битрикс хаттарында HTML-ден мегабайттық мәтін болуы мүмкін) */
 const MAX_TEXT = 20000;
 const cap = (t: string) => (t.length > MAX_TEXT ? t.slice(0, MAX_TEXT) + '\n…(текст сокращён при импорте)' : t);
@@ -625,7 +639,7 @@ async function stepComments(c: Ctx) {
         created_at: iso(r.CREATED) ?? new Date().toISOString(),
       };
     });
-    if (notes.length) await upsert(c, 'comment', 'notes', notes);
+    if (notes.length) await bulkNotes(c, 'comment', notes);
     await c.save();
   }
   return false;
@@ -693,7 +707,7 @@ async function importActivities(c: Ctx, rows: any[]) {
       });
     }
   }
-  const a = notes.length ? await upsert(c, 'activity', 'notes', notes) : {};
+  const a = notes.length ? await bulkNotes(c, 'activity', notes) : {};
   const t = tasks.length ? await upsert(c, 'activity', 'tasks', tasks) : {};
   await mapSet(c.admin, 'activity', skips);
   await mapSet(c.admin, 'ol_session', sessions);
