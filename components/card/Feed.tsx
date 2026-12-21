@@ -51,6 +51,8 @@ export function Feed({
     if (arr.length) { setFiles((x) => [...x, ...arr]); setMode('note'); }
   };
   const [convId, setConvId] = useState<number | null>(null);
+  const convIdRef = useRef<number | null>(null);
+  convIdRef.current = convId;
   const [busy, setBusy] = useState(false);
   const [templates, setTemplates] = useState<{ id: number; name: string; body: string }[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
@@ -68,12 +70,16 @@ export function Feed({
     const msgQ =
       entity === 'company'
         ? Promise.resolve({ data: [] })
-        : supabase
-            .from('messages')
-            .select('*, cv:conversations!inner(lead_id, contact_id)')
-            .eq(entity === 'lead' ? 'cv.lead_id' : 'cv.contact_id', entityId)
-            .order('created_at', { ascending: false })
-            .limit(400);
+        : supabase.rpc('feed_messages', { p_entity: entity, p_id: entityId, p_limit: 400 }).then((r: any) =>
+            r.error
+              ? supabase
+                  .from('messages')
+                  .select('*, cv:conversations!inner(lead_id, contact_id)')
+                  .eq(entity === 'lead' ? 'cv.lead_id' : 'cv.contact_id', entityId)
+                  .order('created_at', { ascending: false })
+                  .limit(400)
+              : r,
+          );
     const [notes, events, conv, calls, msgRes] = await Promise.all([
       supabase.from('notes').select('*').eq('entity', entity).eq('entity_id', entityId).is('deleted_at', null).order('created_at', { ascending: false }).limit(300),
       supabase.from('events').select('*').eq('entity', entity).eq('entity_id', entityId).neq('type', 'note_added').order('created_at', { ascending: false }).limit(300),
@@ -86,7 +92,7 @@ export function Feed({
     const cs: Conversation[] = (conv as any).data ?? [];
     setConvs(cs);
     // Чат таңдалып тұрады, бірақ ашылғанда әрқашан «Примечание» — менеджер қажет болса «Чат»-ты өзі таңдайды
-    if (cs.length && !convId) setConvId(preferConvId && cs.some((c) => c.id === preferConvId) ? preferConvId : cs[0].id);
+    if (cs.length && !cs.some((c) => c.id === convIdRef.current)) setConvId(preferConvId && cs.some((c) => c.id === preferConvId) ? preferConvId : cs[0].id);
     if (!cs.length && defaultMode === 'chat') setMode('note');
     const msgs: Message[] = (((msgRes as any).data ?? []) as any[]).map(({ cv: _cv, ...m }) => m as Message); // eslint-disable-line @typescript-eslint/no-unused-vars
     const all: Item[] = [
@@ -100,7 +106,7 @@ export function Feed({
     setItems(all);
     setTimeout(() => bottom.current?.scrollIntoView(), 50);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entity, entityId, convId]);
+  }, [entity, entityId]);
 
   // Чаттар бетінде: ашылғанда курсор бірден жазу өрісінде (тек компьютерде)
   useEffect(() => {
