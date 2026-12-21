@@ -286,7 +286,13 @@ async function stepUsers(c: Ctx) {
     const email = String(u.EMAIL ?? '').trim().toLowerCase() || `b24-user-${id}@import.local`;
     let pid = known[id] ?? (byEmail.get(email) as any)?.id;
     if (!pid) {
-      const { data, error } = await c.admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: names[id] }, app_metadata: { tenant_id: c.admin.tenantId, role: heads.has(id) ? 'rop' : 'manager' } });
+      const meta = { email_confirm: true, user_metadata: { full_name: names[id], real_email: email }, app_metadata: { tenant_id: c.admin.tenantId, role: heads.has(id) ? 'rop' : 'manager' } };
+      let res = await c.admin.auth.admin.createUser({ email, ...meta });
+      // Email басқа компанияда тіркелген (сол адам екі порталда) → осы компанияға бөлек логин
+      if (res.error && /already been registered|already exists/i.test(res.error.message)) {
+        res = await c.admin.auth.admin.createUser({ email: `b24-t${c.admin.tenantId}-u${id}@import.local`, ...meta });
+      }
+      const { data, error } = res;
       if (error || !data.user) { await c.err('user', id, `${email}: ${error?.message ?? 'не создан'}`); continue; }
       pid = data.user.id;
       created++;
@@ -313,6 +319,12 @@ async function stepUsers(c: Ctx) {
     pairs.push([id, pid]);
   }
   await mapSet(c.admin, 'user', pairs);
+  if (pairs.length) {
+    // Бұрын қате болып, енді өткендер — қатесін жабамыз
+    const ok = pairs.map(([id]) => id);
+    const { count } = await c.admin.from('import_errors').update({ resolved: true }, { count: 'exact' }).eq('job_id', c.job.id).eq('entity', 'user').eq('resolved', false).in('ext_id', ok);
+    if (count) c.job.errors_count = Math.max(0, c.job.errors_count - count);
+  }
   c.job.done.users = await mapCount(c.admin, 'user');
   if (created) c.log(`Созданы аккаунты сотрудников: ${created}`);
   // Барлығы өтпесе — келесі айналымда жалғасады
@@ -1039,6 +1051,14 @@ export async function runImport(jobId: number, budgetMs = 40000) {
   try {
     while (timeLeft(ctx, 5000)) {
       const step = (job.step ?? 'init') as Step;
+      // Сотрудниктер қатемен өтсе (email басқа компанияда бар) — бір рет қайталап, кейінгі қадамдарға жауаптыны дұрыс береміз
+      if (STEPS.indexOf(step) > STEPS.indexOf('users') && !job.state.usersRetried && (await errCount(ctx, 'user')) > 0) {
+        if (!(await stepUsers(ctx))) break;
+        job.state.usersRetried = true;
+        ctx.log('Повторно перенесены сотрудники с занятым email');
+        await ctx.save();
+        continue;
+      }
       const finished = await RUN[step](ctx);
       job.state.fails = 0; // алға жылжыды — қате санағышы нөлденеді
       if (!finished) break;
