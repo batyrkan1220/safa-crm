@@ -933,7 +933,20 @@ async function stepVerify(c: Ctx) {
   while (timeLeft(c, 15000)) {
     const spec = VERIFY[v.i];
     if (!spec) return true;
-    const { rows, next } = await c.b.listPages(spec.method, spec.params, v.offset, 50, spec.pick);
+    // CRM тізімдері — keyset бойынша (терең offset баяу); тапсырмалар — бұрынғыдай offset
+    let rows: any[];
+    let next: number | null;
+    if (spec.key !== 'tasks') {
+      if (v.lastId === undefined) { v.lastId = 0; v.offset = 0; v.seen = 0; v.ok = 0; v.fixed = 0; }
+      const { order: _o, ...rest } = spec.params; // eslint-disable-line @typescript-eslint/no-unused-vars
+      const r = await c.b.listAfterId(spec.method, rest, Number(v.lastId), v.single ? 1 : 50);
+      if (!r.refsOk) v.single = true;
+      rows = r.rows;
+      v.lastId = r.last;
+      next = r.end ? null : v.offset + rows.length;
+    } else {
+      ({ rows, next } = await c.b.listPages(spec.method, spec.params, v.offset, 50, spec.pick));
+    }
     const ids = rows.map(spec.id);
     const have = await mapGet(c.admin, spec.entity, ids);
     const missing = ids.filter((x) => !have[x]);
@@ -956,7 +969,7 @@ async function stepVerify(c: Ctx) {
       c.job.done[spec.key] = v.ok;
       if (missing.length - fixed > 0) c.log(`Сверка ${STEP_LABEL[spec.key]}: не перенесено ${missing.length - fixed}`);
       v.i++;
-      v.offset = 0; v.seen = 0; v.ok = 0; v.fixed = 0;
+      v.offset = 0; v.seen = 0; v.ok = 0; v.fixed = 0; v.lastId = undefined; v.single = undefined;
     }
     await c.save();
   }
