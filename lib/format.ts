@@ -82,7 +82,8 @@ export function periodRange(p: string, from?: string, to?: string): [Date, Date]
       start.setMonth(0, 1);
       break;
     case 'custom':
-      if (from) start.setTime(new Date(from + 'T00:00:00').getTime());
+      // Тек «по» берілсе — басынан бастап; тек «с» берілсе — бүгінге дейін
+      start.setTime(from ? new Date(from + 'T00:00:00').getTime() : new Date('2000-01-01T00:00:00').getTime());
       if (to) end.setTime(new Date(to + 'T23:59:59').getTime());
       break;
   }

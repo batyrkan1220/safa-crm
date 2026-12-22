@@ -8,7 +8,7 @@ import { Input, Select } from './ui';
 import { IconSearch, IconClose } from './icons';
 import { sb } from '@/lib/supabase/client';
 import { CONTACT_PRESETS, LEAD_PRESETS, UNSORTED_CATS, isFilterEmpty, type EntityFilter } from '@/lib/filters';
-import { PERIOD_OPTIONS } from '@/lib/format';
+import { DateRangePicker, periodLabel } from './DateRangePicker';
 
 const UTM_KEYS = ['utm_content', 'utm_medium', 'utm_campaign', 'utm_source', 'utm_term', 'utm_referrer', 'roistat', 'referrer',
   'openstat_service', 'openstat_campaign', 'openstat_ad', 'openstat_source', 'from', 'gclientid', '_ym_uid', '_ym_counter', 'gclid', 'yclid', 'fbclid'];
@@ -49,8 +49,13 @@ export function FilterPanel({
   }, [entity]);
   useEffect(() => {
     const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
+    document.addEventListener('keydown', k);
+    return () => {
+      document.removeEventListener('mousedown', h);
+      document.removeEventListener('keydown', k);
+    };
   }, []);
 
   const set = (patch: Partial<EntityFilter>) => setDraft((d) => ({ ...d, ...patch }));
@@ -66,6 +71,28 @@ export function FilterPanel({
   const tags = refs.tags.filter((t) => t.entity === entity && t.name.toLowerCase().includes(tagQ.toLowerCase()));
   const presetLabel = presets.find(([k]) => k === value.preset)?.[1];
   const active = !isFilterEmpty(value) || (value.preset && value.preset !== presets[0][0]);
+
+  // Қолданылған сүзгілер — іздеу жолағында чип ретінде, әрқайсысын бір басумен алып тастауға болады
+  const nameOf = (list: [string | number, string][], ids?: (string | number)[]) => {
+    const n = (ids ?? []).map((id) => list.find(([k]) => k === id)?.[1]).filter(Boolean) as string[];
+    return n.length <= 2 ? n.join(', ') : `${n.slice(0, 2).join(', ')} +${n.length - 2}`;
+  };
+  const chips: { key: string; label: string; clear: Partial<EntityFilter> }[] = [];
+  if (value.period) chips.push({ key: 'period', label: `${{ closed: 'Закрыты', updated: 'Изменены' }[value.dateField as 'closed' | 'updated'] ?? 'Созданы'}: ${periodLabel(value.period, value.from, value.to)}`, clear: { period: undefined, from: undefined, to: undefined } });
+  if (value.stageIds?.length) chips.push({ key: 'st', label: nameOf(pipelineStages.map((x) => [x.id, x.name]), value.stageIds), clear: { stageIds: [] } });
+  if (value.responsible?.length) chips.push({ key: 'resp', label: nameOf(userOpts, value.responsible), clear: { responsible: [] } });
+  if (value.createdBy?.length) chips.push({ key: 'cb', label: 'Создал: ' + nameOf(userOpts, value.createdBy), clear: { createdBy: [] } });
+  if (value.updatedBy?.length) chips.push({ key: 'ub', label: 'Изменил: ' + nameOf(userOpts, value.updatedBy), clear: { updatedBy: [] } });
+  if (value.sourceIds?.length) chips.push({ key: 'src', label: nameOf(refs.sources.map((x) => [x.id, x.name]), value.sourceIds), clear: { sourceIds: [] } });
+  if (value.lossReasonIds?.length) chips.push({ key: 'loss', label: nameOf(refs.lossReasons.map((x) => [x.id, x.name]), value.lossReasonIds), clear: { lossReasonIds: [] } });
+  if (value.unsorted?.length) chips.push({ key: 'uns', label: nameOf(UNSORTED_CATS, value.unsorted), clear: { unsorted: [] } });
+  if (value.priceFrom || value.priceTo) chips.push({ key: 'price', label: `Бюджет ${value.priceFrom ? 'от ' + value.priceFrom : ''} ${value.priceTo ? 'до ' + value.priceTo : ''}`.trim(), clear: { priceFrom: undefined, priceTo: undefined } });
+  if (value.tagIds?.length) chips.push({ key: 'tags', label: '#' + nameOf(refs.tags.map((x) => [x.id, x.name]), value.tagIds), clear: { tagIds: [] } });
+  const extra = (value.custom && Object.values(value.custom).some(Boolean)) || (value.customRange && Object.values(value.customRange).some((r) => r?.some(Boolean))) ||
+    (value.utm && Object.values(value.utm).some(Boolean)) || (value.contact && Object.values(value.contact).some(Boolean)) || !!value.conversationNumber;
+  if (extra) chips.push({ key: 'extra', label: 'Доп. условия', clear: { custom: {}, customRange: {}, utm: {}, contact: {}, conversationNumber: undefined } });
+  const draftCount = [draft.period, draft.stageIds?.length, draft.responsible?.length, draft.createdBy?.length, draft.updatedBy?.length, draft.sourceIds?.length,
+    draft.lossReasonIds?.length, draft.unsorted?.length, draft.priceFrom || draft.priceTo, draft.tagIds?.length].filter(Boolean).length;
 
   async function saveCurrent() {
     const name = prompt('Название фильтра');
@@ -87,10 +114,18 @@ export function FilterPanel({
       <div className="flex h-16 items-center gap-2 border-l border-r border-amo-border px-4">
         <IconSearch size={18} className="text-amo-muted" />
         {active && presetLabel && (
-          <span className="rounded bg-amo-blue/10 px-2 py-0.5 text-xs text-amo-blue">{presetLabel}</span>
+          <span className="shrink-0 rounded bg-amo-blue/10 px-2 py-0.5 text-xs text-amo-blue">{presetLabel}</span>
         )}
+        <div className="flex min-w-0 shrink items-center gap-1 overflow-hidden">
+          {chips.map((c) => (
+            <span key={c.key} className="flex max-w-[220px] shrink-0 items-center gap-1 rounded-full bg-amo-blue/10 py-0.5 pl-2.5 pr-1 text-xs text-amo-blue">
+              <button className="truncate" onClick={() => setOpen(true)} title={c.label}>{c.label}</button>
+              <button onClick={() => onChange({ ...value, ...c.clear })} className="rounded-full px-1 hover:bg-amo-blue/20" title="Убрать">×</button>
+            </span>
+          ))}
+        </div>
         <input
-          className="flex-1 bg-transparent text-sm outline-none"
+          className="min-w-[120px] flex-1 bg-transparent text-sm outline-none"
           placeholder="Поиск и фильтр"
           value={draft.q ?? ''}
           onFocus={() => setOpen(true)}
@@ -144,26 +179,23 @@ export function FilterPanel({
               Свойства {entity === 'lead' ? 'сделок' : entity === 'contact' ? 'контактов' : 'компаний'}
             </div>
             <Input placeholder="Наименование" value={draft.q ?? ''} onChange={(e) => set({ q: e.target.value })} />
-            <div className="grid grid-cols-3 gap-2">
-              <Select
-                value={draft.dateField ?? 'created'}
-                onChange={(e) => set({ dateField: e.target.value as EntityFilter['dateField'] })}
-                options={[['created', 'Созданы'], ['closed', 'Закрыты'], ['updated', 'Изменены']]}
-              />
-              <Select
-                className="col-span-2"
-                value={draft.period ?? ''}
-                onChange={(e) => set({ period: e.target.value || undefined })}
-                placeholder="За все время"
-                options={[...PERIOD_OPTIONS, ['custom', 'Выбрать период']]}
-              />
-            </div>
-            {draft.period === 'custom' && (
-              <div className="grid grid-cols-2 gap-2">
-                <Input type="date" value={draft.from ?? ''} onChange={(e) => set({ from: e.target.value })} />
-                <Input type="date" value={draft.to ?? ''} onChange={(e) => set({ to: e.target.value })} />
+            <div className="flex items-start gap-2">
+              <div className="flex h-9 shrink-0 items-center rounded-lg border border-amo-border p-0.5 text-xs">
+                {([['created', 'Созданы'], ['closed', 'Закрыты'], ['updated', 'Изменены']] as const).map(([k, l]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => set({ dateField: k })}
+                    className={clsx('rounded-md px-2.5 py-1.5 transition', (draft.dateField ?? 'created') === k ? 'bg-amo-blue text-white' : 'text-amo-muted hover:text-amo-text')}
+                  >
+                    {l}
+                  </button>
+                ))}
               </div>
-            )}
+              <div className="flex-1">
+                <DateRangePicker inline period={draft.period} from={draft.from} to={draft.to} onChange={(v) => set(v)} />
+              </div>
+            </div>
             {entity === 'lead' && (
               <>
                 <MultiSelect
@@ -264,7 +296,7 @@ export function FilterPanel({
             )}
             <div className="sticky bottom-0 flex gap-2 bg-white pt-3">
               <button onClick={() => apply()} className="rounded bg-amo-blue px-4 py-1.5 text-sm font-semibold text-white">
-                Применить
+                Применить{draftCount ? ` · ${draftCount}` : ''}
               </button>
               <button onClick={() => setDraft({ preset: presets[0][0], pipelineId: value.pipelineId })} className="px-3 text-sm text-amo-muted">
                 Сбросить
