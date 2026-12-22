@@ -8,172 +8,234 @@ const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const ymd = (d: Date) => format(d, 'yyyy-MM-dd');
 const dmy = (s?: string) => (s ? s.split('-').reverse().join('.') : '');
+/** «18.12.2026» → «2026-12-18» */
+const parse = (s: string) => {
+  const m = s.trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : undefined;
+};
 
-/** Подпись выбранного периода: «За сегодня», «21.12.2026», «01.12.2026 — 21.12.2026» */
+/** amoCRM-дегідей жазу: «За сегодня», «18.12.2026», «15.12.2026 - Сегодня», «15.12.2026 - 23.12.2026» */
 export function periodLabel(period?: string, from?: string, to?: string) {
   if (!period) return 'За все время';
   if (period === 'custom') {
-    if (from && (!to || from === to)) return to ? dmy(from) : `с ${dmy(from)}`;
+    if (from && to === from) return dmy(from);
+    if (from && !to) return `${dmy(from)} - Сегодня`;
     if (!from && to) return `по ${dmy(to)}`;
-    return `${dmy(from)} — ${dmy(to)}`;
+    return `${dmy(from)} - ${dmy(to)}`;
   }
   return PERIOD_OPTIONS.find(([k]) => k === period)?.[1] ?? 'За все время';
 }
 
+type Field = 'created' | 'closed' | 'updated';
+const FIELDS: [Field, string][] = [['created', 'Созданы'], ['closed', 'Закрыты'], ['updated', 'Изменены']];
+
 /**
- * Период: быстрые варианты + календарь.
- * Один клик по дню = конкретная дата; второй клик = конец диапазона.
+ * amoCRM сияқты период таңдау:
+ * өріс → ашылады: [Созданы | Закрыты | Изменены], дата енгізу жолы (календарь), тез нұсқалар.
+ * Күнді бір басу — «осы күннен бүгінге дейін», екінші басу — аралықтың соңы, сол күнді қайта басу — нақты бір күн.
  */
 export function DateRangePicker({
   period,
   from,
   to,
+  field = 'created',
+  onField,
   onChange,
-  inline,
 }: {
-  inline?: boolean;
   period?: string;
   from?: string;
   to?: string;
+  field?: Field;
+  onField?: (f: Field) => void;
   onChange: (v: { period?: string; from?: string; to?: string }) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [cal, setCal] = useState(false);
   const [month, setMonth] = useState(() => startOfMonth(from ? new Date(from + 'T00:00') : new Date()));
-  const [a, setA] = useState<string | undefined>(from);
-  const [b, setB] = useState<string | undefined>(to);
+  const [waitEnd, setWaitEnd] = useState(false);
   const [hover, setHover] = useState<string | undefined>();
+  const [text, setText] = useState('');
   const ref = useRef<HTMLDivElement>(null);
+
+  const custom = period === 'custom';
+  useEffect(() => {
+    setText(custom && from ? (to ? `${dmy(from)} - ${dmy(to)}` : dmy(from)) : '');
+  }, [custom, from, to]);
 
   useEffect(() => {
     if (!open) return;
-    setA(period === 'custom' ? from : undefined);
-    setB(period === 'custom' ? to : undefined);
-    const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const h = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setCal(false); }
+    };
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); if (cal) setCal(false); else setOpen(false); }
+    };
     document.addEventListener('mousedown', h);
-    document.addEventListener('keydown', k);
+    document.addEventListener('keydown', k, true);
     return () => {
       document.removeEventListener('mousedown', h);
-      document.removeEventListener('keydown', k);
+      document.removeEventListener('keydown', k, true);
     };
-  }, [open, period, from, to]);
+  }, [open, cal]);
 
   const pick = (d: string) => {
-    if (!a || b) { setA(d); setB(undefined); return; }
-    if (d < a) { setB(a); setA(d); } else setB(d);
+    if (custom && from && waitEnd) {
+      // Екінші басу — аралықтың соңы (сол күн болса — нақты бір күн)
+      onChange(d < from ? { period: 'custom', from: d, to: from } : { period: 'custom', from, to: d });
+      setWaitEnd(false);
+    } else {
+      // Бірінші басу — «осы күннен бүгінге дейін»
+      onChange({ period: 'custom', from: d, to: undefined });
+      setWaitEnd(true);
+    }
   };
-  const commit = (x = a, y = b) => {
-    if (!x) return;
-    onChange({ period: 'custom', from: x, to: y ?? x });
-    setOpen(false);
+  const typed = () => {
+    if (text === (custom && from ? (to ? `${dmy(from)} - ${dmy(to)}` : dmy(from)) : '')) return; // өзгермеген
+    const [x, y] = text.split(/\s*[-–—]\s*/);
+    const a = parse(x ?? '');
+    const b = y ? parse(y) : undefined;
+    if (a) onChange({ period: 'custom', from: b && b < a ? b : a, to: b ? (b < a ? a : b) : a });
+    else if (!text.trim() && custom) onChange({ period: undefined, from: undefined, to: undefined });
   };
   const preset = (p?: string) => {
     onChange({ period: p, from: undefined, to: undefined });
+    setWaitEnd(false);
+    setCal(false);
     setOpen(false);
   };
 
-  const lo = a && (b ?? hover) ? (a < (b ?? hover)! ? a : (b ?? hover)!) : a;
-  const hi = a && (b ?? hover) ? (a < (b ?? hover)! ? (b ?? hover)! : a) : a;
+  const end = custom ? (waitEnd ? hover ?? to : to) ?? (from ? ymd(new Date()) : undefined) : undefined;
+  const lo = custom && from && end ? (from < end ? from : end) : undefined;
+  const hi = custom && from && end ? (from < end ? end : from) : undefined;
   const days = eachDayOfInterval({ start: startOfWeek(month, { weekStartsOn: 1 }), end: endOfWeek(endOfMonth(month), { weekStartsOn: 1 }) });
   const today = new Date();
 
   return (
     <div className="relative" ref={ref}>
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         onClick={() => setOpen((o) => !o)}
         className={clsx(
-          'flex h-9 w-full items-center gap-2 rounded-lg border border-amo-border bg-white px-3 text-left text-sm transition hover:border-amo-text/25',
+          'flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border bg-white px-3 text-left text-sm transition',
+          open ? 'border-amo-blue' : 'border-amo-border hover:border-amo-text/25',
           period ? 'text-amo-text' : 'text-amo-muted',
         )}
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-amo-muted">
-          <rect x="3" y="5" width="18" height="16" rx="2" />
-          <path d="M3 10h18M8 3v4M16 3v4" />
-        </svg>
+        <CalIcon />
         <span className="flex-1 truncate">{periodLabel(period, from, to)}</span>
         {period && (
-          <span
-            role="button"
-            onClick={(e) => { e.stopPropagation(); preset(undefined); }}
-            className="px-1 text-amo-muted hover:text-amo-text"
-            title="Сбросить"
-          >
+          <button type="button" onClick={(e) => { e.stopPropagation(); preset(undefined); }} className="px-1 text-amo-blue hover:opacity-70" title="Сбросить">
             ×
-          </span>
+          </button>
         )}
-      </button>
+      </div>
+
       {open && (
-        <div
-          className={clsx(
-            'modal-pop z-50 mt-1 flex overflow-hidden rounded-xl border border-amo-border bg-white',
-            inline ? 'relative flex-col' : 'absolute left-0 w-[520px] max-w-[calc(100vw-40px)] shadow-xl',
-          )}
-        >
-          <div className={clsx('shrink-0 border-amo-border', inline ? 'flex flex-wrap gap-1 border-b p-2' : 'w-44 border-r py-2')}>
-            {([[undefined, 'За все время'], ...PERIOD_OPTIONS] as [string | undefined, string][]).map(([k, l]) => (
+        <div className="modal-pop relative z-30 overflow-visible rounded-b-lg border border-t-0 border-amo-border bg-white shadow-lg">
+          <div className="flex justify-center border-b border-amo-border py-2.5">
+            <div className="flex rounded-md border border-amo-border p-0.5 text-sm">
+              {FIELDS.map(([k, l]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => onField?.(k)}
+                  className={clsx('rounded px-3 py-1 font-semibold transition', field === k ? 'bg-amo-blue/10 text-amo-text shadow-sm' : 'text-amo-muted hover:text-amo-text')}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="relative p-2">
+            <div className={clsx('flex h-9 items-center gap-2 rounded-md border bg-white px-2.5', cal ? 'border-amo-blue' : 'border-amo-border')}>
+              <CalIcon />
+              <input
+                value={text}
+                onFocus={() => setCal(true)}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); typed(); setCal(false); } }}
+                onBlur={typed}
+                placeholder="дд.мм.гггг - дд.мм.гггг"
+                className="flex-1 bg-transparent text-sm outline-none placeholder:text-amo-muted/60"
+              />
+            </div>
+
+            {cal && (
+              <div className="absolute left-2 right-2 top-[46px] z-10 rounded-md border border-amo-border bg-white p-2 shadow-lg">
+                <div className="mb-1 flex items-center justify-between px-1">
+                  <button type="button" onClick={() => setMonth((m) => addMonths(m, -1))} className="rounded px-2 py-0.5 text-lg leading-none text-amo-muted hover:bg-gray-100">‹</button>
+                  <div className="text-sm font-semibold">{MONTHS[month.getMonth()]} {month.getFullYear()}</div>
+                  <button type="button" onClick={() => setMonth((m) => addMonths(m, 1))} className="rounded px-2 py-0.5 text-lg leading-none text-amo-muted hover:bg-gray-100">›</button>
+                </div>
+                <div className="grid grid-cols-7 text-center text-[10px] text-amo-muted">
+                  {WD.map((w) => <div key={w} className="py-1">{w}</div>)}
+                </div>
+                <div className="grid grid-cols-7 gap-y-0.5 text-center text-sm" onMouseLeave={() => setHover(undefined)}>
+                  {days.map((d) => {
+                    const s = ymd(d);
+                    const inR = !!lo && !!hi && s >= lo && s <= hi;
+                    const edge = s === lo || s === hi;
+                    const first = s === lo || d.getDay() === 1;
+                    const last = s === hi || d.getDay() === 0;
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => pick(s)}
+                        onMouseEnter={() => waitEnd && setHover(s)}
+                        className={clsx(
+                          'h-8 transition',
+                          !isSameMonth(d, month) && 'text-amo-muted/50',
+                          inR ? 'bg-amo-blue/15' : 'rounded-full hover:bg-gray-100',
+                          inR && first && 'rounded-l-full',
+                          inR && last && 'rounded-r-full',
+                          edge && 'font-bold',
+                          isSameDay(d, today) && 'text-amo-blue',
+                        )}
+                      >
+                        {d.getDate()}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { setCal(false); setWaitEnd(false); }}
+                  className="mt-2 rounded-md border border-amo-border px-3 py-1 text-sm font-semibold hover:bg-gray-50"
+                >
+                  Готово
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-amo-border">
+            {PERIOD_OPTIONS.map(([k, l]) => (
               <button
-                key={k ?? 'all'}
+                key={k}
+                type="button"
                 onClick={() => preset(k)}
-                className={clsx(
-                  'text-left text-sm transition',
-                  inline ? 'rounded-full border px-2.5 py-0.5 text-xs' : 'block w-full px-4 py-1.5 hover:bg-gray-50',
-                  period === k ? (inline ? 'border-amo-blue bg-amo-blue text-white' : 'font-semibold text-amo-blue') : inline && 'border-amo-border hover:border-amo-blue',
-                )}
+                className={clsx('block w-full border-b border-amo-border/60 px-3 py-1.5 text-left text-sm last:border-b-0 hover:bg-gray-50', period === k && 'font-semibold text-amo-blue')}
               >
-                {inline ? l.replace(/^За /, '') : l}
+                {l}
               </button>
             ))}
-          </div>
-          <div className="flex-1 p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <button onClick={() => setMonth((m) => addMonths(m, -1))} className="rounded-md px-2 py-1 text-amo-muted hover:bg-gray-100">‹</button>
-              <div className="text-sm font-semibold">{MONTHS[month.getMonth()]} {month.getFullYear()}</div>
-              <button onClick={() => setMonth((m) => addMonths(m, 1))} className="rounded-md px-2 py-1 text-amo-muted hover:bg-gray-100">›</button>
-            </div>
-            <div className="grid grid-cols-7 text-center text-[11px] text-amo-muted">
-              {WD.map((w) => <div key={w} className="py-1">{w}</div>)}
-            </div>
-            <div className="grid grid-cols-7 gap-y-0.5 text-center text-sm" onMouseLeave={() => setHover(undefined)}>
-              {days.map((d) => {
-                const s = ymd(d);
-                const inR = lo && hi && s >= lo && s <= hi;
-                const edge = s === lo || s === hi;
-                return (
-                  <button
-                    key={s}
-                    onClick={() => pick(s)}
-                    onDoubleClick={() => commit(s, s)}
-                    onMouseEnter={() => a && !b && setHover(s)}
-                    className={clsx(
-                      'h-8 rounded-md transition',
-                      !isSameMonth(d, month) && 'text-amo-muted/50',
-                      inR && !edge && 'rounded-none bg-amo-blue/10',
-                      edge && 'bg-amo-blue font-semibold text-white',
-                      !inR && 'hover:bg-gray-100',
-                      isSameDay(d, today) && !edge && 'font-bold text-amo-blue',
-                    )}
-                  >
-                    {d.getDate()}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-3 flex items-center gap-2 border-t border-amo-border pt-3">
-              <div className="flex-1 text-xs text-amo-muted">
-                {a ? (b && b !== a ? `${dmy(a)} — ${dmy(b)}` : `${dmy(a)} · выберите конец или примените`) : 'Выберите дату или период'}
-              </div>
-              <button
-                disabled={!a}
-                onClick={() => commit()}
-                className="rounded-lg bg-amo-blue px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
-              >
-                Применить
-              </button>
-            </div>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+function CalIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-amo-muted">
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </svg>
   );
 }

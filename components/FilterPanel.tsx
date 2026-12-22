@@ -179,23 +179,14 @@ export function FilterPanel({
               Свойства {entity === 'lead' ? 'сделок' : entity === 'contact' ? 'контактов' : 'компаний'}
             </div>
             <Input placeholder="Наименование" value={draft.q ?? ''} onChange={(e) => set({ q: e.target.value })} />
-            <div className="flex items-start gap-2">
-              <div className="flex h-9 shrink-0 items-center rounded-lg border border-amo-border p-0.5 text-xs">
-                {([['created', 'Созданы'], ['closed', 'Закрыты'], ['updated', 'Изменены']] as const).map(([k, l]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => set({ dateField: k })}
-                    className={clsx('rounded-md px-2.5 py-1.5 transition', (draft.dateField ?? 'created') === k ? 'bg-amo-blue text-white' : 'text-amo-muted hover:text-amo-text')}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-              <div className="flex-1">
-                <DateRangePicker inline period={draft.period} from={draft.from} to={draft.to} onChange={(v) => set(v)} />
-              </div>
-            </div>
+            <DateRangePicker
+              period={draft.period}
+              from={draft.from}
+              to={draft.to}
+              field={draft.dateField ?? 'created'}
+              onField={(dateField) => set({ dateField })}
+              onChange={(v) => set(v)}
+            />
             {entity === 'lead' && (
               <>
                 <MultiSelect
