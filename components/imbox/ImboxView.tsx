@@ -222,7 +222,9 @@ export function ImboxView() {
     const my = ++seq.current;
     const isDefault = !search && JSON.stringify(filter) === JSON.stringify(EMPTY_F) && limit === PAGE;
     const supabase = sb();
-    let qb = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
+    let qb = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)');
+    // Жалпы сан тізімді күттірмейді: бөлек саналып, кейін шығады
+    const totalQ = applyF(supabase.from('conversations').select('id', { count: 'exact', head: true })).then(({ qb: c }) => c);
     // Барлық сұраныс ПАРАЛЛЕЛЬ — бір айналымда (бұрын екі кезекпен жүретін)
     // Сүзгі жоқ болса, «сүзгі ішіндегі оқылмаған» = жалпы оқылмаған — екінші рет саналмайды
     const noFilter = !search && filter.preset === 'open' && countActive(filter) === 0;
@@ -231,7 +233,7 @@ export function ImboxView() {
       noFilter ? { qb: null } : applyF(supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true)),
     ]);
     qb = filter.sort === 'unanswered' ? q1.order('needs_reply', { ascending: false }).order('last_message_at', { ascending: false }) : q1.order('last_message_at', { ascending: false, nullsFirst: false });
-    const [{ data: fv }, { count: wcount }, { data, count }, { count: wf }] = await Promise.all([
+    const [{ data: fv }, { count: wcount }, { data }, { count: wf }] = await Promise.all([
       supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id),
       supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true),
       qb.limit(limit),
@@ -253,8 +255,11 @@ export function ImboxView() {
     setWaiting(wcount ?? 0);
     setList(rows);
     listNow.current = rows;
-    setTotal(count ?? 0);
-    if (isDefault) cacheSet(cKey, { rows: rows.slice(0, 60), total: count ?? 0, waiting: wcount ?? 0 });
+    totalQ.then(({ count }: { count: number | null }) => {
+      if (my !== seq.current || count === null) return;
+      setTotal(count);
+      if (isDefault) cacheSet(cKey, { rows: rows.slice(0, 60), total: count, waiting: wcount ?? 0 });
+    });
     setWaitingInFilter((noFilter ? wcount : wf) ?? 0);
     setLoading(false);
     setSel((s) => {
