@@ -8,7 +8,7 @@ import { Input, Select } from './ui';
 import { IconSearch, IconClose } from './icons';
 import { sb } from '@/lib/supabase/client';
 import { CONTACT_PRESETS, LEAD_PRESETS, UNSORTED_CATS, isFilterEmpty, type EntityFilter } from '@/lib/filters';
-import { DateRangePicker, periodLabel } from './DateRangePicker';
+import { DateRangePicker, DateRangeInput, periodLabel } from './DateRangePicker';
 
 const UTM_KEYS = ['utm_content', 'utm_medium', 'utm_campaign', 'utm_source', 'utm_term', 'utm_referrer', 'roistat', 'referrer',
   'openstat_service', 'openstat_campaign', 'openstat_ad', 'openstat_source', 'from', 'gclientid', '_ym_uid', '_ym_counter', 'gclid', 'yclid', 'fbclid'];
@@ -180,6 +180,7 @@ export function FilterPanel({
             </div>
             <Input placeholder="Наименование" value={draft.q ?? ''} onChange={(e) => set({ q: e.target.value })} />
             <DateRangePicker
+              inline
               period={draft.period}
               from={draft.from}
               to={draft.to}
@@ -238,10 +239,7 @@ export function FilterPanel({
                 return (
                   <div key={f.id}>
                     <div className="mb-0.5 text-xs text-amo-muted">{f.name}</div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Input type="date" title={`${f.name}: с`} value={rng[0]} onChange={(e) => setR(0, e.target.value)} />
-                      <Input type="date" title={`${f.name}: по`} value={rng[1]} onChange={(e) => setR(1, e.target.value)} />
-                    </div>
+                    <DateRangeInput inline from={rng[0]} to={rng[1]} onChange={(r) => set({ customRange: { ...draft.customRange, [key]: [r.from, r.to] } })} />
                   </div>
                 );
               if (f.type === 'select' || f.type === 'radiobutton')

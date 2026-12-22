@@ -10,11 +10,12 @@ import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { MessengerIcon } from '../MessengerIcon';
 import { createLead } from '@/lib/crud';
-import { amoDate, periodRange, PERIOD_OPTIONS } from '@/lib/format';
+import { amoDate, periodRange } from '@/lib/format';
+import { DateRangePicker } from '../DateRangePicker';
 import type { Channel, Conversation, Message } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
-import { Avatar, Button, Dropdown, Input, MenuItem, Select } from '../ui';
+import { Avatar, Button, Dropdown, Input, MenuItem } from '../ui';
 import { IconFilter, IconDots, IconSearch } from '../icons';
 import { Feed } from '../card/Feed';
 
@@ -22,6 +23,8 @@ interface F {
   preset: 'open' | 'needs_reply' | 'mine' | 'subscribed' | 'favorites';
   number?: string;
   period?: string;
+  from?: string;
+  to?: string;
   stageIds?: number[];
   status?: 'open' | 'closed' | 'all';
   reply?: string[];
@@ -191,7 +194,7 @@ export function ImboxView() {
     }
     if (filter.lastAuthor) qb = qb.ilike('last_message_author', `%${filter.lastAuthor}%`);
     if (filter.period) {
-      const [a, b] = periodRange(filter.period);
+      const [a, b] = periodRange(filter.period, filter.from, filter.to);
       qb = qb.gte('last_message_at', a.toISOString()).lte('last_message_at', b.toISOString());
     }
     const resp = filter.preset === 'mine' ? [refs.me.id] : filter.responsible;
@@ -513,7 +516,7 @@ export function ImboxView() {
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') applyFilter(draft); }}
               >
                 <Input placeholder="Номер беседы" value={draft.number ?? ''} onChange={(e) => setDraft({ ...draft, number: e.target.value })} />
-                <Select value={draft.period ?? ''} onChange={(e) => setDraft({ ...draft, period: e.target.value || undefined })} placeholder="За все время" options={PERIOD_OPTIONS} />
+                <DateRangePicker period={draft.period} from={draft.from} to={draft.to} onChange={(v) => setDraft({ ...draft, ...v })} />
                 <MultiSelect placeholder="Воронки, этапы" options={refs.stages.map((s) => [s.id, `${refs.pipeline(s.pipeline_id)?.name}: ${s.name}`])} value={draft.stageIds ?? []} onChange={(v) => setDraft({ ...draft, stageIds: v })} />
                 <MultiSelect placeholder="Статус отвеченности" options={[['no', 'Не требует ответа'], ['needs', 'Требует ответа']]} value={draft.reply ?? []} onChange={(v) => setDraft({ ...draft, reply: v })} />
                 <MultiSelect

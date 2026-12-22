@@ -1,4 +1,5 @@
 'use client';
+import { DateRangeInput } from '../DateRangePicker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { sb } from '@/lib/supabase/client';
@@ -6,7 +7,7 @@ import { useRefs } from '../RefsProvider';
 import { AdminOnly } from './SettingsShell';
 import { AutoMore } from '../AutoMore';
 import { MultiSelect } from '../MultiSelect';
-import { Button, Input, Select } from '../ui';
+import { Button, Select } from '../ui';
 import { amoDate } from '@/lib/format';
 
 type Row = { id: number; at: string; kind: string; user_id: string | null; page: string | null; ip: string | null; user_agent: string | null };
@@ -62,11 +63,7 @@ export function AuthLog() {
             <div className="modal-pop absolute left-0 top-11 z-40 w-[380px] space-y-2.5 rounded-xl border border-amo-border bg-white p-4 shadow-2xl">
               <MultiSelect placeholder="Все пользователи" options={refs.profiles.map((p) => [p.id, p.full_name] as [string, string])} value={users} onChange={setUsers} />
               <Select value={kind} onChange={(e) => setKind(e.target.value)} options={[['', 'Все типы'], ['web', 'Web'], ['api', 'API'], ['login', 'Вход']]} />
-              <div className="flex items-center gap-2">
-                <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-                <span className="text-amo-muted">—</span>
-                <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-              </div>
+              <DateRangeInput from={from} to={to} onChange={(r) => { setFrom(r.from); setTo(r.to); }} />
               <div className="flex justify-end gap-2">
                 <Button variant="ghost" onClick={() => { setUsers([]); setKind(''); setFrom(''); setTo(''); }}>Сбросить</Button>
                 <Button variant="primary" onClick={() => setFilterOpen(false)}>Применить</Button>

@@ -2,14 +2,14 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { addMonths, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, startOfMonth, startOfWeek, eachDayOfInterval } from 'date-fns';
-import { PERIOD_OPTIONS } from '@/lib/format';
+import { PERIOD_OPTIONS, periodRange } from '@/lib/format';
 
 const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const ymd = (d: Date) => format(d, 'yyyy-MM-dd');
-const dmy = (s?: string) => (s ? s.split('-').reverse().join('.') : '');
+export const ymd = (d: Date) => format(d, 'yyyy-MM-dd');
+export const dmy = (s?: string) => (s ? s.split('-').reverse().join('.') : '');
 /** «18.12.2026» → «2026-12-18» */
-const parse = (s: string) => {
+export const parseDmy = (s: string) => {
   const m = s.trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : undefined;
 };
@@ -23,10 +23,10 @@ export function periodLabel(period?: string, from?: string, to?: string) {
     if (!from && to) return `по ${dmy(to)}`;
     return `${dmy(from)} - ${dmy(to)}`;
   }
-  return PERIOD_OPTIONS.find(([k]) => k === period)?.[1] ?? 'За все время';
+  return PERIOD_OPTIONS.find(([k]) => k === period)?.[1] ?? 'Период';
 }
 
-type Field = 'created' | 'closed' | 'updated';
+export type Field = 'created' | 'closed' | 'updated';
 const FIELDS: [Field, string][] = [['created', 'Созданы'], ['closed', 'Закрыты'], ['updated', 'Изменены']];
 
 /**
@@ -40,8 +40,18 @@ export function DateRangePicker({
   to,
   field = 'created',
   onField,
+  fields,
   onChange,
+  inline,
+  clearable = true,
+  presets = PERIOD_OPTIONS,
 }: {
+  /** FilterPanel сияқты айналатын панельдің ішінде — мәзір ағында ашылады */
+  inline?: boolean;
+  /** «Созданы/Закрыты/…» — көрсетілетін өрістер (onField болса ғана) */
+  fields?: Field[];
+  clearable?: boolean;
+  presets?: [string, string][];
   period?: string;
   from?: string;
   to?: string;
@@ -92,8 +102,8 @@ export function DateRangePicker({
   const typed = () => {
     if (text === (custom && from ? (to ? `${dmy(from)} - ${dmy(to)}` : dmy(from)) : '')) return; // өзгермеген
     const [x, y] = text.split(/\s*[-–—]\s*/);
-    const a = parse(x ?? '');
-    const b = y ? parse(y) : undefined;
+    const a = parseDmy(x ?? '');
+    const b = y ? parseDmy(y) : undefined;
     if (a) onChange({ period: 'custom', from: b && b < a ? b : a, to: b ? (b < a ? a : b) : a });
     else if (!text.trim() && custom) onChange({ period: undefined, from: undefined, to: undefined });
   };
@@ -124,7 +134,7 @@ export function DateRangePicker({
       >
         <CalIcon />
         <span className="flex-1 truncate">{periodLabel(period, from, to)}</span>
-        {period && (
+        {period && clearable && (
           <button type="button" onClick={(e) => { e.stopPropagation(); preset(undefined); }} className="px-1 text-amo-blue hover:opacity-70" title="Сбросить">
             ×
           </button>
@@ -132,10 +142,16 @@ export function DateRangePicker({
       </div>
 
       {open && (
-        <div className="modal-pop relative z-30 overflow-visible rounded-b-lg border border-t-0 border-amo-border bg-white shadow-lg">
+        <div
+          className={clsx(
+            'modal-pop z-50 rounded-b-lg border border-t-0 border-amo-border bg-white shadow-lg',
+            inline ? 'relative' : 'absolute left-0 min-w-full w-[300px]',
+          )}
+        >
+          {onField && (
           <div className="flex justify-center border-b border-amo-border py-2.5">
             <div className="flex rounded-md border border-amo-border p-0.5 text-sm">
-              {FIELDS.map(([k, l]) => (
+              {FIELDS.filter(([k]) => !fields || fields.includes(k)).map(([k, l]) => (
                 <button
                   key={k}
                   type="button"
@@ -147,6 +163,7 @@ export function DateRangePicker({
               ))}
             </div>
           </div>
+          )}
 
           <div className="relative p-2">
             <div className={clsx('flex h-9 items-center gap-2 rounded-md border bg-white px-2.5', cal ? 'border-amo-blue' : 'border-amo-border')}>
@@ -214,7 +231,7 @@ export function DateRangePicker({
           </div>
 
           <div className="border-t border-amo-border">
-            {PERIOD_OPTIONS.map(([k, l]) => (
+            {presets.map(([k, l]) => (
               <button
                 key={k}
                 type="button"
@@ -237,5 +254,160 @@ function CalIcon() {
       <rect x="3" y="5" width="18" height="16" rx="2" />
       <path d="M3 10h18M8 3v4M16 3v4" />
     </svg>
+  );
+}
+
+/** «с — по» жұбы үшін (күн ғана): тез нұсқа таңдалса нақты күндерге айналады */
+export function DateRangeInput({
+  from,
+  to,
+  onChange,
+  inline,
+}: {
+  from?: string;
+  to?: string;
+  onChange: (v: { from: string; to: string }) => void;
+  inline?: boolean;
+}) {
+  return (
+    <DateRangePicker
+      inline={inline}
+      period={from || to ? 'custom' : undefined}
+      from={from || undefined}
+      to={to || undefined}
+      onChange={(v) => {
+        if (!v.period) return onChange({ from: '', to: '' });
+        if (v.period === 'custom') return onChange({ from: v.from ?? '', to: v.to ?? '' });
+        const [a, b] = periodRange(v.period);
+        onChange({ from: ymd(a), to: ymd(b) });
+      }}
+    />
+  );
+}
+
+/**
+ * Бір күн (қажет болса уақытымен) — amo сияқты календарь.
+ * value: «2026-12-18» немесе «2026-12-18T14:30»
+ */
+export function DatePicker({
+  value,
+  onChange,
+  withTime,
+  placeholder = 'Выберите дату',
+  autoOpen,
+  onClose,
+  className,
+}: {
+  value?: string | null;
+  onChange: (v: string) => void;
+  withTime?: boolean;
+  placeholder?: string;
+  autoOpen?: boolean;
+  onClose?: () => void;
+  className?: string;
+}) {
+  const v = value ? String(value) : '';
+  const day = v.slice(0, 10);
+  const time = v.length >= 16 ? v.slice(11, 16) : withTime ? '12:00' : '';
+  const [open, setOpen] = useState(!!autoOpen);
+  const [month, setMonth] = useState(() => startOfMonth(day ? new Date(day + 'T00:00') : new Date()));
+  const [text, setText] = useState(day ? dmy(day) : '');
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => setText(day ? dmy(day) : ''), [day]);
+
+  const close = () => { setOpen(false); closeRef.current?.(); };
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && close();
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    document.addEventListener('mousedown', h);
+    document.addEventListener('keydown', k, true);
+    return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k, true); };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const emit = (d: string, t = time) => onChange(d ? (withTime ? `${d}T${t || '12:00'}` : d) : '');
+  const days = eachDayOfInterval({ start: startOfWeek(month, { weekStartsOn: 1 }), end: endOfWeek(endOfMonth(month), { weekStartsOn: 1 }) });
+  const today = new Date();
+  const quick = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); emit(ymd(x)); setMonth(startOfMonth(x)); };
+
+  return (
+    <div className={clsx('relative', className)} ref={ref}>
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => (open ? close() : setOpen(true))}
+        className={clsx(
+          'flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border bg-white px-3 text-left text-sm transition',
+          open ? 'border-amo-blue' : 'border-amo-border hover:border-amo-text/25',
+          day ? 'text-amo-text' : 'text-amo-muted',
+        )}
+      >
+        <CalIcon />
+        <span className="flex-1 truncate">{day ? `${dmy(day)}${withTime && time ? ' ' + time : ''}` : placeholder}</span>
+        {day && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); onChange(''); }} className="px-1 text-amo-blue hover:opacity-70" title="Очистить">×</button>
+        )}
+      </div>
+      {open && (
+        <div className="modal-pop absolute left-0 z-50 mt-1 w-[280px] rounded-lg border border-amo-border bg-white p-2 shadow-xl">
+          <div className="mb-2 flex h-9 items-center gap-2 rounded-md border border-amo-border px-2.5">
+            <CalIcon />
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const p = parseDmy(text); if (p) { emit(p); close(); } } }}
+              onBlur={() => { const p = parseDmy(text); if (p && p !== day) emit(p); }}
+              placeholder="дд.мм.гггг"
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-amo-muted/60"
+            />
+            {withTime && (
+              <input
+                type="time"
+                value={time}
+                onChange={(e) => day && emit(day, e.target.value)}
+                className="w-[84px] bg-transparent text-sm outline-none"
+              />
+            )}
+          </div>
+          <div className="mb-1 flex items-center justify-between px-1">
+            <button type="button" onClick={() => setMonth((m) => addMonths(m, -1))} className="rounded px-2 py-0.5 text-lg leading-none text-amo-muted hover:bg-gray-100">‹</button>
+            <div className="text-sm font-semibold">{MONTHS[month.getMonth()]} {month.getFullYear()}</div>
+            <button type="button" onClick={() => setMonth((m) => addMonths(m, 1))} className="rounded px-2 py-0.5 text-lg leading-none text-amo-muted hover:bg-gray-100">›</button>
+          </div>
+          <div className="grid grid-cols-7 text-center text-[10px] text-amo-muted">
+            {WD.map((w) => <div key={w} className="py-1">{w}</div>)}
+          </div>
+          <div className="grid grid-cols-7 gap-y-0.5 text-center text-sm">
+            {days.map((d) => {
+              const s = ymd(d);
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { emit(s); if (!withTime) close(); }}
+                  className={clsx(
+                    'h-8 rounded-full transition',
+                    !isSameMonth(d, month) && 'text-amo-muted/50',
+                    s === day ? 'bg-amo-blue font-bold text-white' : 'hover:bg-gray-100',
+                    isSameDay(d, today) && s !== day && 'font-bold text-amo-blue',
+                  )}
+                >
+                  {d.getDate()}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2 flex items-center gap-1.5 border-t border-amo-border pt-2 text-xs">
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => quick(0)} className="rounded-md border border-amo-border px-2 py-1 hover:border-amo-blue">Сегодня</button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => quick(1)} className="rounded-md border border-amo-border px-2 py-1 hover:border-amo-blue">Завтра</button>
+            <div className="flex-1" />
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={close} className="rounded-md border border-amo-border px-3 py-1 font-semibold hover:bg-gray-50">Готово</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

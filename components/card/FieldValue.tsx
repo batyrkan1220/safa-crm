@@ -1,4 +1,5 @@
 'use client';
+import { DatePicker } from '../DateRangePicker';
 import { useEffect, useState } from 'react';
 import type { CustomField } from '@/lib/types';
 import { d, dt, money } from '@/lib/format';
@@ -122,9 +123,9 @@ export function FieldValue({
       return <input {...common} type="number" value={String(v ?? '')} onChange={(e) => setV(e.target.value === '' ? null : Number(e.target.value))} />;
     case 'date':
     case 'birthday':
-      return <input {...common} type="date" value={String(v ?? '').slice(0, 10)} onChange={(e) => setV(e.target.value)} />;
+      return <DatePicker autoOpen value={String(v ?? '').slice(0, 10)} onChange={(x) => { setV(x || null); commit(x || null); }} onClose={() => setEdit(false)} />;
     case 'date_time':
-      return <input {...common} type="datetime-local" value={String(v ?? '').slice(0, 16)} onChange={(e) => setV(e.target.value)} />;
+      return <DatePicker autoOpen withTime value={String(v ?? '').slice(0, 16)} onChange={(x) => setV(x || null)} onClose={() => commit()} />;
     case 'textarea':
     case 'address':
     case 'legal_entity':

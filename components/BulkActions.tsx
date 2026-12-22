@@ -1,4 +1,5 @@
 'use client';
+import { DatePicker } from './DateRangePicker';
 import { kickBots } from '@/lib/bots/kick';
 import { startJob } from '@/lib/progress';
 import { humanError } from '@/lib/errors';
@@ -242,12 +243,16 @@ export function BulkActions({
               ) : selField?.type === 'checkbox' ? (
                 <Select value={val.value ?? ''} onChange={(e) => set('value', e.target.value)} options={[['1', 'Да'], ['', 'Нет']]} />
               ) : (
+                selField && ['date', 'birthday'].includes(selField.type) ? (
+                  <DatePicker value={val.value ?? ''} onChange={(x) => set('value', x)} placeholder="Новая дата (пусто — очистить)" />
+                ) : (
                 <Input
-                  type={val.field === '@price' || (selField && ['number', 'price'].includes(selField.type)) ? 'number' : selField?.type === 'date' ? 'date' : 'text'}
+                  type={val.field === '@price' || (selField && ['number', 'price'].includes(selField.type)) ? 'number' : 'text'}
                   placeholder="Новое значение (пусто — очистить)"
                   value={val.value ?? ''}
                   onChange={(e) => set('value', e.target.value)}
                 />
+                )
               )}
             </>
           )}

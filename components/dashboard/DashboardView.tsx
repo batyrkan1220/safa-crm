@@ -1,4 +1,5 @@
 'use client';
+import { DateRangeInput } from '../DateRangePicker';
 import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
@@ -9,7 +10,7 @@ import { sb } from '@/lib/supabase/client';
 import { money, periodRange } from '@/lib/format';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
-import { Checkbox, Input } from '../ui';
+import { Checkbox } from '../ui';
 import { IconSearch, IconList } from '../icons';
 
 const BACKGROUNDS: Record<string, string> = {
@@ -222,9 +223,8 @@ export function DashboardView() {
             ))}
           </div>
           {period === 'custom' && (
-            <div className="flex gap-1 text-amo-text">
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <div className="w-64 text-amo-text">
+              <DateRangeInput from={from} to={to} onChange={(r) => { setFrom(r.from); setTo(r.to); }} />
             </div>
           )}
           {scope && scope.scope !== 'own' && (

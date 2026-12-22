@@ -1,4 +1,5 @@
 'use client';
+import { DatePicker } from '../DateRangePicker';
 import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
@@ -616,7 +617,7 @@ function AutomationModal({ auto, setAuto, onSave, onDelete, stages, salesbots }:
                   <Select value={String(p.date_field ?? '')} onChange={(e) => setP('date_field', e.target.value)} placeholder="Поле с датой" options={refs.fieldsOf('lead').filter((f) => f.type.startsWith('date') || f.type === 'birthday').map((f) => [f.code ?? String(f.id), f.name])} />
                 </>
               )}
-              {auto.trigger === 'exact_time' && <Input type="datetime-local" value={String(p.at ?? '')} onChange={(e) => setP('at', e.target.value)} />}
+              {auto.trigger === 'exact_time' && <DatePicker withTime value={String(p.at ?? '')} onChange={(v) => setP('at', v)} />}
               {auto.trigger === 'daily' && <Input type="time" value={String(p.time ?? '10:00')} onChange={(e) => setP('time', e.target.value)} />}
               {auto.trigger === 'no_reply_hours' && <Input type="number" placeholder="Часов без ответа" value={String(p.hours ?? '')} onChange={(e) => setP('hours', Number(e.target.value))} />}
             </div>

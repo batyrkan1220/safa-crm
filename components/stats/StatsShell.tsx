@@ -1,8 +1,8 @@
 'use client';
+import { DateRangePicker } from '../DateRangePicker';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { PERIOD_OPTIONS } from '@/lib/format';
 import clsx from 'clsx';
 
 const ITEMS: [string, string][] = [
@@ -82,33 +82,17 @@ export function PeriodPicker({ value, onChange, by, onBy }: {
   by?: 'created' | 'closed';
   onBy?: (v: 'created' | 'closed') => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const label = value.p === 'custom' ? `${value.from ?? '…'} — ${value.to ?? '…'}` : PERIOD_OPTIONS.find(([k]) => k === value.p)?.[1] ?? 'Период';
   return (
-    <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} className="flex h-9 w-full items-center gap-2 rounded-lg border border-amo-border bg-white px-3 text-left text-sm transition hover:border-amo-text/25">
-        <span className="text-amo-muted">📅</span><span className="flex-1 truncate">{label}</span><span className="text-[10px] text-amo-muted">▾</span>
-      </button>
-      {open && (
-        <div className="absolute left-0 right-0 top-10 z-50 overflow-hidden rounded-lg border border-amo-border bg-white shadow-xl">
-          {onBy && (
-            <div className="grid grid-cols-2 gap-1 border-b border-amo-border bg-gray-50 p-1.5">
-              {([['created', 'Созданы'], ['closed', 'Закрыты']] as const).map(([k, l]) => (
-                <button key={k} onClick={() => onBy(k)} className={clsx('rounded-md py-1.5 text-[13px] font-semibold transition', by === k ? 'bg-white shadow-sm' : 'text-amo-muted hover:text-amo-text')}>{l}</button>
-              ))}
-            </div>
-          )}
-          <div className="flex items-center gap-1 border-b border-amo-border p-2">
-            <input type="date" className="h-8 min-w-0 flex-1 rounded-md border border-amo-border px-1.5 text-xs" value={value.from ?? ''} onChange={(e) => onChange({ p: 'custom', from: e.target.value, to: value.to })} />
-            <span className="text-amo-muted">—</span>
-            <input type="date" className="h-8 min-w-0 flex-1 rounded-md border border-amo-border px-1.5 text-xs" value={value.to ?? ''} onChange={(e) => onChange({ p: 'custom', from: value.from, to: e.target.value })} />
-          </div>
-          {PERIOD_OPTIONS.map(([k, l]) => (
-            <button key={k} onClick={() => { onChange({ p: k }); setOpen(false); }} className={clsx('block w-full border-b border-amo-border/50 px-3 py-2 text-left text-sm transition last:border-b-0 hover:bg-gray-50', value.p === k && 'font-semibold text-amo-link')}>{l}</button>
-          ))}
-        </div>
-      )}
-    </div>
+    <DateRangePicker
+      clearable={false}
+      period={value.p}
+      from={value.from}
+      to={value.to}
+      field={by}
+      fields={['created', 'closed']}
+      onField={onBy ? (f) => onBy(f === 'closed' ? 'closed' : 'created') : undefined}
+      onChange={(v) => onChange({ p: v.period ?? 'week', from: v.from, to: v.to })}
+    />
   );
 }
 

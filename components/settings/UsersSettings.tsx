@@ -1,4 +1,5 @@
 'use client';
+import { DateRangeInput } from '../DateRangePicker';
 import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { amoConfirm } from '@/lib/confirm';
@@ -130,9 +131,7 @@ export function UsersSettings() {
               <div className="flex-1 space-y-2.5 p-4">
                 <div className="flex items-center gap-2">
                   <span className="w-28 shrink-0 text-[12.5px] text-amo-muted">Дата добавления</span>
-                  <Input type="date" value={fFrom} onChange={(e) => setFFrom(e.target.value)} />
-                  <span className="text-amo-muted">—</span>
-                  <Input type="date" value={fTo} onChange={(e) => setFTo(e.target.value)} />
+                  <div className="flex-1"><DateRangeInput from={fFrom} to={fTo} onChange={(r) => { setFFrom(r.from); setFTo(r.to); }} /></div>
                 </div>
                 <MultiSelect placeholder="Все группы" options={groups.map((g) => [g.id, g.name])} value={fGroups} onChange={setFGroups} />
                 <MultiSelect placeholder="Все роли" options={roles.map((r) => [r.id, r.name])} value={fRoles} onChange={setFRoles} />
