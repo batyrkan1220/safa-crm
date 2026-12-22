@@ -11,7 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { cacheGet, cacheSet } from '@/lib/viewCache';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
-import { applyFilter, isFilterEmpty, type EntityFilter } from '@/lib/filters';
+import { applyFilter, isFilterEmpty, kanbanRpcFilter, type EntityFilter } from '@/lib/filters';
 import { enrich, type Enriched } from '@/lib/enrich';
 import { amoDate, daysSince, dt, initials, money } from '@/lib/format';
 import { createLead, downloadCsv } from '@/lib/crud';
@@ -133,7 +133,27 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       }
       setStats(stt);
     }
-    // Сүзгі бар: этаптар параллель, байытуы — бір рет барлығына
+    // Сүзгі бар — бір RPC: бүкіл тақта + дәл санауыштар (қате болса — ескі жол)
+    try {
+      const pf = await kanbanRpcFilter(supabase, filter, ctx, targets.map((s) => s.id));
+      if (pf) {
+        const { data, error } = await supabase.rpc('kanban_filtered', { p_pipeline: pipelineId, p_f: pf, p_limit: PAGE });
+        if (!error && data) {
+          const next: Record<number, Row[]> = {};
+          const st2: Record<number, { cnt: number; total: number }> = {};
+          targets.forEach((s) => { next[s.id] = []; st2[s.id] = { cnt: 0, total: 0 }; });
+          for (const r of (data.rows ?? []) as Row[]) (next[r.stage_id] ??= []).push(r);
+          for (const r of (data.stats ?? []) as any[]) st2[r.stage_id] = { cnt: Number(r.cnt), total: Number(r.total) };
+          if (my !== kSeq.current) return;
+          setCols(next);
+          setStats(st2);
+          setLoaded(true); loadedKey.current = cKey;
+          cacheSet(cKey, { cols: next, stats: st2 });
+          return;
+        }
+      }
+    } catch { /* ескі жолға */ }
+    // Ескі жол: этаптар параллель, байытуы — бір рет барлығына
     const res = await Promise.all(targets.map((s) => loadStage(s, 0, true)));
     const all = res.flatMap((r) => r.rows);
     const x = await enrich(supabase, 'lead', all.map((r) => r.id));
