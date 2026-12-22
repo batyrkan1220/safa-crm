@@ -190,6 +190,7 @@ export function FilterPanel({
             />
             {entity === 'lead' && (
               <>
+                <div className="pt-1 text-[11px] font-bold uppercase text-amo-muted">Сделка</div>
                 <MultiSelect
                   placeholder="Активные статусы"
                   options={pipelineStages.map((s) => [s.id, s.name])}
@@ -212,6 +213,7 @@ export function FilterPanel({
                 />
               </>
             )}
+            <div className="pt-1 text-[11px] font-bold uppercase text-amo-muted">Сотрудники</div>
             <MultiSelect placeholder={entity === 'lead' ? 'Менеджеры' : 'Ответственные'} options={userOpts} value={draft.responsible ?? []} onChange={(v) => set({ responsible: v })} />
             <MultiSelect placeholder="Кем создана" options={userOpts} value={draft.createdBy ?? []} onChange={(v) => set({ createdBy: v })} />
             <MultiSelect placeholder="Кем изменена" options={userOpts} value={draft.updatedBy ?? []} onChange={(v) => set({ updatedBy: v })} />

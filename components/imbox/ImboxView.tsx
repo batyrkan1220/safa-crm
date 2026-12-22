@@ -11,7 +11,7 @@ import { sb } from '@/lib/supabase/client';
 import { MessengerIcon } from '../MessengerIcon';
 import { createLead } from '@/lib/crud';
 import { amoDate, periodRange } from '@/lib/format';
-import { DateRangePicker } from '../DateRangePicker';
+import { DateRangePicker, periodLabel } from '../DateRangePicker';
 import type { Channel, Conversation, Message } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
@@ -502,6 +502,37 @@ export function ImboxView() {
             ))}
           </div>
 
+          {!fOpen && countActive(filter) > 0 && (() => {
+            // Қолданылған сүзгілер — бір басумен алып тастау
+            const nm = (list: [string | number, string][], ids?: (string | number)[]) => {
+              const n = (ids ?? []).map((id) => list.find(([k]) => String(k) === String(id))?.[1]).filter(Boolean) as string[];
+              return n.length <= 2 ? n.join(', ') : `${n.slice(0, 2).join(', ')} +${n.length - 2}`;
+            };
+            const users = refs.profiles.map((p) => [p.id, p.full_name] as [string, string]);
+            const chips: [string, string, Partial<F>][] = [];
+            if (filter.number) chips.push(['n', `№ ${filter.number}`, { number: undefined }]);
+            if (filter.period) chips.push(['p', periodLabel(filter.period, filter.from, filter.to), { period: undefined, from: undefined, to: undefined }]);
+            if (filter.stageIds?.length) chips.push(['s', nm(refs.stages.map((x) => [x.id, x.name]), filter.stageIds), { stageIds: [] }]);
+            if (filter.reply?.length) chips.push(['r', nm([['no', 'Не требует ответа'], ['needs', 'Требует ответа']], filter.reply), { reply: [] }]);
+            if (filter.channels?.length) chips.push(['c', `Каналы: ${filter.channels.length}`, { channels: [] }]);
+            if (filter.responsible?.length) chips.push(['o', nm(users, filter.responsible), { responsible: [] }]);
+            if (filter.participants?.length) chips.push(['u', 'Участники: ' + nm(users, filter.participants), { participants: [] }]);
+            if (filter.lastAuthor) chips.push(['a', `Автор: ${filter.lastAuthor}`, { lastAuthor: undefined }]);
+            return (
+              <div className="flex flex-wrap items-center gap-1 px-3 pb-2">
+                {chips.map(([k, l, clear]) => (
+                  <span key={k} className="flex max-w-full items-center gap-1 rounded-full bg-amo-blue/10 py-0.5 pl-2.5 pr-1 text-xs text-amo-blue">
+                    <button className="truncate" onClick={() => { setDraft(filter); setFOpen(true); }} title={l}>{l}</button>
+                    <button onClick={() => applyFilter({ ...filter, ...clear })} className="rounded-full px-1 hover:bg-amo-blue/20" title="Убрать">×</button>
+                  </span>
+                ))}
+                <button onClick={() => applyFilter({ ...EMPTY_F, preset: filter.preset, sort: filter.sort })} className="px-1 text-xs text-amo-muted hover:text-amo-text">
+                  Сбросить всё
+                </button>
+              </div>
+            );
+          })()}
+
           {fOpen && (
             <div className="absolute left-0 top-11 z-40 flex w-[min(560px,calc(100vw-75px))] rounded-b border bg-white shadow-xl">
               <div className="w-36 shrink-0 border-r py-2 sm:w-48">
@@ -532,7 +563,7 @@ export function ImboxView() {
                 <MultiSelect placeholder="Участники" options={refs.profiles.map((p) => [p.id, p.full_name])} value={draft.participants ?? []} onChange={(v) => setDraft({ ...draft, participants: v })} />
                 <Input placeholder="Автор последнего сообщения" value={draft.lastAuthor ?? ''} onChange={(e) => setDraft({ ...draft, lastAuthor: e.target.value })} />
                 <div className="mt-1 flex gap-2 border-t pt-3">
-                  <Button variant="primary" onClick={() => applyFilter(draft)}>Применить</Button>
+                  <Button variant="primary" onClick={() => applyFilter(draft)}>Применить{countActive(draft) ? ` · ${countActive(draft)}` : ''}</Button>
                   <Button onClick={() => setDraft({ ...EMPTY_F, sort: filter.sort })}>Сбросить</Button>
                 </div>
               </div>
