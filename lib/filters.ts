@@ -239,14 +239,7 @@ export async function kanbanRpcFilter(
     const { raw, term } = searchTerm(f.q);
     p.q = term;
     if (/^\d+$/.test(raw)) p.q_id = Number(raw);
-    const lids: number[] = await memo(`q:${term}`, async () => {
-      const { data: cs } = await supabase.from('contacts').select('id').ilike('search_text', `%${term}%`).is('deleted_at', null).limit(500);
-      const cids = (cs ?? []).map((r: any) => r.id);
-      if (!cids.length) return [];
-      const { data: lc } = await supabase.from('lead_contacts').select('lead_id').in('contact_id', cids).limit(2000);
-      return Array.from(new Set<number>((lc ?? []).map((r: any) => r.lead_id)));
-    });
-    if (lids.length) p.q_ids = lids;
+    // Контакт бойынша іздеу — RPC ішінде
   }
   const { include } = await preIds(supabase, 'lead', f);
   if (include) p.ids = include.slice(0, 20000);
