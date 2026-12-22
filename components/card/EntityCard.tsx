@@ -130,15 +130,15 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
 
   const loadLinked = useCallback(async () => {
     const supabase = sb();
-    const { data: et } = await supabase.from('entity_tags').select('tags(name)').eq('entity', entity).eq('entity_id', rec.id);
-    setTagList((et ?? []).map((r: any) => r.tags?.name).filter(Boolean));
+    // Тегтер, контактілер, компания — параллель (бұрын бірінен соң бірі)
+    supabase.from('entity_tags').select('tags(name)').eq('entity', entity).eq('entity_id', rec.id)
+      .then(({ data: et }: any) => setTagList((et ?? []).map((r: any) => r.tags?.name).filter(Boolean)));
+    const companyQ = rec.company_id && entity !== 'company' ? supabase.from('companies').select('*').eq('id', rec.company_id).maybeSingle() : Promise.resolve({ data: null });
     if (entity === 'lead') {
-      const { data: lc } = await supabase.from('lead_contacts').select('is_main, contacts(*)').eq('lead_id', rec.id);
-      const company = rec.company_id ? (await supabase.from('companies').select('*').eq('id', rec.company_id).maybeSingle()).data : null;
+      const [{ data: lc }, { data: company }] = await Promise.all([supabase.from('lead_contacts').select('is_main, contacts(*)').eq('lead_id', rec.id), companyQ]);
       setLinked({ contacts: (lc ?? []).sort((a: any, b: any) => Number(b.is_main) - Number(a.is_main)).map((r: any) => r.contacts).filter(Boolean), company, leads: [] });
     } else if (entity === 'contact') {
-      const { data: lc } = await supabase.from('lead_contacts').select('leads(*)').eq('contact_id', rec.id);
-      const company = rec.company_id ? (await supabase.from('companies').select('*').eq('id', rec.company_id).maybeSingle()).data : null;
+      const [{ data: lc }, { data: company }] = await Promise.all([supabase.from('lead_contacts').select('leads(*)').eq('contact_id', rec.id), companyQ]);
       setLinked({ contacts: [], company, leads: (lc ?? []).map((r: any) => r.leads).filter((l: Lead | null) => l && !l.deleted_at) });
     } else {
       const [{ data: cs }, { data: ls }] = await Promise.all([

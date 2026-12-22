@@ -18,6 +18,22 @@ export function Duplicates({ entity }: { entity: 'lead' | 'contact' }) {
   async function load() {
     setLoading(true);
     const supabase = sb();
+    // Топтау базада: барлық жазба қаралады, браузерге тек дубльдер келеді
+    const r = await supabase.rpc(entity === 'contact' ? 'duplicate_contacts' : 'duplicate_leads');
+    if (!r.error) {
+      const seen = new Set<number>();
+      const g: any[][] = [];
+      for (const list of (r.data ?? []) as any[][]) {
+        // Контакт бірнеше кілтпен (телефон + email) сәйкессе — бір-ақ топта көрінеді
+        const uniq = entity === 'contact' ? list.filter((c) => !seen.has(c.id)) : list;
+        if (uniq.length < 2) continue;
+        uniq.forEach((c) => seen.add(c.id));
+        g.push(uniq);
+      }
+      setGroups(g.slice(0, 200));
+      setLoading(false);
+      return;
+    }
     if (entity === 'contact') {
       const { data } = await supabase.from('contacts').select('id,name,phones,emails,created_at,responsible_id').is('deleted_at', null).order('created_at').limit(20000);
       const byKey = new Map<string, any[]>();

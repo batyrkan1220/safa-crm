@@ -52,15 +52,16 @@ function Inner() {
     const supabase = sb();
     let q = supabase.from('error_logs').select('*').order('last_at', { ascending: false }).limit(200);
     if (tab === 'open') q = q.eq('resolved', false);
-    const [h, e] = await Promise.all([supabase.rpc('system_health'), q]);
-    setChecks((h.data as Check[]) ?? []);
+    // Журнал жүйе тексеруін күтпей көрінеді
+    supabase.rpc('system_health').then((h: { data: unknown }) => { if (h.data) setChecks(h.data as Check[]); });
+    const e = await q;
     setRows((e.data as ErrRow[]) ?? []);
     setLoading(false);
   }, [tab]);
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 60_000); // әр минут сайын жаңарады
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 60_000); // әр минут сайын жаңарады
     return () => clearInterval(t);
   }, [load]);
 

@@ -1,7 +1,7 @@
 'use client';
 import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { money } from '@/lib/format';
@@ -20,15 +20,26 @@ export function GoalsReport() {
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState<Record<string, { sum: string; count: string }>>({});
 
+  const seq = useRef(0);
   const load = useCallback(async () => {
+    const my = ++seq.current;
     const supabase = sb();
     const start = new Date(month + '-01T00:00:00');
     const end = new Date(start);
     end.setMonth(end.getMonth() + 1);
-    const { data: g } = await supabase.from('goals').select('*').eq('month', month + '-01');
+    const [{ data: g }, r] = await Promise.all([
+      supabase.from('goals').select('*').eq('month', month + '-01'),
+      supabase.rpc('goals_fact', { p_from: start.toISOString(), p_to: end.toISOString() }),
+    ]);
+    if (my !== seq.current) return;
     const gm: typeof goals = {};
     (g ?? []).forEach((x: any) => x.user_id && (gm[x.user_id] = { sum: Number(x.target_sum), count: x.target_count }));
     setGoals(gm);
+    if (!r.error) {
+      setFact(Object.fromEntries(((r.data ?? []) as any[]).map((x) => [x.id, { sum: Number(x.sum), count: Number(x.cnt) }])));
+      return;
+    }
+    // Миграция әлі қолданылмаса — ескі жол
     const won = refs.stages.filter((s) => s.kind === 'won').map((s) => s.id);
     const { data: l } = await supabase.from('leads').select('responsible_id,price').in('stage_id', won).gte('closed_at', start.toISOString()).lt('closed_at', end.toISOString()).limit(100000);
     const fm: typeof fact = {};
