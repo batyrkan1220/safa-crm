@@ -805,6 +805,11 @@ function messengerOf(connector: string) {
   return s.split(/[_|]/)[0] || 'chat';
 }
 
+const CH_NAME: Dict<string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', instagram: 'Instagram', viber: 'Viber', facebook: 'Facebook', vk: 'VK', web: 'Онлайн-чат' };
+function channelLabel(m: string) {
+  return `Битрикс24 · ${CH_NAME[m] ?? (m.charAt(0).toUpperCase() + m.slice(1))}`;
+}
+
 /** Ашық линиялар: әр сессияның хабарлары → чат (беседа) */
 async function stepChats(c: Ctx) {
   const cur = c.job.state.cursor ?? (c.job.state.cursor = {});
@@ -884,7 +889,7 @@ async function importSession(c: Ctx, by: { SESSION_ID?: number; CHAT_ID?: number
           external_chat_id: phone || entityId.split('|')[2] || `b24-${chatId}`,
           external_user_name: client?.name ?? null,
           messenger: messengerOf(connector),
-          channel_label: `Битрикс24 · ${chat.name ? String(chat.name).slice(0, 60) : connector}`,
+          channel_label: channelLabel(messengerOf(connector)), // арна = мессенджер, клиенттің аты емес
           created_at: iso(chat.dateCreate) ?? new Date().toISOString(),
         }], false);
         convId = ids[chatId] ?? null;
