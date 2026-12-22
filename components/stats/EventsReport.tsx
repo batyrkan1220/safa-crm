@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AutoMore } from '../AutoMore';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { downloadCsv } from '@/lib/crud';
@@ -38,9 +38,12 @@ export function EventsReport() {
   const [page, setPage] = useState(0);
   const [panel, setPanel] = useState(false);
 
+  const [more, setMore] = useState(false);
+  const seq = useRef(0);
   const load = useCallback(
     async (p = 0) => {
-      let q = sb().from('events').select('*', { count: 'exact' });
+      const my = p === 0 ? ++seq.current : seq.current;
+      const build = (q: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
       const per = preset === 'today' || preset === 'yesterday' || preset === 'month' ? preset : period;
       if (per) {
         const [a, b] = periodRange(per);
@@ -52,10 +55,18 @@ export function EventsReport() {
       if (types.length) q = q.in('type', types);
       if (before) q = q.ilike('before_text', `%${before}%`);
       if (after) q = q.ilike('after_text', `%${after}%`);
-      const { data, count } = await q.order('created_at', { ascending: false }).range(p * PAGE, p * PAGE + PAGE - 1);
+      return q;
+      };
+      const { data } = await build(sb().from('events').select('*')).order('created_at', { ascending: false }).range(p * PAGE, p * PAGE + PAGE - 1);
+      if (my !== seq.current) return;
       setRows((r) => (p === 0 ? data ?? [] : [...r, ...(data ?? [])]));
-      setTotal(count ?? 0);
+      setMore((data ?? []).length === PAGE);
       setPage(p);
+      // Жалпы сан тізімді күттірмейді: жолдар шыққан соң бөлек саналады
+      if (p === 0) {
+        const { count } = await build(sb().from('events').select('id', { count: 'exact', head: true }));
+        if (my === seq.current) setTotal(count ?? 0);
+      }
     },
     [preset, period, users, entities, types, before, after, refs.me.id],
   );
@@ -154,7 +165,7 @@ export function EventsReport() {
           ))}
         </tbody>
       </table>
-      <AutoMore hasMore={rows.length < total} count={rows.length} onMore={() => load(page + 1)} />
+      <AutoMore hasMore={more} count={rows.length} onMore={() => load(page + 1)} />
     </StatsShell>
   );
 }

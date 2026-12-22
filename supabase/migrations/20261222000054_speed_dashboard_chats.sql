@@ -16,8 +16,13 @@ create index if not exists tasks_t_resp_idx on public.tasks (tenant_id, responsi
 create index if not exists leads_t_report_idx on public.leads (tenant_id, responsible_id)
   include (id, pipeline_id, stage_id, price, source_id, created_at, closed_at, stage_changed_at) where deleted_at is null;
 
+-- events/notes/calls құқық тексеруі кең leads/contacts кестесін емес, осы шағын индекстерді оқиды
+create index if not exists leads_t_acl_idx on public.leads (tenant_id, id) include (responsible_id, stage_id);
+create index if not exists contacts_t_acl_idx on public.contacts (tenant_id, id) include (responsible_id, deleted_at);
+
 -- Үлкен кестелер жиірек тазалансын: index-only оқу жылдам болып қалады
 alter table public.leads         set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.02);
+alter table public.contacts      set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.02);
 alter table public.conversations set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.02);
 alter table public.messages      set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_insert_scale_factor = 0.02);
 alter table public.notes         set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_insert_scale_factor = 0.02);
@@ -168,5 +173,5 @@ do $$ begin
   end if;
 end $$;
 
-analyze public.leads; analyze public.tasks; analyze public.messages; analyze public.conversations; analyze public.notes;
+analyze public.leads; analyze public.contacts; analyze public.tasks; analyze public.messages; analyze public.conversations; analyze public.notes;
 reset lock_timeout;
