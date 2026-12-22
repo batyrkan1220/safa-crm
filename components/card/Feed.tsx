@@ -19,6 +19,25 @@ type Item =
   | { kind: 'call'; at: string; data: Call };
 
 
+/** Соңғы ашылған ленталар (жадта ғана): чатқа қайта кіргенде бірден көрінеді, артынан үнсіз жаңарады */
+const feedCache = new Map<string, { items: Item[]; convs: Conversation[] }>();
+function feedPut(k: string, v: { items: Item[]; convs: Conversation[] }) {
+  feedCache.delete(k);
+  feedCache.set(k, v);
+  if (feedCache.size > 30) feedCache.delete(feedCache.keys().next().value as string);
+}
+/** Шаблондар әр чат ашылған сайын емес, 5 минутта бір рет жүктеледі */
+type Tpl = { id: number; name: string; body: string };
+let tplCache: { key: string; at: number; p: Promise<Tpl[]> } | null = null;
+function loadTemplates(key: string): Promise<Tpl[]> {
+  if (tplCache && tplCache.key === key && Date.now() - tplCache.at < 5 * 60_000) return tplCache.p;
+  const p: Promise<Tpl[]> = Promise.resolve(
+    sb().from('reply_templates').select('id,name,body').eq('is_active', true).then(({ data, error }: any) => { if (error) tplCache = null; return data ?? []; }),
+  );
+  tplCache = { key, at: Date.now(), p };
+  return p;
+}
+
 export function Feed({
   entity,
   entityId,
@@ -57,7 +76,10 @@ export function Feed({
   const [templates, setTemplates] = useState<{ id: number; name: string; body: string }[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
 
+  const fKey = `${refs.tenant.id}:${refs.me.id}:${entity}:${entityId}`;
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    const my = ++loadSeq.current;
     const supabase = sb();
     const convQ =
       entity === 'lead'
@@ -89,6 +111,7 @@ export function Feed({
         : supabase.from('calls').select('*').eq(entity === 'lead' ? 'lead_id' : 'contact_id', entityId).order('created_at', { ascending: false }).limit(200),
       msgQ,
     ]);
+    if (my !== loadSeq.current) return; // ескі жауап жаңасын баспасын
     const cs: Conversation[] = (conv as any).data ?? [];
     setConvs(cs);
     // Чат таңдалып тұрады, бірақ ашылғанда әрқашан «Примечание» — менеджер қажет болса «Чат»-ты өзі таңдайды
@@ -104,6 +127,7 @@ export function Feed({
       ...((calls as any).data ?? []).map((c: Call) => ({ kind: 'call' as const, at: c.created_at, data: c })),
     ].sort((a, b) => a.at.localeCompare(b.at));
     setItems(all);
+    if (!(conv as any).error && !(msgRes as any).error && !notes.error) feedPut(fKey, { items: all, convs: cs });
     setTimeout(() => bottom.current?.scrollIntoView(), 50);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entity, entityId]);
@@ -114,29 +138,37 @@ export function Feed({
   }, [defaultMode, entityId, preferConvId]);
 
   useEffect(() => {
+    const c = feedCache.get(fKey);
+    if (c) {
+      setItems(c.items);
+      setConvs(c.convs);
+      if (c.convs.length) setConvId(preferConvId && c.convs.some((x) => x.id === preferConvId) ? preferConvId : c.convs[0].id);
+      setTimeout(() => bottom.current?.scrollIntoView(), 0);
+    }
     load();
-    sb()
-      .from('reply_templates')
-      .select('id,name,body')
-      .eq('is_active', true)
-      .then(({ data }: any) => setTemplates(data ?? []));
+    let on = true;
+    loadTemplates(`${refs.tenant.id}:${refs.me.id}`).then((t) => on && setTemplates(t));
+    return () => { on = false; loadSeq.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entity, entityId]);
 
+  // Тек осы сделканың беседалары тыңдалады (бұрын бүкіл компанияның барлық хабары келетін)
+  const convIds = convs.map((c) => c.id).sort((a, b) => a - b).slice(0, 100).join(',');
   useEffect(() => {
-    if (!convs.length) return;
-    const ids = convs.map((c) => c.id);
+    if (!convIds) return;
+    const ids = convIds.split(',').map(Number);
+    const flt = `conversation_id=in.(${convIds})`;
     const supabase = sb();
     const ch = supabase
       .channel(`feed-${entity}-${entityId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p: any) => {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: flt }, (p: any) => {
         if (!ids.includes(p.new.conversation_id)) return;
         // Өзім жіберген хабар load() арқылы да келуі мүмкін — қайталамау
         setItems((x) => (x.some((i) => i.kind === 'msg' && (i.data as any).id === p.new.id) ? x : [...x, { kind: 'msg', at: p.new.created_at, data: p.new }]));
         setTimeout(() => bottom.current?.scrollIntoView({ behavior: 'smooth' }), 50);
       })
       // Хабар статусы (доставлено / прочитано / ошибка) — live
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, (p: any) => {
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: flt }, (p: any) => {
         if (!ids.includes(p.new.conversation_id)) return;
         setItems((x) => x.map((i) => (i.kind === 'msg' && (i.data as any).id === p.new.id ? { ...i, data: { ...(i.data as any), ...p.new } } : i)));
       })
@@ -144,7 +176,7 @@ export function Feed({
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [convs, entity, entityId]);
+  }, [convIds, entity, entityId]);
 
   async function submit() {
     if (!text.trim() && !(mode === 'note' && files.length)) return;

@@ -6,6 +6,7 @@ import { ok } from '@/lib/db';
 import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cacheGet, cacheSet } from '@/lib/viewCache';
+import { liveThrottle } from '@/lib/live';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { MessengerIcon } from '../MessengerIcon';
@@ -223,16 +224,18 @@ export function ImboxView() {
     const supabase = sb();
     let qb = supabase.from('conversations').select('*, lead:leads(id,name,stage_id,responsible_id,pipeline_id,stage_changed_at), contact:contacts(id,name)', { count: 'exact' });
     // Барлық сұраныс ПАРАЛЛЕЛЬ — бір айналымда (бұрын екі кезекпен жүретін)
+    // Сүзгі жоқ болса, «сүзгі ішіндегі оқылмаған» = жалпы оқылмаған — екінші рет саналмайды
+    const noFilter = !search && filter.preset === 'open' && countActive(filter) === 0;
     const [{ qb: q1 }, { qb: q2 }] = await Promise.all([
       applyF(qb),
-      applyF(supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true)),
+      noFilter ? { qb: null } : applyF(supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true)),
     ]);
     qb = filter.sort === 'unanswered' ? q1.order('needs_reply', { ascending: false }).order('last_message_at', { ascending: false }) : q1.order('last_message_at', { ascending: false, nullsFirst: false });
     const [{ data: fv }, { count: wcount }, { data, count }, { count: wf }] = await Promise.all([
       supabase.from('conversation_favorites').select('conversation_id').eq('user_id', refs.me.id),
       supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true),
       qb.limit(limit),
-      q2,
+      q2 ?? { count: null },
     ]);
     const favIds = (fv ?? []).map((r: any) => r.conversation_id);
     if (my !== seq.current) return; // ескі жауап — жаңасын бұзбасын
@@ -252,7 +255,7 @@ export function ImboxView() {
     listNow.current = rows;
     setTotal(count ?? 0);
     if (isDefault) cacheSet(cKey, { rows: rows.slice(0, 60), total: count ?? 0, waiting: wcount ?? 0 });
-    setWaitingInFilter(wf ?? 0);
+    setWaitingInFilter((noFilter ? wcount : wf) ?? 0);
     setLoading(false);
     setSel((s) => {
       if (wantId.current) {
@@ -265,13 +268,30 @@ export function ImboxView() {
     });
   }, [filter, limit, refs.me.id, applyF, search, cKey]);
 
-  // Жиі келетін хабарларда тізімді бір рет қана жаңарту
-  const reloadT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Live жаңарту: толық қайта жүктеу 5 секундта бір реттен жиі емес
   const loadRef = useRef(load);
   loadRef.current = load;
-  const softReload = useCallback(() => {
-    if (reloadT.current) clearTimeout(reloadT.current);
-    reloadT.current = setTimeout(() => loadRef.current(), 400);
+  const liveRef = useRef<ReturnType<typeof liveThrottle> | null>(null);
+  const softReload = useCallback(() => { if (liveRef.current) liveRef.current.hit(); else loadRef.current(); }, []);
+  /** Сүзгісіз, «Сначала новые» тізімінде өзгерісті сұраныссыз қолдануға болады */
+  const plainRef = useRef(true);
+  plainRef.current = !search && filter.preset === 'open' && (filter.sort ?? 'new') === 'new' && countActive(filter) === 0;
+  /** Беседа өзгерді: тізімде болса — сол жолды жаңартып, жаңа хабар келсе жоғары көтереміз */
+  const patchConv = useCallback((n: Conversation) => {
+    const old = listNow.current.find((x) => x.id === n.id);
+    if (!plainRef.current || !old || old.lead_id !== n.lead_id || old.contact_id !== n.contact_id) return false;
+    const row: Conv = { ...old, ...n, lead: old.lead, contact: old.contact };
+    const rest = listNow.current.filter((x) => x.id !== n.id);
+    const at = n.last_message_at ?? '';
+    const i = at === (old.last_message_at ?? '') ? listNow.current.indexOf(old) : rest.findIndex((x) => (x.last_message_at ?? '') < at);
+    const next = [...rest];
+    next.splice(i < 0 ? rest.length : i, 0, row);
+    listNow.current = next;
+    setList(next);
+    setSel((s) => (s?.id === n.id ? { ...s, ...n, lead: s.lead, contact: s.contact } : s));
+    const d = Number(!!n.needs_reply) - Number(!!old.needs_reply);
+    if (d) { setWaiting((w) => Math.max(0, w + d)); setWaitingInFilter((w) => Math.max(0, w + d)); }
+    return true;
   }, []);
 
   useEffect(() => {
@@ -280,9 +300,17 @@ export function ImboxView() {
 
   useEffect(() => {
     sb().from('channels').select('id, kind, name, is_active, pipeline_id').then(({ data }: any) => setChannels(data ?? []));
-    // Каналдар сүзгісі: әр Wazzup нөмірі жеке — базада топталған қысқа тізім (бұрын 5000 беседа жүктелетін)
+  }, []);
+  // Каналдар сүзгісі: нөмірлер тізімі тек сүзгі ашылғанда жүктеледі (бет ашылуын тежемейді), кэштен бірден көрінеді
+  const labelsAsked = useRef(false);
+  useEffect(() => {
+    if (!fOpen || labelsAsked.current) return;
+    labelsAsked.current = true;
+    const lKey = cKey + ':labels';
+    const c = cacheGet<typeof labels>(lKey);
+    if (c) setLabels(c);
     sb().rpc('imbox_labels').then(({ data, error }: any) => {
-      if (!error) return setLabels(data ?? []);
+      if (!error) { cacheSet(lKey, data ?? []); return setLabels(data ?? []); }
       sb().from('conversations').select('channel_id, channel_label, messenger').not('channel_label', 'is', null).order('last_message_at', { ascending: false }).limit(2000)
         .then(({ data: d }: any) => {
           const m = new Map<string, { label: string; messenger: string | null; channel_id: number }>();
@@ -290,32 +318,40 @@ export function ImboxView() {
           setLabels([...m.values()]);
         });
     });
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fOpen]);
 
   // Жаңа хабар / беседа өзгерісі → тізімді жаңарту + дыбыс
   const muteRef = useRef(mute);
   muteRef.current = mute;
   useEffect(() => {
     const supabase = sb();
+    const live = liveThrottle(() => loadRef.current(), 5000, 400);
+    liveRef.current = live;
     const ch = supabase
       .channel('imbox')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p: { new: Message }) => {
-        if (p.new.direction === 'in' && !muteRef.current) beep();
-        softReload();
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, () => softReload())
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, () => softReload())
+      // Хабардың өзі тек дыбыс үшін: тізім беседаның UPDATE-імен жаңарады
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p: { new: Message }) => { if (p.new.direction === 'in' && !muteRef.current) beep(); })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, (p: { new: Conversation }) => { if (!patchConv(p.new)) live.hit(); })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, () => live.hit())
       .subscribe();
-    // Басқа қойындыдан қайтып келгенде / интернет қайта қосылғанда — жаңарту
-    const vis = () => document.visibilityState === 'visible' && softReload();
+    // Басқа қойындыдан қайтып келгенде (ұзақ болса) / интернет қайта қосылғанда — жаңарту
+    let hiddenAt = 0;
+    const vis = () => {
+      if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+      if (live.dirty || Date.now() - hiddenAt > 30_000) live.now();
+    };
+    const online = () => live.now();
     document.addEventListener('visibilitychange', vis);
-    window.addEventListener('online', vis);
+    window.addEventListener('online', online);
     return () => {
+      live.stop();
+      liveRef.current = null;
       document.removeEventListener('visibilitychange', vis);
-      window.removeEventListener('online', vis);
+      window.removeEventListener('online', online);
       supabase.removeChannel(ch);
     };
-  }, [softReload]);
+  }, [patchConv]);
 
   useEffect(() => {
     const h = (e: MouseEvent) => fRef.current && !fRef.current.contains(e.target as Node) && setFOpen(false);

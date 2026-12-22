@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { money, periodRange } from '@/lib/format';
+import { cacheGet, cacheSet } from '@/lib/viewCache';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
 import { PeriodPicker, StatsShell } from './StatsShell';
@@ -35,10 +36,13 @@ export function ConsolidatedReport() {
 
   const load = useCallback(async () => {
     const my = ++seq.current;
+    const key = `cons:${refs.tenant.id}:${refs.me.id}:${gran}:${JSON.stringify(period)}:${users.join()}`;
+    const c = cacheGet<Res>(key);
+    if (c) setRes(c);
     const [a, b] = periodRange(period.p, period.from, period.to);
     const { data } = await sb().rpc('consolidated_report', { p_gran: gran, p_from: a.toISOString(), p_to: b.toISOString(), p_users: users.length ? users : null });
-    if (my === seq.current && data) setRes(data as Res);
-  }, [gran, period, users]);
+    if (my === seq.current && data) { setRes(data as Res); cacheSet(key, data); }
+  }, [gran, period, users, refs.tenant.id, refs.me.id]);
   useEffect(() => { load(); }, [load]);
 
   const stageName = (id: number) => refs.stage(id)?.name ?? '—';

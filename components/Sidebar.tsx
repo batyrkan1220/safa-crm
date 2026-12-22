@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { sb } from '@/lib/supabase/client';
+import { liveThrottle } from '@/lib/live';
 import { useRefs } from './RefsProvider';
 import {
   IconBell, IconChat, IconDashboard, IconLeads, IconLists, IconRecords, IconSettings, IconStats, IconUser,
@@ -59,22 +60,19 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
   const [imboxCount, setImboxCount] = useState(counters.imbox);
   useEffect(() => {
     const supabase = sb();
-    let t: ReturnType<typeof setTimeout>;
-    const recount = () => {
-      clearTimeout(t);
-      t = setTimeout(async () => {
-        const { count } = await supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true);
-        if (count !== null) setImboxCount(count);
-      }, 500);
-    };
+    // Санау 10 секундта бір реттен жиі емес (бұрын әр хабарда әр қызметкерде саналатын)
+    const live = liveThrottle(async () => {
+      const { count } = await supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('needs_reply', true);
+      if (count !== null) setImboxCount(count);
+    }, 10_000, 500);
     const ch = supabase
       .channel('imbox-count-' + me.id)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, recount)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, () => live.hit())
       .subscribe();
-    const vis = () => document.visibilityState === 'visible' && recount();
+    const vis = () => document.visibilityState === 'visible' && live.hit();
     document.addEventListener('visibilitychange', vis);
     return () => {
-      clearTimeout(t);
+      live.stop();
       document.removeEventListener('visibilitychange', vis);
       supabase.removeChannel(ch);
     };

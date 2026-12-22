@@ -4,10 +4,11 @@ import { ok } from '@/lib/db';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { money, periodRange } from '@/lib/format';
+import { cacheGet, cacheSet } from '@/lib/viewCache';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
 import { Checkbox } from '../ui';
@@ -98,15 +99,24 @@ export function DashboardView() {
     setDraft((d) => ({ ...d, widgets: w }));
   }, [scope, savedWidgets]);
 
+  const seq = useRef(0);
   const load = useCallback(async () => {
+    const my = ++seq.current;
+    // Соңғы көрген сандар бірден шығады, артынан жаңарады
+    const key = `dash:${refs.tenant.id}:${refs.me.id}:${period}:${from}:${to}:${users.join()}`;
+    const c = cacheGet<any>(key);
+    if (c) setStats(c);
     const [a, b] = periodRange(period, from, to);
     const { data } = await sb().rpc('dashboard_stats2', { p_from: a.toISOString(), p_to: b.toISOString(), p_users: users.length ? users : null });
+    if (my !== seq.current || !data) return;
     setStats(data);
-  }, [period, from, to, users]);
+    cacheSet(key, data);
+  }, [period, from, to, users, refs.tenant.id, refs.me.id]);
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 60000);
+    // Көрінбей тұрған қойынды базаны босқа жүктемейді
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 120_000);
     return () => clearInterval(t);
   }, [load]);
 

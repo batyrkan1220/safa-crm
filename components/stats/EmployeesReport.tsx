@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
+import { cacheGet, cacheSet } from '@/lib/viewCache';
 import { money, periodRange, PERIOD_OPTIONS } from '@/lib/format';
 import { useRefs } from '../RefsProvider';
 import { StatsShell } from './StatsShell';
@@ -49,12 +50,15 @@ export function EmployeesReport() {
 
   const load = useCallback(async () => {
     const my = ++seq.current;
+    const key = `empl:${refs.tenant.id}:${refs.me.id}:${period}`;
+    const c = cacheGet<Row[]>(key);
+    if (c) { setRows(c); setLoaded(true); }
     const [a, b] = periodRange(period);
     const { data } = await sb().rpc('employees_report', { p_from: a.toISOString(), p_to: b.toISOString() });
     if (my !== seq.current) return;
-    setRows((data ?? []) as Row[]);
+    if (data) { setRows(data as Row[]); cacheSet(key, data); }
     setLoaded(true);
-  }, [period]);
+  }, [period, refs.tenant.id, refs.me.id]);
   useEffect(() => { load(); }, [load]);
 
   const prof = (id: string) => refs.profiles.find((p) => p.id === id);

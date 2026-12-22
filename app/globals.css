@@ -99,3 +99,6 @@ html.theme-dark .auth-light input:focus { border-color: rgb(var(--amo-blue, 59 1
 .stage-chip .text-amo-muted, .stage-chip .text-gray-500 { color: #475569 !important; }
 html.theme-dark .stage-chip { box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08); }
 html.theme-dark .stage-chip input[type=checkbox] { accent-color: #1e293b; }
+
+/* Экраннан тыс карточкалар салынбайды — жүздеген сделкада да тақта жеңіл жылжиды */
+.lead-card { content-visibility: auto; contain-intrinsic-size: auto 150px; }

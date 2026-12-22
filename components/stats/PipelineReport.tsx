@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { money, periodRange } from '@/lib/format';
+import { cacheGet, cacheSet } from '@/lib/viewCache';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
 import { Select } from '../ui';
@@ -33,15 +34,18 @@ export function PipelineReport() {
   const load = useCallback(async () => {
     if (!pipelineId) return;
     const my = ++seq.current;
-    setLoading(true);
+    const key = `sales:${refs.tenant.id}:${refs.me.id}:${pipelineId}:${by}:${JSON.stringify(period)}:${users.join()}`;
+    const c = cacheGet<Res>(key);
+    if (c) setRes(c);
+    setLoading(!c);
     const [a, b] = periodRange(period.p, period.from, period.to);
     const { data, error } = await sb().rpc('sales_analysis', {
       p_pipeline: pipelineId, p_from: a.toISOString(), p_to: b.toISOString(), p_by: by, p_users: users.length ? users : null,
     });
     if (my !== seq.current) return;
-    if (!error) setRes(data as Res);
+    if (!error) { setRes(data as Res); cacheSet(key, data); }
     setLoading(false);
-  }, [pipelineId, period, by, users]);
+  }, [pipelineId, period, by, users, refs.tenant.id, refs.me.id]);
   useEffect(() => { load(); }, [load]);
 
   const stages = refs.stagesOf(pipelineId).filter((s) => s.kind === 'open' || s.kind === 'unsorted');

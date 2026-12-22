@@ -9,6 +9,7 @@ import { humanError } from '@/lib/errors';
 import { PipelinesMenu } from '../settings/PipelineSettings';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cacheGet, cacheSet } from '@/lib/viewCache';
+import { liveThrottle } from '@/lib/live';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { applyFilter, isFilterEmpty, kanbanRpcFilter, type EntityFilter } from '@/lib/filters';
@@ -98,10 +99,15 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   const boardRef = useRef<HTMLDivElement>(null);
   const dragFrom = dragId === null ? null : Number(Object.entries(cols).find(([, v]) => v.some((l) => l.id === dragId))?.[0] ?? NaN);
   const kSeq = useRef(0);
+  /** Live жаңартуда бұрын айналдырып жүктелген карточкалар жоғалмауы үшін: ең ұзын бағанның көлемі */
+  const colsRef = useRef(cols);
+  colsRef.current = cols;
   const lSeq = useRef(0);
   const loadKanban = useCallback(async () => {
     const my = ++kSeq.current;
     const supabase = sb();
+    // Осы сүзгінің деректері экранда тұрса — сол көлемде жаңартамыз, әйтпесе алғашқы бет
+    const lim = loadedKey.current === cKey ? Math.min(200, Math.max(PAGE, ...Object.values(colsRef.current).map((v) => v.length))) : PAGE;
     const empty = isFilterEmpty(filter) && (filter.preset === 'open' || !filter.preset);
     const targets = stages.filter((s) => s.kind === 'open' || s.kind === 'unsorted' || s.kind === 'won' || s.kind === 'lost');
     const closed = stages.filter((s) => s.kind === 'won' || s.kind === 'lost');
@@ -109,7 +115,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       // Жылдам жол: бүкіл канбан + санауыштар — 2 параллель сұраныс
       // kanban_board тек ашық этаптарды береді — жабық екеуі бөлек жүктеледі
       const [board, st] = await Promise.all([
-        supabase.rpc('kanban_board', { p_pipeline: pipelineId, p_limit: PAGE }),
+        supabase.rpc('kanban_board', { p_pipeline: pipelineId, p_limit: lim }),
         supabase.rpc('stage_stats', { p_pipeline: pipelineId }),
       ]);
       const stt: Record<number, { cnt: number; total: number }> = {};
@@ -137,7 +143,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     try {
       const pf = await kanbanRpcFilter(supabase, filter, ctx, targets.map((s) => s.id));
       if (pf) {
-        const { data, error } = await supabase.rpc('kanban_filtered', { p_pipeline: pipelineId, p_f: pf, p_limit: PAGE });
+        const { data, error } = await supabase.rpc('kanban_filtered', { p_pipeline: pipelineId, p_f: pf, p_limit: lim });
         if (!error && data) {
           const next: Record<number, Row[]> = {};
           const st2: Record<number, { cnt: number; total: number }> = {};
@@ -229,31 +235,65 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   dragRef.current = dragId;
   const reloadRef = useRef<() => void>(() => {});
   reloadRef.current = () => (mode === 'kanban' ? loadKanban() : loadList(0));
+  const plainRef = useRef(true);
+  plainRef.current = isFilterEmpty(filter) && (filter.preset === 'open' || !filter.preset);
   useEffect(() => {
     const supabase = sb();
-    let t: ReturnType<typeof setTimeout>;
-    const soon = (ms = 500) => {
-      clearTimeout(t);
-      // Карточканы сүйреп тұрғанда жаңартпаймыз — аяқталған соң жаңарады
-      t = setTimeout(function run() {
-        if (dragRef.current !== null) { t = setTimeout(run, 500); return; }
-        reloadRef.current();
-      }, ms);
+    // Толық қайта жүктеу — 6 секундта бір реттен жиі емес; карточканы сүйреп тұрғанда күтеді
+    const live = liveThrottle(() => {
+      if (dragRef.current !== null) { live.now(700); return; }
+      reloadRef.current();
+    }, 6000, 500);
+    /** Экрандағы бір карточканы сұраныссыз жаңарту; карточка табылмаса — false */
+    const patchCard = (id: number, f: (r: Row) => Row) => {
+      setCols((c) => {
+        for (const [k, v] of Object.entries(c)) {
+          const i = v.findIndex((r) => r.id === id);
+          if (i < 0) continue;
+          const col = v.slice();
+          col[i] = f(col[i]);
+          return { ...c, [k]: col };
+        }
+        return c;
+      });
+      setListRows((rows) => (rows.some((r) => r.id === id) ? rows.map((r) => (r.id === id ? f(r) : r)) : rows));
     };
+    const onBoard = (id: number) => Object.values(colsRef.current).flat().find((r) => r.id === id);
     const ch = supabase
       .channel('leads-live-' + pipelineId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads', filter: `pipeline_id=eq.${pipelineId}` }, () => soon())
-      // Жаңа WhatsApp хабары → карточкадағы соңғы хабар, қызыл нүкте
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, () => soon(700))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads', filter: `pipeline_id=eq.${pipelineId}` }, (p: any) => {
+        const n = p.new as Lead | undefined;
+        const cur = n?.id ? onBoard(n.id) : undefined;
+        // Этапы, бюджеті, өшірілуі өзгермесе — тек сол карточка жаңарады (санауыштарға әсері жоқ)
+        if (p.eventType === 'UPDATE' && plainRef.current && n && cur && cur.stage_id === n.stage_id && Number(cur.price) === Number(n.price) && !n.deleted_at) {
+          patchCard(n.id, (r) => ({ ...r, ...n, x: r.x }));
+          return;
+        }
+        live.hit();
+      })
+      // Жаңа WhatsApp хабары → тек сол карточкадағы соңғы хабар мен қызыл нүкте (бүкіл тақта қайта жүктелмейді)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, (p: any) => {
+        const c = p.new;
+        if (!c?.lead_id) return;
+        patchCard(c.lead_id, (r) => {
+          if (r.x?.lastAt && c.last_message_at && r.x.lastAt > c.last_message_at) return r;
+          return { ...r, x: { ...(r.x ?? { tags: [], overdue: false }), avatar: c.avatar_url, messenger: c.messenger, lastText: c.last_message_text ?? r.x?.lastText, lastAuthor: c.last_message_author, lastAt: c.last_message_at, needsReply: !!c.needs_reply, channel: c.channel_label } };
+        });
+      })
       .subscribe();
-    // Басқа қойындыдан қайтып келгенде / компьютер оянғанда — жаңарту
-    const vis = () => document.visibilityState === 'visible' && soon(100);
+    // Қойындыға қайтып келгенде: ұзақ болмаған болса ғана жаңарту
+    let hiddenAt = 0;
+    const vis = () => {
+      if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+      if (live.dirty || Date.now() - hiddenAt > 30_000) live.now();
+    };
+    const online = () => live.now();
     document.addEventListener('visibilitychange', vis);
-    window.addEventListener('online', vis);
+    window.addEventListener('online', online);
     return () => {
-      clearTimeout(t);
+      live.stop();
       document.removeEventListener('visibilitychange', vis);
-      window.removeEventListener('online', vis);
+      window.removeEventListener('online', online);
       supabase.removeChannel(ch);
     };
   }, [pipelineId]);
