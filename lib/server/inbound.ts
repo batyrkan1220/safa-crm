@@ -75,7 +75,7 @@ const MSG_NAMES: Record<string, string> = { whatsapp: 'WhatsApp', telegram: 'Tel
 /** Чат дереккөзінің атауы — DB-дағы chat_source_name() функциясымен бірдей */
 export function chatSourceName(channelKind: string, messenger?: string | null, label?: string | null) {
   const m = (messenger ?? '').toLowerCase();
-  return [channelKind === 'wazzup' ? 'Wazzup' : null, m ? MSG_NAMES[m] ?? m[0].toUpperCase() + m.slice(1) : null, label?.trim() || null].filter(Boolean).join(' · ');
+  return [channelKind === 'wazzup' ? 'Wazzup' : channelKind === 'green_api' ? 'Green API' : null, m ? MSG_NAMES[m] ?? m[0].toUpperCase() + m.slice(1) : null, label?.trim() || null].filter(Boolean).join(' · ');
 }
 
 /** Дереккөзді аты бойынша табу, жоқ болса жасау */

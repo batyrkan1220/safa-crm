@@ -15,7 +15,7 @@ interface ErrRow {
 }
 
 const AREA: Record<string, string> = {
-  wazzup: 'Wazzup', cron: 'Автоматизация', automation: 'Триггер / бот', send: 'Отправка сообщения',
+  wazzup: 'Wazzup', greenapi: 'Green API', cron: 'Автоматизация', automation: 'Триггер / бот', send: 'Отправка сообщения',
   save: 'Сохранение', page: 'Страница', browser: 'Браузер',
 };
 

@@ -536,13 +536,15 @@ function FeedItem({ item, avatar }: { item: Item; avatar?: string | null }) {
     // Сделка қай Wazzup арнасынан келді: «Wazzup · WhatsApp · 77471271392» (Источник)
     const srcId = (e.value_after as any)?.source_id;
     const src = srcId ? refs.sources.find((x) => x.id === Number(srcId))?.name : null;
-    const wz = src && /wazzup/i.test(src) ? src.replace(/^wazzup\s*·\s*/i, '') : null;
+    const gw = src ? /^(wazzup|green api)\s*·\s*/i.exec(src) : null;
+    const wz = gw ? src!.slice(gw[0].length) : null;
+    const wzTag = gw && /green/i.test(gw[1]) ? 'GA' : 'WZ';
     body = (
       <>
         {e.entity === 'lead' ? 'Сделка создана' : e.entity === 'contact' ? 'Контакт создан' : 'Создано'}: <b className="font-semibold">{e.entity_name}</b>
         {wz ? (
           <span className="ml-1.5 inline-flex items-center gap-1 rounded border border-green-500/40 bg-green-500/10 px-1.5 align-middle text-[11px] font-semibold text-green-600" title={src ?? ''}>
-            WZ · {wz}
+            {wzTag} · {wz}
           </span>
         ) : src ? (
           <span className="ml-1.5 text-amo-muted">· {src}</span>

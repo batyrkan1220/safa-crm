@@ -49,6 +49,11 @@ export async function deliver(channel: any, chatId: string, text: string, attach
       const id = await wzSend(cfg.api_key, chatId, text, attachments);
       return { ok: true, external_id: id };
     }
+    if (channel.kind === 'green_api') {
+      const { gaSend } = await import('./greenapi');
+      const id = await gaSend(cfg, chatId, text, attachments);
+      return { ok: true, external_id: id };
+    }
     // web_chat / custom: клиент GET арқылы сұрап алады (polling)
     return { ok: true, external_id: null };
   } catch (e: any) {

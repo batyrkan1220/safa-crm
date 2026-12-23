@@ -15,6 +15,7 @@ import { Button, Card, Checkbox, Field, Input, Modal, Select, Tabs, Textarea, us
 
 const KINDS: [Channel['kind'], string][] = [
   ['wazzup', 'Wazzup (WhatsApp, Telegram, Instagram, VK, Avito, MAX)'],
+  ['green_api', 'WhatsApp (Green API)'],
   ['whatsapp_cloud', 'WhatsApp (Cloud API / WABA)'],
   ['telegram_bot', 'Telegram бот'],
   ['web_chat', 'Онлайн-чат / форма на сайте'],
@@ -25,6 +26,10 @@ const WZ_STATE: Record<string, [string, string]> = {
   active: ['Активен', 'text-lime-500'], qr: ['Нужно отсканировать QR', 'text-amber-400'], phoneUnavailable: ['Нет связи с телефоном', 'text-amber-400'],
   openElsewhere: ['Открыт в другом месте', 'text-amber-400'], notEnoughMoney: ['Не оплачен', 'text-red-400'], unauthorized: ['Не авторизован', 'text-red-400'],
   disabled: ['Выключен', 'text-amo-muted'],
+};
+const GA_STATE: Record<string, [string, string]> = {
+  authorized: ['Подключён', 'text-lime-500'], notAuthorized: ['Нужно отсканировать QR', 'text-amber-400'], starting: ['Запускается…', 'text-amber-400'],
+  blocked: ['Номер заблокирован WhatsApp', 'text-red-400'], yellowCard: ['Ограничен WhatsApp (жёлтая карточка)', 'text-red-400'], sleepMode: ['Телефон не в сети', 'text-amber-400'],
 };
 const WZ_TRANSPORT: Record<string, string> = { whatsapp: 'WhatsApp', wapi: 'WhatsApp (WABA)', telegram: 'Telegram', tgapi: 'Telegram', instagram: 'Instagram', vk: 'ВКонтакте', avito: 'Авито', viber: 'Viber', max: 'MAX' };
 
@@ -37,6 +42,7 @@ export function CommunicationsSettings() {
   const [ch, setCh] = useState<Partial<Channel> | null>(null);
   const [tpl, setTpl] = useState<any>(null);
   const base = typeof window !== 'undefined' ? window.location.origin : '';
+  const [qrFor, setQrFor] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const supabase = sb();
@@ -65,6 +71,16 @@ export function CommunicationsSettings() {
       const r = await fetch('/api/admin/wazzup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: data.id }) });
       const j = await r.json();
       toast(j.ok ? `Wazzup подключен: каналов — ${j.channels.length}` : 'Wazzup: ' + j.error, !j.ok);
+    }
+    if (row.kind === 'green_api' && row.config?.id_instance && row.config?.api_token) {
+      const r = await fetch('/api/admin/greenapi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: data.id, action: 'connect' }) });
+      const j = await r.json().catch(() => ({ error: 'Нет ответа сервера' }));
+      if (!j.ok) toast('Green API: ' + j.error, true);
+      else if (j.state === 'authorized') toast(`Green API подключён${j.phone ? ': +' + j.phone : ''}`);
+      else {
+        toast('Green API: ключ принят. Отсканируйте QR-код');
+        setQrFor(data.id);
+      }
     }
     if (row.kind === 'telegram_bot' && row.config?.bot_token) {
       const r = await fetch('/api/admin/telegram-webhook', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: data.id }) });
@@ -102,7 +118,17 @@ export function CommunicationsSettings() {
               <div key={c.id} className="flex items-center justify-between border-b py-3">
                 <div>
                   <div className="font-semibold">{c.name}</div>
-                  <div className="text-xs text-amo-muted">{KINDS.find(([k]) => k === c.kind)?.[1]}{c.kind !== 'wazzup' && <> · Webhook: <code>{webhookUrl(c)}</code></>}</div>
+                  <div className="text-xs text-amo-muted">{KINDS.find(([k]) => k === c.kind)?.[1]}{c.kind !== 'wazzup' && c.kind !== 'green_api' && <> · Webhook: <code>{webhookUrl(c)}</code></>}</div>
+                  {c.kind === 'green_api' && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                      <span>{(c.config as any)?.phone ? '+' + (c.config as any).phone : `Инстанс ${(c.config as any)?.id_instance ?? ''}`}</span>
+                      <span className={(GA_STATE[(c.config as any)?.state] ?? ['', 'text-amo-muted'])[1]}>{(GA_STATE[(c.config as any)?.state] ?? [(c.config as any)?.state ?? 'Не проверен'])[0]}</span>
+                      {(c.config as any)?.state !== 'authorized' && (
+                        <button className="text-amo-link hover:underline" onClick={() => setQrFor(c.id)}>Показать QR-код</button>
+                      )}
+                      <span className="text-amo-muted">→ {((c.config as any)?.responsible_ids ?? []).length ? ((c.config as any).responsible_ids as string[]).map((id) => refs.userName(id)).join(', ') : 'все менеджеры по очереди'}</span>
+                    </div>
+                  )}
                   {c.kind === 'wazzup' && (
                     <div className="mt-1 space-y-0.5 text-xs">
                       {(((c.config as any)?.wz_channels ?? []) as any[]).map((w: any) => (
@@ -216,6 +242,40 @@ export function CommunicationsSettings() {
                 )}
               </>
             )}
+            {ch.kind === 'green_api' && (
+              <>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Field label="idInstance">
+                    <Input value={ch.config?.id_instance ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, id_instance: e.target.value.replace(/\D/g, '') } })} placeholder="7105123456" />
+                  </Field>
+                  <Field label="apiUrl">
+                    <Input value={ch.config?.api_url ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, api_url: e.target.value.trim() } })} placeholder="https://7105.api.greenapi.com" />
+                  </Field>
+                </div>
+                <Field label="apiTokenInstance">
+                  <Input type="password" autoComplete="off" value={ch.config?.api_token ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, api_token: e.target.value.trim() } })} placeholder="Вставьте токен инстанса" />
+                </Field>
+                <div>
+                  <div className="mb-1 text-xs text-amo-muted">Ответственные за новых клиентов (по очереди)</div>
+                  <MultiSelect
+                    placeholder="Все менеджеры по очереди"
+                    options={refs.profiles.filter((p) => p.is_active).map((p) => [p.id, p.full_name] as [string, string])}
+                    value={((ch.config as any)?.responsible_ids ?? []) as string[]}
+                    onChange={(v) => setCh({ ...ch, config: { ...ch.config, responsible_ids: v } as any })}
+                  />
+                </div>
+                <div className="rounded bg-gray-50 p-3 text-xs leading-relaxed">
+                  Где взять: <a className="text-amo-link" href="https://console.green-api.com" target="_blank" rel="noreferrer">console.green-api.com</a> → ваш инстанс →
+                  скопируйте <b>apiUrl</b>, <b>idInstance</b> и <b>apiTokenInstance</b>.<br />
+                  После сохранения CRM проверит ключ и сама настроит вебхук. Затем отсканируйте QR-код: WhatsApp на телефоне → «Связанные устройства» → «Привязка устройства».
+                  Входящие сообщения будут создавать сделки и попадать в «Чаты», ответы из CRM уйдут клиенту.<br />
+                  Токен виден только администраторам.
+                </div>
+                {ch.id && (ch.config as any)?.state !== 'authorized' && (
+                  <Button onClick={() => setQrFor(ch.id!)}>Показать QR-код</Button>
+                )}
+              </>
+            )}
             {ch.kind === 'whatsapp_cloud' && (
               <>
                 <Field label="Phone number ID (Meta)"><Input value={ch.config?.phone_number_id ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, phone_number_id: e.target.value } })} /></Field>
@@ -263,7 +323,55 @@ export function CommunicationsSettings() {
         )}
       </Modal>
 
+      {qrFor && <GreenQrModal channelId={qrFor} onClose={() => { setQrFor(null); load(); }} />}
       {toastNode}
     </SettingsShell>
+  );
+}
+
+/** Green API QR-коды: 4 секунд сайын жаңартады, нөмір қосылғанда өзі жабылады */
+function GreenQrModal({ channelId, onClose }: { channelId: number; onClose: () => void }) {
+  const [qr, setQr] = useState<string | null>(null);
+  const [msg, setMsg] = useState('Загружаем QR-код…');
+  const [done, setDone] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let t: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      try {
+        const r = await fetch('/api/admin/greenapi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: channelId, action: 'qr' }) });
+        const j = await r.json();
+        if (!alive) return;
+        if (j.authorized) { setDone(j.phone ? '+' + j.phone : 'номер'); setQr(null); return; }
+        if (j.qr) { setQr(j.qr); setMsg(''); } else setMsg(j.error || 'QR пока недоступен');
+      } catch {
+        if (alive) setMsg('Нет связи с сервером, повторяем…');
+      }
+      if (alive) t = setTimeout(tick, 4000);
+    };
+    tick();
+    return () => { alive = false; clearTimeout(t); };
+  }, [channelId]);
+  return (
+    <Modal open onClose={onClose} title="Подключение WhatsApp (Green API)" width={420}>
+      {done ? (
+        <div className="space-y-3 py-4 text-center">
+          <div className="text-3xl">✅</div>
+          <div className="font-semibold">WhatsApp подключён: {done}</div>
+          <Button variant="primary" onClick={onClose}>Готово</Button>
+        </div>
+      ) : (
+        <div className="space-y-3 text-center">
+          <div className="mx-auto flex h-64 w-64 items-center justify-center rounded-lg bg-white p-2">
+            {qr ? <img src={`data:image/png;base64,${qr}`} alt="QR" className="h-full w-full" /> : <span className="text-sm text-amo-muted">{msg}</span>}
+          </div>
+          <ol className="mx-auto max-w-xs list-decimal space-y-1 pl-5 text-left text-xs text-amo-muted">
+            <li>Откройте WhatsApp на телефоне</li>
+            <li>Настройки → «Связанные устройства» → «Привязка устройства»</li>
+            <li>Наведите камеру на QR-код (он обновляется автоматически)</li>
+          </ol>
+        </div>
+      )}
+    </Modal>
   );
 }
