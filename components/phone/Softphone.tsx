@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
@@ -59,6 +59,55 @@ function useRingtone() {
   return { start, stop };
 }
 
+/** Телефон сигналдары (WebAudio): гудок (дозвон), бос емес / қате сигналы. 425 Гц — ҚР/ТМД стандарты */
+function useTones() {
+  const ref = useRef<{ ctx: AudioContext; t: any } | null>(null);
+  const stop = useCallback(() => {
+    if (!ref.current) return;
+    clearInterval(ref.current.t); ref.current.ctx.close().catch(() => {}); ref.current = null;
+  }, []);
+  const play = useCallback((on: number, off: number, times = 0) => {
+    stop();
+    try {
+      const ctx = new AudioContext();
+      let n = 0;
+      const beep = () => {
+        if (times && n++ >= times) { stop(); return; }
+        const o = ctx.createOscillator(); const g = ctx.createGain();
+        o.frequency.value = 425; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.12, ctx.currentTime); g.gain.setValueAtTime(0, ctx.currentTime + on);
+        o.start(); o.stop(ctx.currentTime + on);
+      };
+      beep();
+      ref.current = { ctx, t: setInterval(beep, (on + off) * 1000) };
+    } catch { /* дыбыссыз */ }
+  }, [stop]);
+  const ringback = useCallback(() => play(1, 4), [play]); // дозвон: 1 с гудок / 4 с тыныштық
+  const busy = useCallback(() => play(0.35, 0.35, 6), [play]); // қате/бос емес: қысқа гудоктар
+  return useMemo(() => ({ ringback, busy, stop }), [ringback, busy, stop]);
+}
+
+/** SIP себептері → түсінікті мәтін */
+const CAUSE: Record<string, string> = {
+  Busy: 'Абонент занят',
+  Rejected: 'Абонент отклонил вызов',
+  Unavailable: 'Абонент недоступен',
+  'Not Found': 'Номер не существует',
+  'Address Incomplete': 'Неполный номер',
+  'Incompatible SDP': 'Ошибка звука (кодек)',
+  'Missing SDP': 'Ошибка звука',
+  'Authentication Error': 'Ошибка авторизации телефона',
+  'No Answer': 'Нет ответа',
+  'Request Timeout': 'Нет ответа',
+  'Connection Error': 'Нет связи с сервером телефонии',
+  'User Denied Media Access': 'Нет доступа к микрофону — разрешите микрофон в браузере',
+  'SIP Failure Code': 'Оператор не принял вызов',
+  'Internal Error': 'Ошибка телефонии',
+  'Bad Media Description': 'Ошибка звука',
+  'RTP Timeout': 'Пропал звук (сеть)',
+  'WebRTC Error': 'Ошибка браузера (WebRTC)',
+};
+
 const fmtDur = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export function Softphone() {
@@ -74,6 +123,8 @@ export function Softphone() {
   const sess = useRef<any>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const ring = useRingtone();
+  const tones = useTones();
+  const early = useRef(false);
 
   // Binotel режимі: қоңырауды Binotel өзі жасайды (алдымен менеджердің телефоны шырылдайды)
   const [binotel, setBinotel] = useState<{ internal: string | null; name: string } | null>(null);
@@ -142,21 +193,32 @@ export function Softphone() {
   const attach = useCallback((s: any, c: Call) => {
     sess.current = s;
     setCall(c);
+    early.current = false;
+    // Сыртқы дыбыс (оператордың гудогы, «абонент недоступен» хабарламасы, сөйлесу) — тікелей естіледі
     const onTrack = (ev: RTCTrackEvent) => { if (audio.current) { audio.current.srcObject = ev.streams[0]; audio.current.play().catch(() => {}); } };
     if (s.connection) s.connection.addEventListener('track', onTrack);
     s.on('peerconnection', (e: any) => e.peerconnection.addEventListener('track', onTrack));
-    s.on('progress', () => setCall((x) => (x ? { ...x, state: x.dir === 'in' ? 'ringing' : 'calling' } : x)));
-    s.on('confirmed', () => { ring.stop(); setCall((x) => (x ? { ...x, state: 'talk', startedAt: Date.now() } : x)); });
+    if (c.dir === 'out') tones.ringback();
+    s.on('progress', (e: any) => {
+      // 183 + SDP = оператор өз дыбысын береді (гудок/хабарлама) — біздің гудокты өшіреміз
+      if (c.dir === 'out' && e?.response?.body) { early.current = true; tones.stop(); }
+      setCall((x) => (x ? { ...x, state: x.dir === 'in' ? 'ringing' : 'calling' } : x));
+    });
+    s.on('confirmed', () => { ring.stop(); tones.stop(); setCall((x) => (x ? { ...x, state: 'talk', startedAt: Date.now() } : x)); });
     const end = (e: any) => {
       ring.stop();
+      tones.stop();
       sess.current = null;
-      const reason = e?.cause && e.cause !== 'Terminated' && e.cause !== 'Canceled' ? String(e.cause) : undefined;
+      const cause = e?.cause && e.cause !== 'Terminated' && e.cause !== 'Canceled' && e.cause !== 'Bye' ? String(e.cause) : undefined;
+      const code = e?.message?.status_code;
+      const reason = cause ? `${CAUSE[cause] ?? cause}${code ? ` (${code})` : ''}` : undefined;
+      if (reason && e?.originator !== 'local') tones.busy(); // қате/бос емес — дыбыспен
       setCall((x) => (x ? { ...x, state: 'ended', reason } : x));
-      setTimeout(() => setCall((x) => (x?.state === 'ended' ? null : x)), 2500);
+      setTimeout(() => setCall((x) => (x?.state === 'ended' ? null : x)), reason ? 6000 : 2500);
     };
     s.on('ended', end);
     s.on('failed', end);
-  }, [ring]);
+  }, [ring, tones]);
 
   const dial = useCallback((req: CallRequest) => {
     const u = ua.current;
@@ -255,7 +317,7 @@ export function Softphone() {
             <div className="space-y-3">
               <div className="text-center">
                 <div className="text-xs text-amo-muted">
-                  {call.state === 'ringing' ? 'Входящий звонок' : call.state === 'calling' ? 'Вызов…' : call.state === 'talk' ? (call.held ? 'На удержании' : `Разговор ${dur}`) : call.reason ? `Звонок не состоялся: ${call.reason}` : 'Звонок завершён'}
+                  {call.state === 'ringing' ? 'Входящий звонок' : call.state === 'calling' ? 'Вызов…' : call.state === 'talk' ? (call.held ? 'На удержании' : `Разговор ${dur}`) : call.reason ? `⚠ ${call.reason}` : 'Звонок завершён'}
                 </div>
                 <div className="mt-1 text-lg font-semibold">{phoneFmt(normalizePhone(call.phone)) || call.phone}</div>
                 {who?.contactName && (
