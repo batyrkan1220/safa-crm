@@ -56,8 +56,14 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       if (c.stats) setStats(c.stats);
       if (c.rows) { setListRows(c.rows); setListTotal(c.total ?? 0); }
       setLoaded(true);
-    } else setLoaded(false);
+    } else {
+      // Жаңа сүзгінің кэші жоқ — ескі карточкаларды қалдырмаймыз (қаңқа + ескі деректер араласпасын)
+      setCols({});
+      setLoaded(false);
+    }
   }, [cKey]);
+  const cKeyRef = useRef(cKey);
+  cKeyRef.current = cKey;
   const [listPage, setListPage] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);
   const [dragId, setDragId] = useState<number | null>(null);
@@ -133,8 +139,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
         if (my !== kSeq.current) return;
         setCols(next);
         setStats(stt);
-        setLoaded(true); loadedKey.current = cKey;
-        cacheSet(cKey, { cols: next, stats: stt });
+        setLoaded(true); loadedKey.current = cKeyRef.current;
+        cacheSet(cKeyRef.current, { cols: next, stats: stt });
         return;
       }
       setStats(stt);
@@ -153,8 +159,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
           if (my !== kSeq.current) return;
           setCols(next);
           setStats(st2);
-          setLoaded(true); loadedKey.current = cKey;
-          cacheSet(cKey, { cols: next, stats: st2 });
+          setLoaded(true); loadedKey.current = cKeyRef.current;
+          cacheSet(cKeyRef.current, { cols: next, stats: st2 });
           return;
         }
       }
@@ -173,8 +179,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     if (my !== kSeq.current) return;
     setCols(next);
     if (!empty) setStats(st2);
-    setLoaded(true); loadedKey.current = cKey;
-    cacheSet(cKey, { cols: next, stats: empty ? undefined : st2 });
+    setLoaded(true); loadedKey.current = cKeyRef.current;
+    cacheSet(cKeyRef.current, { cols: next, stats: empty ? undefined : st2 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter, pipelineId, stages, loadStage]);
 
@@ -192,15 +198,20 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       setListRows((prev) => (page === 0 ? rows : [...prev, ...rows]));
       if (page === 0) setListTotal(count ?? 0);
       setListPage(page);
-      if (page === 0) { setLoaded(true); loadedKey.current = cKey; cacheSet(cKey, { rows, total: count ?? 0 }); }
+      if (page === 0) { setLoaded(true); loadedKey.current = cKeyRef.current; cacheSet(cKeyRef.current, { rows, total: count ?? 0 }); }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filter],
   );
 
   useEffect(() => {
-    if (mode === 'kanban') loadKanban();
-    else loadList(0);
+    // Қате болса да қаңқада қатып қалмайды
+    const p = mode === 'kanban' ? loadKanban() : loadList(0);
+    p.catch((e) => {
+      console.error('leads load', e);
+      setLoaded(true);
+      toast('Не удалось загрузить сделки — попробуйте ещё раз');
+    });
   }, [mode, loadKanban, loadList]);
 
   // Карточка басқа бағанға ауысқанда элемент қайта құрылады да, onDragEnd шықпай қалады —
@@ -678,7 +689,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       Быстрое добавление
                     </button>
                   ))}
-                {!loaded && <ColSkeleton n={4 - (visibleStages.indexOf(s) % 3)} />}
+                {!loaded && !(cols[s.id]?.length) && <ColSkeleton n={4 - (visibleStages.indexOf(s) % 3)} />}
                 {(cols[s.id] ?? []).map((l) => (
                   <div
                     key={l.id}
