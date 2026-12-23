@@ -6,6 +6,7 @@ import { sb } from '@/lib/supabase/client';
 import { useRefs } from '../RefsProvider';
 import { MultiSelect } from '../MultiSelect';
 import { AdminOnly, SettingsShell } from './SettingsShell';
+import { BinotelSettings } from './BinotelSettings';
 import { Button, Card, Field, Input, Select, Toggle, useToast } from '../ui';
 
 type S = {
@@ -19,6 +20,7 @@ type S = {
   inbound_timeout: number;
   record_calls: boolean;
   status: any;
+  provider?: 'own' | 'binotel';
   updated_at?: string;
 };
 const EMPTY: S = {
@@ -49,14 +51,18 @@ export function TelephonySettings() {
   const [hasPass, setHasPass] = useState(false);
   const [exts, setExts] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
+  /** Таңдалған провайдер (жүктеуде бір рет қойылады, автожаңарту бұзбайды) */
+  const [prov, setProv] = useState<'own' | 'binotel' | null>(null);
 
   const load = useCallback(async () => {
     const supabase = sb();
     const [a, b, c] = await Promise.all([
-      supabase.from('pbx_settings').select('enabled, sip_server, sip_number, sip_login, inbound_mode, inbound_users, inbound_timeout, record_calls, status, updated_at').maybeSingle(),
+      supabase.from('pbx_settings').select('enabled, provider, sip_server, sip_number, sip_login, inbound_mode, inbound_users, inbound_timeout, record_calls, status, updated_at').maybeSingle(),
       supabase.rpc('pbx_has_password'),
       supabase.from('pbx_extensions').select('user_id, ext, enabled').order('ext'),
     ]);
+    if (a.data) setProv((p) => p ?? ((a.data as any).provider === 'binotel' ? 'binotel' : 'own'));
+    else setProv((p) => p ?? 'own');
     if (a.data) setS({ ...EMPTY, ...a.data, sip_number: a.data.sip_number ?? '', sip_login: a.data.sip_login ?? '', sip_password: '' });
     setHasPass(!!b.data);
     setExts(c.data ?? []);
@@ -80,6 +86,7 @@ export function TelephonySettings() {
         inbound_timeout: Number(s.inbound_timeout) || 40, record_calls: s.record_calls,
       },
     });
+    if (!error) await fetch('/api/admin/binotel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'provider', provider: 'own' }) });
     if (!error && s.enabled) await sb().rpc('pbx_ensure_extensions');
     setBusy(false);
     if (error) return toast(error.message, true);
@@ -104,6 +111,20 @@ export function TelephonySettings() {
     <SettingsShell title="Телефония">
       <AdminOnly>
         <div className="space-y-4">
+          <Card title="Как подключена телефония">
+            <div className="flex flex-wrap gap-2">
+              {([['own', 'Свой сервер · SIP оператора (Altel)'], ['binotel', 'Binotel']] as const).map(([k, l]) => (
+                <button
+                  key={k}
+                  onClick={() => setProv(k)}
+                  className={clsx('rounded-lg border px-4 py-2 text-sm', (prov ?? 'own') === k ? 'border-amo-accent bg-amo-accent/10 font-medium' : 'border-amo-border hover:bg-black/5')}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          </Card>
+          {prov === 'binotel' ? <BinotelSettings onSaved={load} /> : <>
           <Card title="Состояние">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
               <span className="flex items-center gap-2">
@@ -182,6 +203,7 @@ export function TelephonySettings() {
               </table>
             </Card>
           )}
+          </>}
         </div>
       </AdminOnly>
       {toastNode}

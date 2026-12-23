@@ -75,10 +75,22 @@ export function Softphone() {
   const audio = useRef<HTMLAudioElement>(null);
   const ring = useRingtone();
 
+  // Binotel режимі: қоңырауды Binotel өзі жасайды (алдымен менеджердің телефоны шырылдайды)
+  const [binotel, setBinotel] = useState<{ internal: string | null } | null>(null);
+  const [bCall, setBCall] = useState<{ phone: string; state: 'calling' | 'ok' | 'error'; msg?: string; name?: string | null } | null>(null);
+
   // Тіркелу: өз ішкі нөмірімді аламын (телефония қосулы болса ғана)
   useEffect(() => {
     let stop = false;
     (async () => {
+      const line = await sb().rpc('my_phone_line');
+      const l: any = Array.isArray(line.data) ? line.data[0] : line.data;
+      if (stop) return;
+      if (l?.provider === 'binotel') {
+        setBinotel({ internal: l.binotel_internal ?? null });
+        setPhoneReady(true);
+        return;
+      }
       const { data } = await sb().rpc('pbx_my_extension');
       const row = Array.isArray(data) ? data[0] : data;
       if (stop || !row?.ext) return;
@@ -161,12 +173,22 @@ export function Softphone() {
     if (!req.contactId && !req.leadId) lookup(phone).then((who) => setCall((c) => (c && c.phone === phone ? { ...c, who } : c)));
   }, [attach]);
 
+  const dialBinotel = useCallback(async (req: CallRequest) => {
+    const phone = normalizePhone(req.phone) || req.phone.replace(/\D/g, '');
+    if (!phone) return;
+    setBCall({ phone, state: 'calling', name: req.name ?? null });
+    const r = await fetch('/api/binotel/call', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone }) });
+    const j = await r.json().catch(() => ({}));
+    setBCall({ phone, name: req.name ?? null, state: r.ok ? 'ok' : 'error', msg: r.ok ? undefined : j.error ?? 'Ошибка Binotel' });
+    setTimeout(() => setBCall((c) => (c?.phone === phone ? null : c)), r.ok ? 8000 : 12000);
+  }, []);
+
   // CRM-нің кез келген жерінен: callPhone({ phone })
   useEffect(() => {
-    const h = (e: Event) => dial((e as CustomEvent<CallRequest>).detail);
+    const h = (e: Event) => (binotel ? dialBinotel : dial)((e as CustomEvent<CallRequest>).detail);
     window.addEventListener('safa:call', h);
     return () => window.removeEventListener('safa:call', h);
-  }, [dial]);
+  }, [dial, dialBinotel, binotel]);
 
   // Сөйлесу таймері
   useEffect(() => {
@@ -174,6 +196,23 @@ export function Softphone() {
     const t = setInterval(() => tick((x) => x + 1), 1000);
     return () => clearInterval(t);
   }, [call?.state]);
+
+  if (binotel) {
+    if (!bCall) return null;
+    return (
+      <div className="fixed bottom-4 left-[78px] z-[70] w-[290px] rounded-xl border border-[var(--amo-border,#e5e7eb)] bg-[var(--amo-card,#fff)] p-3 text-sm shadow-2xl">
+        <div className="mb-1 flex items-center justify-between text-xs text-amo-muted">
+          <span>Binotel{binotel.internal ? ` · вн. ${binotel.internal}` : ''}</span>
+          <button onClick={() => setBCall(null)} className="px-1 text-base leading-none">×</button>
+        </div>
+        <div className="font-semibold">{phoneFmt(bCall.phone) || bCall.phone}</div>
+        {bCall.name && <div className="truncate text-xs">{bCall.name}</div>}
+        <div className={clsx('mt-1 text-xs', bCall.state === 'error' ? 'text-red-500' : 'text-amo-muted')}>
+          {bCall.state === 'calling' ? 'Соединяем…' : bCall.state === 'ok' ? 'Поднимите трубку своего телефона Binotel — после ответа соединим с клиентом' : bCall.msg}
+        </div>
+      </div>
+    );
+  }
 
   if (!ext) return null;
 

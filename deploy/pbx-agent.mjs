@@ -198,7 +198,7 @@ remove_existing=yes
 let lastHash = '';
 let lastStatus = {};
 async function tick() {
-  const settings = await rest('pbx_settings?enabled=eq.true&select=tenant_id,sip_server,sip_number,sip_login,sip_password,inbound_mode,inbound_users,inbound_timeout,record_calls');
+  const settings = await rest('pbx_settings?enabled=eq.true&provider=eq.own&select=tenant_id,sip_server,sip_number,sip_login,sip_password,inbound_mode,inbound_users,inbound_timeout,record_calls');
   const tenants = settings.map((s) => s.tenant_id);
   const exts = tenants.length
     ? await rest(`pbx_extensions?enabled=eq.true&tenant_id=in.(${tenants.join(',')})&select=tenant_id,user_id,ext,secret&order=ext`)
