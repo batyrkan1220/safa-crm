@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const action = b.action ?? 'info';
 
   if (action === 'provider') {
-    const provider = b.provider === 'binotel' ? 'binotel' : 'own';
+    const provider = b.provider === 'binotel' || b.provider === 'sipuni' ? b.provider : 'own';
     const { data: p } = await db.from('pbx_settings').select('tenant_id').maybeSingle();
     const q = p ? await db.from('pbx_settings').update({ provider }).eq('tenant_id', tid) : await db.from('pbx_settings').insert({ provider });
     return q.error ? json({ error: q.error.message }, 500) : json({ ok: true });
@@ -32,9 +32,9 @@ export async function POST(req: Request) {
     if (typeof b.create_leads === 'boolean') patch.create_leads = b.create_leads;
     const r = cur ? await db.from('binotel_settings').update(patch).eq('tenant_id', tid) : await db.from('binotel_settings').insert(patch);
     if (r.error) return json({ error: r.error.message }, 500);
-    if (b.provider === 'own' || b.provider === 'binotel') {
+    if (b.provider === 'own' || b.provider === 'binotel' || b.provider === 'sipuni') {
       const { data: p } = await db.from('pbx_settings').select('tenant_id').maybeSingle();
-      const pv = { provider: b.provider, enabled: b.provider === 'binotel' ? true : undefined, updated_at: new Date().toISOString() };
+      const pv = { provider: b.provider, enabled: b.provider !== 'own' ? true : undefined, updated_at: new Date().toISOString() };
       if (pv.enabled === undefined) delete (pv as any).enabled;
       const q = p ? await db.from('pbx_settings').update(pv).eq('tenant_id', tid) : await db.from('pbx_settings').insert(pv);
       if (q.error) return json({ error: q.error.message }, 500);
@@ -43,9 +43,11 @@ export async function POST(req: Request) {
 
   if (action === 'save' || action === 'sync') {
     const creds = await binotelCreds(tid);
-    if (!creds) return json({ error: 'Укажите ключ и секрет API Binotel' }, 400);
+    if (!creds) return json({ error: 'Укажите ключи API' }, 400);
+    const { data: ps } = await db.from('pbx_settings').select('provider').maybeSingle();
+    const provider = ps?.provider === 'sipuni' ? 'sipuni' : 'binotel';
     try {
-      const n = await syncBinotelEmployees(tid, creds);
+      const n = await syncBinotelEmployees(tid, creds, provider);
       return json({ ok: true, employees: n, ...(await info(tid)) });
     } catch (e: any) {
       await db.from('binotel_settings').update({ status: { ok: false, error: e.message, at: new Date().toISOString() } }).eq('tenant_id', tid);
@@ -53,11 +55,14 @@ export async function POST(req: Request) {
     }
   }
 
+  if (action === 'provider_info') return json(await info(tid, b.provider));
   return json(await info(tid));
 }
 
-async function info(tid: number) {
-  const { data } = await tdb(tid).from('binotel_settings').select('hook_secret').maybeSingle();
+async function info(tid: number, want?: string) {
+  const db = tdb(tid);
+  const [{ data }, { data: ps }] = await Promise.all([db.from('binotel_settings').select('hook_secret').maybeSingle(), db.from('pbx_settings').select('provider').maybeSingle()]);
   const base = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '');
-  return { webhook: data?.hook_secret ? `${base}/api/webhooks/binotel/${tid}?s=${data.hook_secret}` : null };
+  const kind = want === 'sipuni' || want === 'binotel' ? want : ps?.provider === 'sipuni' ? 'sipuni' : 'binotel';
+  return { webhook: data?.hook_secret ? `${base}/api/webhooks/${kind}/${tid}?s=${data.hook_secret}` : null };
 }

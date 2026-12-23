@@ -76,7 +76,7 @@ export function Softphone() {
   const ring = useRingtone();
 
   // Binotel режимі: қоңырауды Binotel өзі жасайды (алдымен менеджердің телефоны шырылдайды)
-  const [binotel, setBinotel] = useState<{ internal: string | null } | null>(null);
+  const [binotel, setBinotel] = useState<{ internal: string | null; name: string } | null>(null);
   const [bCall, setBCall] = useState<{ phone: string; state: 'calling' | 'ok' | 'error'; msg?: string; name?: string | null } | null>(null);
 
   // Тіркелу: өз ішкі нөмірімді аламын (телефония қосулы болса ғана)
@@ -86,8 +86,8 @@ export function Softphone() {
       const line = await sb().rpc('my_phone_line');
       const l: any = Array.isArray(line.data) ? line.data[0] : line.data;
       if (stop) return;
-      if (l?.provider === 'binotel') {
-        setBinotel({ internal: l.binotel_internal ?? null });
+      if (l?.provider === 'binotel' || l?.provider === 'sipuni') {
+        setBinotel({ internal: l.binotel_internal ?? null, name: l.provider === 'sipuni' ? 'Сипуни' : 'Binotel' });
         setPhoneReady(true);
         return;
       }
@@ -179,7 +179,7 @@ export function Softphone() {
     setBCall({ phone, state: 'calling', name: req.name ?? null });
     const r = await fetch('/api/binotel/call', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone }) });
     const j = await r.json().catch(() => ({}));
-    setBCall({ phone, name: req.name ?? null, state: r.ok ? 'ok' : 'error', msg: r.ok ? undefined : j.error ?? 'Ошибка Binotel' });
+    setBCall({ phone, name: req.name ?? null, state: r.ok ? 'ok' : 'error', msg: r.ok ? undefined : j.error ?? 'Ошибка телефонии' });
     setTimeout(() => setBCall((c) => (c?.phone === phone ? null : c)), r.ok ? 8000 : 12000);
   }, []);
 
@@ -202,13 +202,13 @@ export function Softphone() {
     return (
       <div className="fixed bottom-4 left-[78px] z-[70] w-[290px] rounded-xl border border-[var(--amo-border,#e5e7eb)] bg-[var(--amo-card,#fff)] p-3 text-sm shadow-2xl">
         <div className="mb-1 flex items-center justify-between text-xs text-amo-muted">
-          <span>Binotel{binotel.internal ? ` · вн. ${binotel.internal}` : ''}</span>
+          <span>{binotel.name}{binotel.internal ? ` · вн. ${binotel.internal}` : ''}</span>
           <button onClick={() => setBCall(null)} className="px-1 text-base leading-none">×</button>
         </div>
         <div className="font-semibold">{phoneFmt(bCall.phone) || bCall.phone}</div>
         {bCall.name && <div className="truncate text-xs">{bCall.name}</div>}
         <div className={clsx('mt-1 text-xs', bCall.state === 'error' ? 'text-red-500' : 'text-amo-muted')}>
-          {bCall.state === 'calling' ? 'Соединяем…' : bCall.state === 'ok' ? 'Поднимите трубку своего телефона Binotel — после ответа соединим с клиентом' : bCall.msg}
+          {bCall.state === 'calling' ? 'Соединяем…' : bCall.state === 'ok' ? `Поднимите трубку своего телефона ${binotel.name} — после ответа соединим с клиентом` : bCall.msg}
         </div>
       </div>
     );

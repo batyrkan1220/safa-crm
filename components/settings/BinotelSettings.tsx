@@ -21,7 +21,9 @@ async function api(body: any) {
 }
 
 /** Binotel: API кілттері, барлық қызметкерлер тізімі, CRM пайдаланушыларымен байланыстыру, вебхук */
-export function BinotelSettings({ onSaved }: { onSaved?: () => void }) {
+export function BinotelSettings({ onSaved, provider = 'binotel' }: { onSaved?: () => void; provider?: 'binotel' | 'sipuni' }) {
+  const SIP = provider === 'sipuni';
+  const NAME = SIP ? 'Сипуни' : 'Binotel';
   const refs = useRefs();
   const { toast, toastNode } = useToast();
   const [key, setKey] = useState('');
@@ -40,23 +42,23 @@ export function BinotelSettings({ onSaved }: { onSaved?: () => void }) {
     const [a, b, c, d] = await Promise.all([
       supabase.from('binotel_settings').select('create_leads, status').maybeSingle(),
       supabase.rpc('binotel_has_keys'),
-      supabase.from('binotel_employees').select('employee_id, name, email, department, internal_number, line_status, user_id').order('internal_number'),
-      api({ action: 'info' }),
+      supabase.from('binotel_employees').select('employee_id, name, email, department, internal_number, line_status, user_id').eq('provider', provider).order('internal_number'),
+      api({ action: 'provider_info', provider }),
     ]);
     if (a.data) { setCreateLeads(a.data.create_leads); setStatus(a.data.status ?? {}); }
     setHasKeys(!!b.data);
     setEmps((c.data as Emp[]) ?? []);
     setHook(d.webhook ?? null);
-  }, []);
+  }, [provider]);
   useEffect(() => { load(); }, [load]);
 
   async function save() {
-    if (!hasKeys && (!key.trim() || !secret.trim())) return toast('Укажите ключ и секрет API Binotel', true);
+    if (!hasKeys && (!key.trim() || !secret.trim())) return toast(SIP ? 'Укажите номер аккаунта и ключ интеграции Сипуни' : 'Укажите ключ и секрет API Binotel', true);
     setBusy(true);
-    const r = await api({ action: 'save', provider: 'binotel', api_key: key, api_secret: secret, create_leads: createLeads });
+    const r = await api({ action: 'save', provider, api_key: key, api_secret: secret, create_leads: createLeads });
     setBusy(false);
     if (!r.ok) toast(r.error ?? 'Ошибка', true);
-    else { toast(`Подключено. Сотрудников Binotel: ${r.employees}`); setKey(''); setSecret(''); }
+    else { toast(`Подключено. Сотрудников ${NAME}: ${r.employees}`); setKey(''); setSecret(''); }
     load();
     onSaved?.();
   }
@@ -87,12 +89,12 @@ export function BinotelSettings({ onSaved }: { onSaved?: () => void }) {
   const linked = emps.filter((e) => e.user_id).length;
   const online = emps.filter((e) => e.line_status === 'online').length;
   const mail = hook
-    ? `Здравствуйте!\n\nПрошу подключить API CALL SETTINGS и API CALL COMPLETED для нашей компании на адрес:\n${hook}\n\nСпасибо!`
+    ? SIP ? '' : `Здравствуйте!\n\nПрошу подключить API CALL SETTINGS и API CALL COMPLETED для нашей компании на адрес:\n${hook}\n\nСпасибо!`
     : '';
 
   return (
     <div className="space-y-4">
-      <Card title="Binotel API">
+      <Card title={`${NAME} API`}>
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className={clsx('h-2.5 w-2.5 rounded-full', !hasKeys ? 'bg-gray-400' : status.ok ? 'bg-lime-500' : 'bg-red-500')} />
@@ -102,15 +104,15 @@ export function BinotelSettings({ onSaved }: { onSaved?: () => void }) {
           </div>
           {!status.ok && status.error && <p className="text-xs text-red-500">{status.error}</p>}
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="API ключ (key)">
-              <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={hasKeys ? '•••••••• (сохранён — оставьте пустым)' : 'Выдаёт техподдержка Binotel'} />
+            <Field label={SIP ? 'Номер аккаунта (user)' : 'API ключ (key)'}>
+              <Input type={SIP ? 'text' : 'password'} autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={hasKeys ? '•••••••• (сохранён — оставьте пустым)' : SIP ? 'Например 030074 — номер в системе Сипуни' : 'Выдаёт техподдержка Binotel'} />
             </Field>
-            <Field label="API секрет (secret)">
-              <Input type="password" autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={hasKeys ? '•••••••• (сохранён — оставьте пустым)' : 'Выдаёт техподдержка Binotel'} />
+            <Field label={SIP ? 'Ключ интеграции' : 'API секрет (secret)'}>
+              <Input type="password" autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={hasKeys ? '•••••••• (сохранён — оставьте пустым)' : SIP ? 'Сипуни → Интеграции → API → Ключ интеграции' : 'Выдаёт техподдержка Binotel'} />
             </Field>
           </div>
           <Toggle checked={createLeads} onChange={setCreateLeads} label="Создавать сделку на входящий звонок с нового номера" />
-          <p className="text-xs text-amo-muted">Ключи хранятся только на сервере и никому не показываются. Получить их: письмо на support@binotel.ua с почты, привязанной к аккаунту Binotel.</p>
+          <p className="text-xs text-amo-muted">Ключи хранятся только на сервере и никому не показываются. {SIP ? 'Где взять: личный кабинет Сипуни → Интеграции → Интеграция по API (номер аккаунта и «Ключ интеграции»).' : 'Получить их: письмо на support@binotel.ua с почты, привязанной к аккаунту Binotel.'}</p>
           <div className="flex gap-2">
             <Button variant="primary" onClick={save} disabled={busy}>{busy ? 'Проверяем…' : 'Сохранить и загрузить сотрудников'}</Button>
           </div>
@@ -119,20 +121,20 @@ export function BinotelSettings({ onSaved }: { onSaved?: () => void }) {
 
       {hook && (
         <Card title="Вебхуки (звонки в CRM)">
-          <p className="mb-2 text-sm">Чтобы входящие и завершённые звонки попадали в CRM (карточка клиента, запись разговора), отправьте этот адрес в техподдержку Binotel:</p>
+          <p className="mb-2 text-sm">{SIP ? 'Чтобы звонки попадали в CRM (журнал, запись разговора, новая сделка), вставьте этот адрес в Сипуни → Интеграции → Интеграция по API → «События на АТС» → «URL принимающего скрипта» и нажмите «Сохранить»:' : 'Чтобы входящие и завершённые звонки попадали в CRM (карточка клиента, запись разговора), отправьте этот адрес в техподдержку Binotel:'}</p>
           <div className="flex gap-2">
             <Input readOnly value={hook} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
             <Button onClick={() => { navigator.clipboard.writeText(hook); toast('Адрес скопирован'); }}>Копировать</Button>
           </div>
-          <details className="mt-2 text-xs">
+          {!SIP && <details className="mt-2 text-xs">
             <summary className="cursor-pointer text-amo-link">Готовый текст письма для support@binotel.ua</summary>
             <pre className="mt-2 whitespace-pre-wrap rounded bg-black/5 p-2">{mail}</pre>
             <Button className="mt-1" onClick={() => { navigator.clipboard.writeText(mail); toast('Текст скопирован'); }}>Копировать письмо</Button>
-          </details>
+          </details>}
         </Card>
       )}
 
-      <Card title={`Сотрудники Binotel · ${emps.length}`}>
+      <Card title={`Сотрудники ${NAME} · ${emps.length}`}>
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск: имя, email, внутренний номер" className="max-w-xs" />
           <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={onlyFree} onChange={(e) => setOnlyFree(e.target.checked)} /> только не связанные</label>
@@ -144,7 +146,7 @@ export function BinotelSettings({ onSaved }: { onSaved?: () => void }) {
         ) : (
           <table className="amo-table w-full">
             <thead>
-              <tr><th>Сотрудник Binotel</th><th>Вн. номер</th><th>Отдел</th><th>Линия</th><th>Пользователь CRM</th></tr>
+              <tr><th>Сотрудник {NAME}</th><th>Вн. номер</th><th>Отдел</th><th>Линия</th><th>Пользователь CRM</th></tr>
             </thead>
             <tbody>
               {list.map((e) => {

@@ -20,7 +20,7 @@ type S = {
   inbound_timeout: number;
   record_calls: boolean;
   status: any;
-  provider?: 'own' | 'binotel';
+  provider?: 'own' | 'binotel' | 'sipuni';
   updated_at?: string;
 };
 const EMPTY: S = {
@@ -52,7 +52,7 @@ export function TelephonySettings() {
   const [exts, setExts] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
   /** Таңдалған провайдер (жүктеуде бір рет қойылады, автожаңарту бұзбайды) */
-  const [prov, setProv] = useState<'own' | 'binotel' | null>(null);
+  const [prov, setProv] = useState<'own' | 'binotel' | 'sipuni' | null>(null);
 
   const load = useCallback(async () => {
     const supabase = sb();
@@ -61,7 +61,7 @@ export function TelephonySettings() {
       supabase.rpc('pbx_has_password'),
       supabase.from('pbx_extensions').select('user_id, ext, enabled').order('ext'),
     ]);
-    if (a.data) setProv((p) => p ?? ((a.data as any).provider === 'binotel' ? 'binotel' : 'own'));
+    if (a.data) setProv((p) => p ?? (['binotel', 'sipuni'].includes((a.data as any).provider) ? (a.data as any).provider : 'own'));
     else setProv((p) => p ?? 'own');
     if (a.data) setS({ ...EMPTY, ...a.data, sip_number: a.data.sip_number ?? '', sip_login: a.data.sip_login ?? '', sip_password: '' });
     setHasPass(!!b.data);
@@ -113,7 +113,7 @@ export function TelephonySettings() {
         <div className="space-y-4">
           <Card title="Как подключена телефония">
             <div className="flex flex-wrap gap-2">
-              {([['own', 'Свой сервер · SIP оператора (Altel)'], ['binotel', 'Binotel']] as const).map(([k, l]) => (
+              {([['own', 'Свой сервер · SIP оператора (Altel)'], ['binotel', 'Binotel'], ['sipuni', 'Сипуни']] as const).map(([k, l]) => (
                 <button
                   key={k}
                   onClick={() => setProv(k)}
@@ -124,7 +124,7 @@ export function TelephonySettings() {
               ))}
             </div>
           </Card>
-          {prov === 'binotel' ? <BinotelSettings onSaved={load} /> : <>
+          {prov === 'binotel' || prov === 'sipuni' ? <BinotelSettings key={prov} provider={prov} onSaved={load} /> : <>
           <Card title="Состояние">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
               <span className="flex items-center gap-2">

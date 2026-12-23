@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { tdb } from './tenant';
+import { sipuniOperators } from './sipuni';
 
 /**
  * Binotel API 4.0 (developers.binotel.ua): әр әдіс — өз URL-і, POST JSON, денесінде key + secret.
@@ -66,11 +67,11 @@ export async function binotelEmployees(creds: BinotelCreds) {
 }
 
 /** Binotel тізімін CRM-ге сақтау; жаңа қызметкерлерді email бойынша CRM пайдаланушысына автоматты байлау */
-export async function syncBinotelEmployees(tenantId: number, creds: BinotelCreds) {
+export async function syncBinotelEmployees(tenantId: number, creds: BinotelCreds, provider: 'binotel' | 'sipuni' = 'binotel') {
   const db = tdb(tenantId);
-  const list = await binotelEmployees(creds);
+  const list = provider === 'sipuni' ? await sipuniOperators(creds) : await binotelEmployees(creds);
   const [{ data: existing }, { data: profiles }] = await Promise.all([
-    db.from('binotel_employees').select('employee_id, user_id'),
+    db.from('binotel_employees').select('employee_id, user_id').eq('provider', provider),
     db.from('profiles').select('id, email, full_name').eq('is_active', true),
   ]);
   const prev = new Map((existing ?? []).map((x: any) => [x.employee_id, x.user_id]));
@@ -79,6 +80,7 @@ export async function syncBinotelEmployees(tenantId: number, creds: BinotelCreds
   const now = new Date().toISOString();
   const rows = list.map((e) => ({
     tenant_id: tenantId,
+    provider,
     ...e,
     user_id: prev.has(e.employee_id) ? prev.get(e.employee_id) : (e.email && byEmail.get(e.email)) || byName.get(e.name.trim().toLowerCase()) || null,
     synced_at: now,
