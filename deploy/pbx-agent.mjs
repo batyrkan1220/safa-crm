@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync, existsSync, chmodSync, chownSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
 
 const ENV = Object.fromEntries(
   readFileSync('/etc/safa-crm.env', 'utf8').split('\n').filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
@@ -197,6 +198,136 @@ remove_existing=yes
   };
 }
 
+/** 7XXXXXXXXXX форматы (Сипуни) */
+const sipuniNum = (n) => { const d = String(n).replace(/\D/g, ''); return d.length === 10 ? `7${d}` : d.length === 11 && d.startsWith('8') ? `7${d.slice(1)}` : d; };
+
+/**
+ * Сипуни SIP: әр лицензиялы қызметкердің Сипуни-линиясын Asterisk тіркейді, CRM-дегі сол пайдаланушының
+ * браузеріне (w<ext>) қосады. Бір линия = бір CRM пайдаланушы (Сипуни лицензиясы бойынша).
+ * Журнал мен жазбаны Сипуни вебхугы жазады — мұнда CRM-хук жоқ (қайталанбасын).
+ */
+function renderSipuni(lines, exts) {
+  const trunks = [], ext = [], dial = [], map = [];
+  for (const l of lines) {
+    const e = exts.find((x) => x.user_id === l.user_id && x.tenant_id === l.tenant_id);
+    if (!e) continue; // пайдаланушы CRM-ді әлі ашпаған — ішкі нөмір жоқ
+    const t = l.tenant_id, x = clean(e.ext), id = `sipuni-${t}-${clean(l.internal_number)}`;
+    const srv = clean(l.sip_server) || 'ats01.kz.sipuni.com', login = clean(l.sip_login);
+    if (!login || !l.sip_password) continue;
+    map.push(`${x} ${t} ${e.user_id}`);
+    trunks.push(`
+[${id}-reg]
+type=registration
+transport=transport-udp
+outbound_auth=${id}-auth
+server_uri=sip:${srv}
+client_uri=sip:${login}@${srv}
+contact_user=${login}
+retry_interval=30
+max_retries=100000
+auth_rejection_permanent=no
+expiration=300
+line=yes
+endpoint=${id}
+
+[${id}-auth]
+type=auth
+auth_type=userpass
+username=${login}
+password=${cleanPass(l.sip_password)}
+
+[${id}]
+type=aor
+contact=sip:${srv}
+qualify_frequency=60
+
+[${id}]
+type=endpoint
+transport=transport-udp
+context=from-${id}
+disallow=all
+allow=alaw,ulaw
+outbound_auth=${id}-auth
+aors=${id}
+from_user=${login}
+from_domain=${srv}
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+`);
+    dial.push(`
+[from-${id}]
+exten => _[+0-9a-zA-Z*#].,1,NoOp(SIPUNI IN ${id} from \${CALLERID(num)})
+ same => n,Dial(PJSIP/${x}&PJSIP/w${x},60,tT)
+ same => n,Hangup()
+exten => s,1,Dial(PJSIP/${x}&PJSIP/w${x},60,tT)
+ same => n,Hangup()
+
+[from-user-${x}]
+exten => _[1-9]XX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
+ same => n,Hangup()
+exten => _[1-9]XXX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
+ same => n,Hangup()
+exten => _X.,1,Set(NUM=\${FILTER(0-9,\${EXTEN})})
+ same => n,ExecIf($[\${LEN(\${NUM})} = 10]?Set(NUM=7\${NUM}))
+ same => n,ExecIf($[\${LEN(\${NUM})} = 11 & "\${NUM:0:1}" = "8"]?Set(NUM=7\${NUM:1}))
+ same => n,Dial(PJSIP/\${NUM}@${id},90,T)
+ same => n,Hangup()
+exten => _+X.,1,Goto(from-user-${x},\${EXTEN:1},1)
+`);
+    const pass = clean(e.secret);
+    ext.push(`
+[${x}]
+type=endpoint
+transport=transport-udp
+context=from-user-${x}
+disallow=all
+allow=alaw,ulaw
+auth=${x}
+aors=${x}
+callerid="${x}" <${x}>
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+[${x}]
+type=auth
+auth_type=userpass
+username=${x}
+password=${pass}
+[${x}]
+type=aor
+max_contacts=2
+remove_existing=yes
+qualify_frequency=60
+
+[w${x}]
+type=endpoint
+transport=transport-ws
+context=from-user-${x}
+disallow=all
+allow=opus,alaw,ulaw
+auth=w${x}
+aors=w${x}
+callerid="${x}" <${x}>
+webrtc=yes
+dtls_auto_generate_cert=yes
+direct_media=no
+[w${x}]
+type=auth
+auth_type=userpass
+username=w${x}
+password=${pass}
+[w${x}]
+type=aor
+max_contacts=3
+remove_existing=yes
+`);
+  }
+  return { trunks, ext, dial, map };
+}
+
 let lastHash = '';
 let lastStatus = {};
 async function tick() {
@@ -206,6 +337,19 @@ async function tick() {
     ? await rest(`pbx_extensions?enabled=eq.true&tenant_id=in.(${tenants.join(',')})&select=tenant_id,user_id,ext,secret&order=ext`)
     : [];
   const files = render(settings, exts);
+  // Сипуни (SIP арқылы браузерге)
+  const sipTenants = (await rest('pbx_settings?enabled=eq.true&provider=eq.sipuni&select=tenant_id')).map((x) => x.tenant_id);
+  const lines = sipTenants.length
+    ? await rest(`binotel_employees?provider=eq.sipuni&tenant_id=in.(${sipTenants.join(',')})&user_id=not.is.null&sip_password=not.is.null&select=tenant_id,user_id,internal_number,sip_server,sip_login,sip_password`)
+    : [];
+  const users = [...new Set(lines.map((l) => l.user_id))];
+  const sipExts = users.length ? await rest(`pbx_extensions?enabled=eq.true&user_id=in.(${users.join(',')})&select=tenant_id,user_id,ext,secret`) : [];
+  const sp = renderSipuni(lines, sipExts);
+  files['pjsip_trunks.conf'] += sp.trunks.join('');
+  files['pjsip_ext.conf'] += sp.ext.join('');
+  files['extensions_safa.conf'] += sp.dial.join('');
+  files['safa-ext-map'] += sp.map.length ? sp.map.join('\n') + '\n' : '';
+  await allowSipServers(lines.map((l) => clean(l.sip_server) || 'ats01.kz.sipuni.com'));
   const hash = createHash('sha256').update(JSON.stringify(files)).digest('hex');
   if (hash !== lastHash) {
     for (const [name, body] of Object.entries(files)) {
@@ -217,12 +361,13 @@ async function tick() {
     ast('module reload res_pjsip.so');
     ast('dialplan reload');
     lastHash = hash;
-    log(`config applied: ${settings.length} trunk(s), ${exts.length} extension(s)`);
+    log(`config applied: ${settings.length} trunk(s), ${exts.length} extension(s), sipuni lines: ${sp.trunks.length}`);
   }
 
   // Күй → CRM
   const regs = ast('pjsip show registrations');
   const contacts = ast('pjsip show contacts');
+  await sipuniStatus(regs, contacts, sipTenants, lines, sipExts).catch((e) => log('sipuni status:', e.message));
   const onlineAll = new Set([...contacts.matchAll(/Contact:\s+w?(\d+)\/\S+\s+\S+\s+(Avail|NonQual|Unknown)/g)].map((m) => m[1]));
   for (const s of settings) {
     const t = s.tenant_id;
@@ -239,6 +384,30 @@ async function tick() {
       });
       lastStatus[t] = { key, at: Date.now() };
     }
+  }
+}
+
+/** Сипуни SIP серверлерінен 5060 портқа рұқсат (ufw), бір рет */
+const allowed = new Set();
+async function allowSipServers(hosts) {
+  for (const h of new Set(hosts)) {
+    let ips = [];
+    try { ips = (await lookup(h, { all: true, family: 4 })).map((a) => a.address); } catch { continue; }
+    for (const ip of ips) {
+      if (allowed.has(ip)) continue;
+      try { execFileSync('ufw', ['allow', 'from', ip, 'to', 'any', 'port', '5060', 'proto', 'udp'], { timeout: 10000 }); allowed.add(ip); log(`ufw: allowed ${h} ${ip}`); } catch { /* */ }
+    }
+  }
+}
+
+/** Сипуни линияларының тіркелу күйі → CRM */
+async function sipuniStatus(regs, contacts, sipTenants, lines, sipExts) {
+  for (const t of sipTenants) {
+    const mine = lines.filter((l) => l.tenant_id === t);
+    const regsOk = mine.map((l) => new RegExp(`sipuni-${t}-${clean(l.internal_number)}-reg/\\S+\\s+\\S+\\s+Registered`).test(regs));
+    const registration = !mine.length ? 'Unknown' : regsOk.every(Boolean) ? 'Registered' : regsOk.some(Boolean) ? 'Partial' : 'Rejected';
+    const online = sipExts.filter((e) => e.tenant_id === t && new RegExp(`Contact:\\s+w?${e.ext}/`).test(contacts)).map((e) => String(e.ext));
+    await rest(`pbx_settings?tenant_id=eq.${t}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ status: { registration, online, lines: mine.length, at: new Date().toISOString(), ip: publicIp } }) });
   }
 }
 

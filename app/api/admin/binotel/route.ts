@@ -24,6 +24,18 @@ export async function POST(req: Request) {
     return q.error ? json({ error: q.error.message }, 500) : json({ ok: true });
   }
 
+  if (action === 'sip') {
+    // Сипуни-линияның SIP деректері (Сипуни → Пользователи → Данные устройств → «Другое SIP устройство»)
+    const patch: any = {
+      sip_server: String(b.sip_server ?? '').trim() || 'ats01.kz.sipuni.com',
+      sip_login: String(b.sip_login ?? '').trim() || null,
+    };
+    if (typeof b.sip_password === 'string' && b.sip_password) patch.sip_password = b.sip_password;
+    if (b.clear) Object.assign(patch, { sip_login: null, sip_password: null });
+    const { error } = await db.from('binotel_employees').update(patch).eq('employee_id', String(b.employee_id ?? ''));
+    return error ? json({ error: error.message }, 500) : json({ ok: true });
+  }
+
   if (action === 'save') {
     const { data: cur } = await db.from('binotel_settings').select('tenant_id').maybeSingle();
     const patch: any = { updated_at: new Date().toISOString() };

@@ -6,7 +6,7 @@ import { sb } from '@/lib/supabase/client';
 import { useRefs } from '../RefsProvider';
 import { Button, Card, Field, Input, Select, Toggle, useToast } from '../ui';
 
-type Emp = { employee_id: string; name: string; email: string | null; department: string | null; internal_number: string | null; line_status: string | null; user_id: string | null };
+type Emp = { employee_id: string; name: string; email: string | null; department: string | null; internal_number: string | null; line_status: string | null; user_id: string | null; sip_server?: string | null; sip_login?: string | null };
 
 const LINE: Record<string, [string, string]> = {
   online: ['в сети', 'bg-lime-500'],
@@ -36,15 +36,24 @@ export function BinotelSettings({ onSaved, provider = 'binotel' }: { onSaved?: (
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState('');
   const [onlyFree, setOnlyFree] = useState(false);
+  const [sipReady, setSipReady] = useState<Set<string>>(new Set());
+  const [pbx, setPbx] = useState<any>({});
+  const [sipEdit, setSipEdit] = useState<{ id: string; server: string; login: string; password: string } | null>(null);
 
   const load = useCallback(async () => {
     const supabase = sb();
     const [a, b, c, d] = await Promise.all([
       supabase.from('binotel_settings').select('create_leads, status').maybeSingle(),
       supabase.rpc('binotel_has_keys'),
-      supabase.from('binotel_employees').select('employee_id, name, email, department, internal_number, line_status, user_id').eq('provider', provider).order('internal_number'),
+      supabase.from('binotel_employees').select('employee_id, name, email, department, internal_number, line_status, user_id, sip_server, sip_login').eq('provider', provider).order('internal_number'),
       api({ action: 'provider_info', provider }),
     ]);
+    if (provider === 'sipuni') {
+      const ps = await supabase.from('pbx_settings').select('status').maybeSingle();
+      setPbx(ps.data?.status ?? {});
+      const r = await supabase.rpc('sipuni_sip_ready');
+      setSipReady(new Set(((r.data as any[]) ?? []).map((x: any) => (typeof x === 'string' ? x : x.sipuni_sip_ready ?? Object.values(x)[0]))));
+    }
     if (a.data) { setCreateLeads(a.data.create_leads); setStatus(a.data.status ?? {}); }
     setHasKeys(!!b.data);
     setEmps((c.data as Emp[]) ?? []);
@@ -68,6 +77,17 @@ export function BinotelSettings({ onSaved, provider = 'binotel' }: { onSaved?: (
     const r = await api({ action: 'sync' });
     setBusy(false);
     if (!r.ok) toast(r.error ?? 'Ошибка', true); else toast(`Список обновлён: ${r.employees}`);
+    load();
+  }
+
+  async function saveSip() {
+    if (!sipEdit) return;
+    if (!sipEdit.login.trim()) return toast('Укажите SIP-логин', true);
+    if (!sipReady.has(sipEdit.id) && !sipEdit.password) return toast('Укажите SIP-пароль', true);
+    const r = await api({ action: 'sip', employee_id: sipEdit.id, sip_server: sipEdit.server, sip_login: sipEdit.login, sip_password: sipEdit.password });
+    if (!r.ok) return toast(r.error ?? 'Ошибка', true);
+    toast('Сохранено. Линия подключится к CRM в течение 30 секунд — менеджеру нужно обновить страницу CRM');
+    setSipEdit(null);
     load();
   }
 
@@ -103,6 +123,13 @@ export function BinotelSettings({ onSaved, provider = 'binotel' }: { onSaved?: (
             {status.at && <span className="text-xs text-amo-muted">проверено {new Date(status.at).toLocaleString('ru-RU')}</span>}
           </div>
           {!status.ok && status.error && <p className="text-xs text-red-500">{status.error}</p>}
+          {SIP && sipReady.size > 0 && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className={clsx('h-2.5 w-2.5 rounded-full', pbx.registration === 'Registered' ? 'bg-lime-500' : pbx.registration === 'Partial' ? 'bg-amber-400' : 'bg-red-500')} />
+              <span>SIP-линии для браузера: <b>{pbx.registration === 'Registered' ? 'подключены' : pbx.registration === 'Partial' ? 'подключены частично' : 'не подключены'}</b></span>
+              {pbx.at && <span className="text-xs text-amo-muted">{new Date(pbx.at).toLocaleTimeString('ru-RU')}</span>}
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={SIP ? 'Номер аккаунта (user)' : 'API ключ (key)'}>
               <Input type={SIP ? 'text' : 'password'} autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={hasKeys ? '•••••••• (сохранён — оставьте пустым)' : SIP ? 'Например 030074 — номер в системе Сипуни' : 'Выдаёт техподдержка Binotel'} />
@@ -146,7 +173,7 @@ export function BinotelSettings({ onSaved, provider = 'binotel' }: { onSaved?: (
         ) : (
           <table className="amo-table w-full">
             <thead>
-              <tr><th>Сотрудник {NAME}</th><th>Вн. номер</th><th>Отдел</th><th>Линия</th><th>Пользователь CRM</th></tr>
+              <tr><th>Сотрудник {NAME}</th><th>Вн. номер</th><th>Отдел</th><th>Линия</th><th>Пользователь CRM</th>{SIP && <th>Звонки в браузере</th>}</tr>
             </thead>
             <tbody>
               {list.map((e) => {
@@ -169,11 +196,32 @@ export function BinotelSettings({ onSaved, provider = 'binotel' }: { onSaved?: (
                         options={userOpts}
                       />
                     </td>
+                    {SIP && (
+                      <td className="whitespace-nowrap">
+                        {sipReady.has(e.employee_id) ? <span className="mr-2 text-xs text-lime-600">✓ SIP {e.sip_login}</span> : <span className="mr-2 text-xs text-amo-muted">не настроено</span>}
+                        <Button onClick={() => setSipEdit({ id: e.employee_id, server: e.sip_server || 'ats01.kz.sipuni.com', login: e.sip_login || '', password: '' })}>SIP</Button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
             </tbody>
           </table>
+        )}
+        {sipEdit && (
+          <div className="mt-3 space-y-2 rounded-lg border border-amo-border p-3">
+            <div className="text-sm font-medium">SIP-линия для звонков прямо в CRM (браузер)</div>
+            <p className="text-xs text-amo-muted">Сипуни → Пользователи → «Данные устройств» → строка «Другое SIP устройство»: скопируйте Сервер, Логин и Пароль. Одна линия Сипуни = один пользователь CRM.</p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Field label="Сервер"><Input value={sipEdit.server} onChange={(ev) => setSipEdit({ ...sipEdit, server: ev.target.value })} /></Field>
+              <Field label="Логин"><Input value={sipEdit.login} onChange={(ev) => setSipEdit({ ...sipEdit, login: ev.target.value })} placeholder="030074100002" /></Field>
+              <Field label="Пароль"><Input type="password" autoComplete="new-password" value={sipEdit.password} onChange={(ev) => setSipEdit({ ...sipEdit, password: ev.target.value })} placeholder={sipReady.has(sipEdit.id) ? '•••••••• (сохранён)' : ''} /></Field>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="primary" onClick={saveSip}>Сохранить</Button>
+              <Button onClick={() => setSipEdit(null)}>Отмена</Button>
+            </div>
+          </div>
         )}
         <p className="mt-2 text-xs text-amo-muted">Сотрудники связываются с пользователями CRM автоматически по email или имени. Связь нужна для звонков из CRM (кнопка 📞) и чтобы звонки попадали к нужному менеджеру.</p>
       </Card>

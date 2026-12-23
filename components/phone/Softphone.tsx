@@ -86,7 +86,7 @@ export function Softphone() {
       const line = await sb().rpc('my_phone_line');
       const l: any = Array.isArray(line.data) ? line.data[0] : line.data;
       if (stop) return;
-      if (l?.provider === 'binotel' || l?.provider === 'sipuni') {
+      if ((l?.provider === 'binotel' || l?.provider === 'sipuni') && !l?.webrtc) {
         setBinotel({ internal: l.binotel_internal ?? null, name: l.provider === 'sipuni' ? 'Сипуни' : 'Binotel' });
         setPhoneReady(true);
         return;
