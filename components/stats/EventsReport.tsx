@@ -57,16 +57,17 @@ export function EventsReport() {
       if (after) q = q.ilike('after_text', `%${after}%`);
       return q;
       };
+      // Жалпы санды тізіммен қатар сұраймыз (бірінен соң бірі емес) — бет тезірек толады
+      if (p === 0) {
+        build(sb().from('events').select('id', { count: 'exact', head: true })).then(({ count }: { count: number | null }) => {
+          if (my === seq.current) setTotal(count ?? 0);
+        });
+      }
       const { data } = await build(sb().from('events').select('*')).order('created_at', { ascending: false }).range(p * PAGE, p * PAGE + PAGE - 1);
       if (my !== seq.current) return;
       setRows((r) => (p === 0 ? data ?? [] : [...r, ...(data ?? [])]));
       setMore((data ?? []).length === PAGE);
       setPage(p);
-      // Жалпы сан тізімді күттірмейді: жолдар шыққан соң бөлек саналады
-      if (p === 0) {
-        const { count } = await build(sb().from('events').select('id', { count: 'exact', head: true }));
-        if (my === seq.current) setTotal(count ?? 0);
-      }
     },
     [preset, period, users, entities, types, before, after, refs.me.id],
   );
