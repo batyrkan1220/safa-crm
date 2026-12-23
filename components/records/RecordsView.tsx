@@ -305,7 +305,7 @@ export function RecordsView() {
       </div>
 
       {/* Төменгі ойнатқыш */}
-      <div className={clsx('fixed bottom-0 left-[84px] right-0 z-30 border-t border-amo-border bg-white px-5 py-3 shadow-[0_-4px_16px_rgba(16,24,40,0.08)] transition-transform', cur ? 'translate-y-0' : 'translate-y-full')}>
+      <div className={clsx('fixed bottom-0 left-[65px] right-0 z-30 border-t border-amo-border bg-white px-5 py-3 shadow-[0_-4px_16px_rgba(16,24,40,0.08)] transition-transform', cur ? 'translate-y-0' : 'translate-y-full')}>
         {cur && (
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-1">

@@ -358,7 +358,7 @@ function UserPanel({ user, users, onClose, groups, roles, onSaved, toast }: { us
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]" onMouseDown={onClose}>
-      <div className="slide-in h-full w-[820px] max-w-[calc(100vw-84px)] overflow-y-auto bg-amo-bg shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="slide-in h-full w-[820px] max-w-[calc(100vw-65px)] overflow-y-auto bg-amo-bg shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="sticky top-0 z-20 flex h-16 items-center justify-end gap-3 border-b border-amo-border bg-white px-6">
           <div className="mr-auto truncate text-[16px] font-semibold">{u.id ? u.full_name : 'Новый пользователь'}</div>
           <Button variant="ghost" onClick={onClose}>Отменить</Button>
