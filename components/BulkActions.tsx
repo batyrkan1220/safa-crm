@@ -300,7 +300,7 @@ export function BulkBar({
 }) {
   if (!count) return null;
   return (
-    <div className="fixed bottom-4 left-[calc(84px+1rem)] right-4 z-40 mx-auto max-w-6xl rounded-xl border border-amo-blue/40 bg-amo-panel px-3 py-2.5 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.45)] sm:px-4">
+    <div className="fixed bottom-4 left-[calc(var(--side-w)+1rem)] right-4 z-40 mx-auto max-w-6xl rounded-xl border border-amo-blue/40 bg-amo-panel px-3 py-2.5 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.45)] sm:px-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex shrink-0 items-center gap-2.5">
           <span className="flex h-9 min-w-9 items-center justify-center rounded-full bg-amo-blue px-2.5 text-sm font-bold text-white shadow-sm shadow-amo-blue/40">{count}</span>
