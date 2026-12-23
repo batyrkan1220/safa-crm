@@ -133,7 +133,7 @@ export function TelephonySettings() {
                 <Field label="Сервер">
                   <Select value={s.sip_server} onChange={(e) => set({ sip_server: e.target.value })} options={[['almpbx.tele2.kz', 'Алматы — almpbx.tele2.kz'], ['astpbx.tele2.kz', 'Астана — astpbx.tele2.kz']]} />
                 </Field>
-                <Field label="Логин авторизации (если отличается от номера)">
+                <Field label="SIP-логин (если оператор выдал логин, отличный от номера)">
                   <Input value={s.sip_login} onChange={(e) => set({ sip_login: e.target.value })} placeholder="Обычно пусто" />
                 </Field>
               </div>

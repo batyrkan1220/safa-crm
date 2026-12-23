@@ -45,6 +45,7 @@ function render(settings, exts) {
   for (const s of settings) {
     const t = s.tenant_id;
     const num = clean(s.sip_number);
+    // Altel: SIP логині (мыс. хаттағы әріп-цифр логин) болса — тіркелу мен From соның атымен, нөмір тек CallerID
     const login = clean(s.sip_login) || num;
     const srv = clean(s.sip_server) || 'almpbx.tele2.kz';
     if (!num || !s.sip_password) continue;
@@ -54,8 +55,8 @@ type=registration
 transport=transport-udp
 outbound_auth=trunk-${t}-auth
 server_uri=sip:${srv}
-client_uri=sip:${num}@${srv}
-contact_user=${num}
+client_uri=sip:${login}@${srv}
+contact_user=${login}
 retry_interval=30
 forbidden_retry_interval=120
 fatal_retry_interval=300
@@ -82,7 +83,7 @@ disallow=all
 allow=alaw,ulaw
 outbound_auth=trunk-${t}-auth
 aors=trunk-${t}
-from_user=${num}
+from_user=${login}
 from_domain=${srv}
 direct_media=no
 rtp_symmetric=yes
