@@ -800,7 +800,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     ) : null}
                   </div>
                 ))}
-                <AutoMore hasMore={!doneStages[s.id] && (cols[s.id]?.length ?? 0) < (stats[s.id]?.cnt ?? 0)} count={cols[s.id]?.length ?? 0} onMore={() => loadMore(s)} />
+                <AutoMore hasMore={loaded && !doneStages[s.id] && (cols[s.id]?.length ?? 0) < (stats[s.id]?.cnt ?? 0)} count={cols[s.id]?.length ?? 0} onMore={() => loadMore(s)} />
               </div>
             </div>
           ))}
