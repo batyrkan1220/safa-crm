@@ -17,8 +17,26 @@ async function post(creds: SipuniCreds, path: string, params: Record<string, str
   const body = new URLSearchParams({ ...all, hash });
   const r = await fetch(`${BASE}/${path}`, { method: 'POST', body, signal: AbortSignal.timeout(20000) });
   const text = await r.text();
-  if (!r.ok) throw new Error(`Сипуни HTTP ${r.status}: ${text.slice(0, 150)}`);
+  if (!r.ok || /^\s*<!DOCTYPE|^\s*<html/i.test(text)) {
+    // Статистика API қате болса HTML «Что-то пошло не так» қайтарады — нақты себебін зиянсыз сұраныспен анықтаймыз
+    throw new Error(await explain(creds));
+  }
   return text;
+}
+
+/** Нақты себеп: жоқ ішкі нөмірге (0) жалған қоңырау — ешкімге шалынбайды, бірақ Сипуни кілт қатесін айтады */
+async function explain(creds: SipuniCreds) {
+  try {
+    const hash = createHash('md5').update(['0', '0', '0', '0', creds.api_key, creds.api_secret].join('+')).digest('hex');
+    const r = await fetch(`${BASE}/callback/call_number`, { method: 'POST', body: new URLSearchParams({ antiaon: '0', phone: '0', reverse: '0', sipnumber: '0', user: creds.api_key, hash }), signal: AbortSignal.timeout(15000) });
+    const j: any = await r.json().catch(() => null);
+    const m = String(j?.message ?? '');
+    if (/secret key not defined/i.test(m)) return 'Сипуни: ключ интеграции не сохранён в кабинете. Откройте Сипуни → Интеграции → Интеграция по API, нажмите «Сгенерировать», затем «Сохранить», и введите этот ключ здесь.';
+    if (/hash|sign/i.test(m)) return 'Сипуни: неверный ключ интеграции — скопируйте его заново из кабинета Сипуни.';
+    if (/user|account|not found/i.test(m)) return 'Сипуни: неверный номер аккаунта (user).';
+    if (m) return `Сипуни: ${m}`;
+  } catch { /* */ }
+  return 'Сипуни отклонил запрос — проверьте номер аккаунта и ключ интеграции (ключ должен быть сохранён в кабинете Сипуни).';
 }
 
 /** Қоңырау: алдымен менеджердің ішкі нөмірі, ол көтергенде — клиент */
