@@ -59,7 +59,7 @@ export function StatsShell({ title, actions, children, filter, filterCount }: { 
         {actions}
       </div>
       {filter && fOpen && (
-        <div ref={fRef} className="slide-in fixed bottom-0 left-[65px] top-0 z-40 flex w-[290px] flex-col border-r border-amo-border bg-white shadow-2xl">
+        <div ref={fRef} className="slide-in fixed bottom-0 left-[84px] top-0 z-40 flex w-[290px] flex-col border-r border-amo-border bg-white shadow-2xl">
           <div className="flex h-16 shrink-0 items-center justify-between border-b border-amo-border px-5">
             <span className="text-[13px] font-semibold uppercase tracking-wider">Фильтр</span>
             <button onClick={() => setFOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg text-xl text-amo-muted hover:bg-gray-100">×</button>

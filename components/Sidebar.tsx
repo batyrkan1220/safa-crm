@@ -111,28 +111,28 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
 
   const badge = (n: number) =>
     n > 0 ? (
-      <span className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-gradient-to-br from-rose-500 to-red-600 px-1 text-center text-[10px] font-bold leading-[18px] text-white shadow-md ring-2 ring-side">
+      <span className="absolute -right-2 -top-2 min-w-[18px] rounded-full bg-gradient-to-br from-rose-500 to-red-600 px-1 text-center text-[10px] font-bold leading-[18px] text-white shadow-md ring-2 ring-side">
         {n > 999 ? '999+' : n}
       </span>
     ) : null;
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-[65px] flex-col border-r border-white/5 bg-side text-white/65">
+    // Қалқып тұратын қара «таблетка» мәзір: дөңгелек иконкалар, белсендісі — көк
+    <aside className="fixed bottom-3 left-3 top-3 z-40 flex w-[64px] flex-col items-center rounded-[32px] bg-side py-3 text-white/70 shadow-[0_18px_40px_-16px_rgba(15,23,42,0.55)]">
       <div className="relative">
-        <button ref={accBtn} onClick={() => setAccOpen((o) => !o)} className={clsx("flex w-full flex-col items-center py-2 hover:bg-sideHover", accOpen && "bg-sideHover text-white")} title={me.full_name}>
+        <button ref={accBtn} onClick={() => setAccOpen((o) => !o)} className={clsx("flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-sideHover", accOpen && "bg-sideHover text-white")} title={me.full_name}>
           {me.avatar_url ? (
-            <img src={me.avatar_url} alt="" className="mb-0.5 h-[30px] w-[30px] rounded-full object-cover ring-1 ring-white/30" />
+            <img src={me.avatar_url} alt="" className="h-10 w-10 rounded-full object-cover ring-2 ring-white/20" />
           ) : (
-            <IconUser size={30} />
+            <IconUser size={28} />
           )}
-          <span className="text-[11px]">Аккаунт</span>
         </button>
         {accOpen && (
           // Шағын қалқымалы мәзір: бетті жаппайды, астындағы CRM жұмыс істей береді.
           // Сыртқа басқанда, Esc немесе басқа бетке өткенде өзі жабылады.
           <div
             ref={accRef}
-            className="modal-pop fixed left-[71px] top-2 z-50 w-[272px] overflow-hidden rounded-xl border border-amo-border bg-white text-amo-text shadow-2xl"
+            className="modal-pop fixed left-[88px] top-3 z-50 w-[272px] overflow-hidden rounded-xl border border-amo-border bg-white text-amo-text shadow-2xl"
           >
             <Link href="/profile" onClick={() => setAccOpen(false)} className="flex items-center gap-3 px-4 py-3.5 transition hover:bg-gray-50">
               {me.avatar_url ? (
@@ -174,7 +174,8 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
           </div>
         )}
       </div>
-      <nav className="flex-1 overflow-y-auto">
+      <div className="my-2 h-px w-8 bg-white/10" />
+      <nav className="no-scrollbar flex w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto">
         {NAV.filter((n) => (n.key === 'records' ? me.role === 'admin' || me.role === 'rop' : menu.includes(n.key)) && (n.key !== 'stats' || can('analytics'))).map(({ key, href, label, Icon, match }) => {
           const active = (match ?? [href]).some((m) => path.startsWith(m));
           const count = key === 'imbox' ? imboxCount : 0;
@@ -182,26 +183,26 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
             <Link
               key={key}
               href={href}
-              className={clsx('relative mx-1 my-0.5 flex flex-col items-center rounded-lg px-1 py-2.5 text-center text-[11px] font-medium leading-tight transition hover:bg-sideHover hover:text-white', active && 'bg-amo-blue/20 text-white before:absolute before:-left-1 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r before:bg-amo-link [&_svg]:text-amo-link')}
+              title={label}
+              className={clsx('relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-sideHover hover:text-white', active && '!bg-amo-blue text-white shadow-lg shadow-amo-blue/40')}
             >
               <span className="relative">
-                <Icon size={28} />
+                <Icon size={22} />
                 {badge(count)}
               </span>
-              <span className="mt-1">{label}</span>
             </Link>
           );
         })}
       </nav>
       <div className="relative">
-        <button onClick={() => setNotifOpen((o) => !o)} className="relative flex w-full justify-center py-4 hover:bg-sideHover">
+        <button onClick={() => setNotifOpen((o) => !o)} title="Уведомления" className={clsx('relative flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-sideHover hover:text-white', notifOpen && 'bg-sideHover text-white')}>
           <span className="relative">
-            <IconBell size={28} />
+            <IconBell size={22} />
             {badge(unread)}
           </span>
         </button>
         {notifOpen && (
-          <div className="absolute bottom-0 left-[65px] max-h-[80vh] w-96 overflow-y-auto rounded-r bg-white text-amo-text shadow-xl">
+          <div className="modal-pop absolute bottom-0 left-[76px] max-h-[80vh] w-96 overflow-y-auto border border-amo-border bg-white text-amo-text shadow-2xl">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <b>Уведомления</b>
               <button className="text-xs text-amo-link" onClick={markAllRead}>

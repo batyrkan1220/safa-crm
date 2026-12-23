@@ -17,7 +17,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Заманауи, кириллицаға жақсы қаріп */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet" />
         {/* Тақырып: light (әдепкі) / dark / auto — аккаунт панелінде ауыстырылады */}
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('crm-ui-theme')||'light';var d=t==='dark'||(t==='auto'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('theme-dark',d);document.cookie='crm-ui-theme='+t+';path=/;max-age=31536000;samesite=lax'}catch(e){}" }} />
       </head>

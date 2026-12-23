@@ -30,11 +30,11 @@ export function SettingsShell({ title, actions, children }: { title: React.React
   const isActive = (h: string) => path === h || (h !== '/settings' && path.startsWith(h));
   return (
     <div className="flex min-h-screen">
-      {open && <div className="fixed inset-0 left-[65px] z-40 bg-black/50 md:hidden" onClick={() => setOpen(false)} />}
+      {open && <div className="fixed inset-0 left-[84px] z-40 bg-black/50 md:hidden" onClick={() => setOpen(false)} />}
       <nav
         className={clsx(
           'w-[248px] shrink-0 overflow-y-auto border-r border-amo-border bg-amo-panel',
-          'fixed inset-y-0 left-[65px] z-50 shadow-2xl md:sticky md:left-auto md:top-0 md:z-auto md:h-screen md:shadow-none',
+          'fixed inset-y-0 left-[84px] z-50 shadow-2xl md:sticky md:left-auto md:top-0 md:z-auto md:h-screen md:shadow-none',
           open ? 'block' : 'hidden md:block',
         )}
       >

@@ -73,7 +73,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       <ProgressHost />
       <ErrorCatcher />
       <Softphone />
-      <main className="ml-[65px] min-h-screen min-w-0 overflow-x-clip">
+      <main className="ml-[84px] min-h-screen min-w-0 overflow-x-clip">
         {trialLeft !== null && trialLeft <= 7 && refs.me.role === 'admin' && (
           <div className="bg-amber-500/15 px-4 py-1.5 text-center text-xs text-amber-700">
             Пробный период: осталось {trialLeft} {trialLeft === 1 ? 'день' : trialLeft < 5 ? 'дня' : 'дней'}. Все данные сохранятся после подключения тарифа.
