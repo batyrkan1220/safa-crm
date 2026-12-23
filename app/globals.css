@@ -2,14 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Ашық тақырып — ақ мәзір, ашық сұр фон, жарқын көк акцент */
+/* Ашық тақырып — жұмсақ көгілдір фон, қою мәтін, жарқын көк акцент (ElevateX стилі) */
 :root {
-  --side: 255 255 255; --side-hover: 241 244 250;
-  --amo-blue: 41 104 242; --amo-link: 33 94 230; --amo-bg: 245 246 250; --amo-border: 230 233 240;
-  --amo-text: 17 24 39; --amo-muted: 107 114 128; --amo-panel: 255 255 255;
-  --card-radius: 8px; --side-w: 232px;
+  --side: 17 22 34; --side-hover: 39 46 62;
+  --amo-blue: 31 91 240; --amo-link: 29 86 230; --amo-bg: 236 241 250; --amo-border: 226 232 242;
+  --amo-text: 15 23 42; --amo-muted: 100 112 135; --amo-panel: 255 255 255;
+  --card-radius: 18px;
 }
-html.side-mini { --side-w: 72px; }
 /* amoCRM қараңғы тақырыбы (amo-ның өз түстерінен алынған) */
 html.theme-dark {
   --side: 6 12 22; --side-hover: 28 44 64;
@@ -18,7 +17,9 @@ html.theme-dark {
   color-scheme: dark;
 }
 html, body { height: 100%; }
-body { @apply bg-amo-bg text-amo-text text-[13.5px] antialiased; }
+body { @apply bg-amo-bg text-amo-text text-[14px] antialiased; letter-spacing: -0.01em; }
+/* Фон — жұмсақ көгілдір-лаванда градиент */
+html:not(.theme-dark) body { background: radial-gradient(1200px 700px at 0% 0%, #e7eefc 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, #eef3ea 0%, transparent 55%), linear-gradient(180deg, #eef2fb 0%, #edf1f8 100%); background-attachment: fixed; }
 /* Фокус — жарқын көк сақина */
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(var(--amo-blue) / 0.25); border-color: rgb(var(--amo-blue)) !important; }
 ::selection { background: rgb(var(--amo-blue) / 0.3); }
@@ -29,6 +30,9 @@ a { color: inherit; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 /* Бағандар экран енін толтырады; көп этап болса — көлденең айналдыру */
 .kanban-col { flex: 1 1 0; min-width: 262px; max-width: 380px; }
+/* Бағандар — мөлдір ақ панель, үлкен бұрыштар */
+.kanban-col { background: rgb(var(--amo-panel) / 0.55); border-radius: 24px !important; padding: 14px 10px 0; box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 8px 24px -18px rgb(15 23 42 / 0.25); }
+html.theme-dark .kanban-col { background: rgb(var(--amo-panel) / 0.5); box-shadow: none; }
 table.amo-table { @apply w-full border-collapse bg-white text-[14px]; }
 table.amo-table th { @apply sticky top-0 z-10 border-b border-amo-border bg-white px-3 py-3 text-left text-[11.5px] font-semibold uppercase tracking-wider text-amo-muted; box-shadow: 0 1px 0 rgb(var(--amo-border)); }
 table.amo-table td { @apply border-b border-amo-border/80 px-3 py-3 align-middle; }
@@ -39,11 +43,11 @@ table.amo-table tbody tr:has(input[type=checkbox]:checked) td { background-color
 /* Барлық кестелер бір өлшемде (бұрын бетке қарай әр түрлі еді) */
 table.amo-table.amo-table-lg { @apply text-[14.5px]; }
 /* ── Бірыңғай дизайн: бет тақырыбы, жылжу, анимация ───────────────────── */
-.page-title { @apply text-[22px] font-bold tracking-tight text-amo-text; }
+.page-title { @apply text-[20px] font-bold tracking-tight text-amo-text; }
 /* Бет басы — мөлдір шыны жолақ */
-.page-head { box-shadow: 0 1px 0 rgb(var(--amo-border)); }
+.page-head { background: rgb(var(--amo-panel) / 0.72) !important; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-color: transparent !important; box-shadow: 0 1px 0 rgb(var(--amo-border) / 0.7); }
 /* Модальдар мен қалқымалы терезелер — үлкен жұмсақ бұрыштар */
-.modal-pop { border-radius: 12px; }
+.modal-pop { border-radius: 22px; }
 @keyframes modal-pop { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
 .modal-pop { animation: modal-pop .16s ease-out; }
 @keyframes slide-in { from { transform: translateX(24px); opacity: .6; } to { transform: none; opacity: 1; } }
@@ -107,8 +111,10 @@ html.theme-dark .stage-chip input[type=checkbox] { accent-color: #1e293b; }
 
 /* Экраннан тыс карточкалар салынбайды — жүздеген сделкада да тақта жеңіл жылжиды */
 .lead-card { content-visibility: auto; contain-intrinsic-size: auto 150px; }
-/* Сделка карточкасы — ақ, жіңішке жиек, кішкене бұрыш */
-.lead-card { border-radius: var(--card-radius) !important; padding: 12px 14px !important; box-shadow: 0 1px 2px rgb(17 24 39 / 0.03) !important; }
-.lead-card:hover { box-shadow: 0 6px 18px -8px rgb(17 24 39 / 0.18) !important; }
-/* Баған басы — ақ блок: түсті нүкте, атауы, санауыш */
-.stage-head { background: rgb(var(--amo-panel)); border: 1px solid rgb(var(--amo-border)); border-radius: 8px; }
+/* Сделка карточкасы — ақ, жұмсақ көлеңке, үлкен бұрыш */
+.lead-card { border-radius: var(--card-radius) !important; padding: 12px 14px !important; box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 6px 16px -10px rgb(15 23 42 / 0.18) !important; }
+.lead-card.border-amo-border { border-color: transparent !important; }
+.lead-card:hover { box-shadow: 0 2px 4px rgb(15 23 42 / 0.05), 0 14px 28px -14px rgb(15 23 42 / 0.28) !important; }
+html.theme-dark .lead-card.border-amo-border { border-color: rgb(36 60 84) !important; }
+/* Кестелер — дөңгеленген ақ панель */
+table.amo-table { border-radius: 18px; overflow: hidden; }

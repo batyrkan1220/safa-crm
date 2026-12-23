@@ -12,7 +12,7 @@ export function Button({
     <button
       {...props}
       className={clsx(
-        'inline-flex min-h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-4 py-1.5 text-sm font-semibold transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-5 py-1.5 text-sm font-semibold transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
         variant === 'primary' && 'bg-amo-blue text-white shadow-md shadow-amo-blue/30 hover:brightness-110',
         variant === 'default' && 'border border-amo-border bg-white text-amo-text hover:border-amo-blue/60 hover:bg-gray-50',
         variant === 'danger' && 'bg-red-500 text-white shadow-sm shadow-red-500/30 hover:bg-red-600',
@@ -29,7 +29,7 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
     <input
       {...props}
       className={clsx(
-        'h-9 w-full rounded-md border border-amo-border bg-white px-3 text-sm outline-none transition placeholder:text-amo-muted/70 hover:border-amo-text/25 focus:border-amo-blue',
+        'h-10 w-full rounded-xl border border-amo-border bg-white px-3.5 text-sm outline-none transition placeholder:text-amo-muted/70 hover:border-amo-text/25 focus:border-amo-blue',
         props.className,
       )}
     />
@@ -41,7 +41,7 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
     <textarea
       {...props}
       className={clsx(
-        'w-full rounded-md border border-amo-border bg-white px-3 py-2 text-sm outline-none transition placeholder:text-amo-muted/70 hover:border-amo-text/25 focus:border-amo-blue',
+        'w-full rounded-xl border border-amo-border bg-white px-3.5 py-2 text-sm outline-none transition placeholder:text-amo-muted/70 hover:border-amo-text/25 focus:border-amo-blue',
         props.className,
       )}
     />
@@ -57,7 +57,7 @@ export function Select({
     <select
       {...props}
       className={clsx(
-        'h-9 w-full cursor-pointer rounded-md border border-amo-border bg-white px-2.5 text-sm outline-none transition hover:border-amo-text/25 focus:border-amo-blue',
+        'h-10 w-full cursor-pointer rounded-xl border border-amo-border bg-white px-2.5 text-sm outline-none transition hover:border-amo-text/25 focus:border-amo-blue',
         props.className,
       )}
     >
