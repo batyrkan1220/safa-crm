@@ -85,13 +85,16 @@ rm -f /usr/local/bin/safa-pbx-addext /usr/local/bin/safa-pbx-targets /usr/local/
 
 # CRM мен Asterisk арасындағы ішкі токен (тек осы серверде)
 grep -q '^PBX_TOKEN=' /etc/safa-crm.env || { echo "PBX_TOKEN=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >>/etc/safa-crm.env; systemctl restart safa-crm; }
+# Asterisk (hook) тек осы токенді оқиды, service key бар env-ті емес
+grep '^PBX_TOKEN=' /etc/safa-crm.env | cut -d= -f2- >/etc/asterisk/safa-pbx-token
+chown root:asterisk /etc/asterisk/safa-pbx-token; chmod 640 /etc/asterisk/safa-pbx-token
 
 cat >/usr/local/bin/safa-call-hook <<'EOF'
 #!/usr/bin/env bash
 # Asterisk қоңырау біткенде шақырады -> CRM (/api/pbx/call)
 TENANT="$1"; DIR="$2"; PEER="$3"; SEC="${4:-0}"; DSTAT="$5"; REC="$6"; EXT="${7#w}"; UID_="$8"
 [ -n "$TENANT" ] || exit 0
-TOKEN="$(grep '^PBX_TOKEN=' /etc/safa-crm.env | cut -d= -f2-)"
+TOKEN="$(cat /etc/asterisk/safa-pbx-token)"
 LOG=/var/log/asterisk/safa-call-hook.log
 sleep 2
 URL=""
