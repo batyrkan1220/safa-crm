@@ -154,6 +154,9 @@ export async function applyFilter(
     if (entity === 'lead') {
       if (/^\d+$/.test(raw)) conds.push(`id.eq.${raw}`);
       const lids: number[] = await memo(`q:${term}`, async () => {
+        // Бір RPC (компания ішінде, индекспен); жоқ болса — ескі екі сұраныс
+        const r = await supabase.rpc('search_lead_ids', { p_q: term, p_limit: 2000 });
+        if (!r.error) return ((r.data ?? []) as any[]).map((x) => Number(typeof x === 'object' ? Object.values(x)[0] : x));
         const { data: cs } = await supabase.from('contacts').select('id').ilike('search_text', `%${term}%`).is('deleted_at', null).limit(500);
         const cids = (cs ?? []).map((r: any) => r.id);
         if (!cids.length) return [];
