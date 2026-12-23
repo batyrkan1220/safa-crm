@@ -70,7 +70,7 @@ export function TelephonySettings() {
   const set = (p: Partial<S>) => setS((x) => ({ ...x, ...p }));
 
   async function save() {
-    if (s.enabled && !s.sip_number) return toast('Укажите номер / логин SIP', true);
+    if (s.enabled && !s.sip_login.trim() && !s.sip_number.trim()) return toast('Укажите SIP-логин', true);
     if (s.enabled && !hasPass && !s.sip_password) return toast('Укажите пароль SIP', true);
     setBusy(true);
     const { error } = await sb().rpc('pbx_save_settings', {
@@ -110,7 +110,7 @@ export function TelephonySettings() {
                 <span className={clsx('h-2.5 w-2.5 rounded-full', !s.enabled ? 'bg-gray-400' : stale ? 'bg-amber-400' : reg[1])} />
                 <b>{!s.enabled ? 'Телефония выключена' : stale ? 'Сервер телефонии не отвечает' : reg[0]}</b>
               </span>
-              {s.enabled && !stale && <span className="text-amo-muted">Номер: {fmtNum(s.sip_number)} · онлайн сотрудников: {online.size}</span>}
+              {s.enabled && !stale && <span className="text-amo-muted">{s.sip_number ? <>Номер: {fmtNum(s.sip_number)} · </> : <>Логин: {s.sip_login} · </>} онлайн сотрудников: {online.size}</span>}
               {st.at && <span className="text-xs text-amo-muted">обновлено {new Date(st.at).toLocaleTimeString('ru-RU')}</span>}
             </div>
             {s.enabled && !stale && st.registration !== 'Registered' && (
@@ -124,8 +124,8 @@ export function TelephonySettings() {
             <div className="space-y-3">
               <Toggle checked={s.enabled} onChange={(v) => set({ enabled: v })} label="Телефония включена" />
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Номер (логин SIP)">
-                  <Input value={s.sip_number} onChange={(e) => set({ sip_number: e.target.value })} placeholder="7000264290" />
+                <Field label="SIP-логин (из письма оператора)">
+                  <Input value={s.sip_login} onChange={(e) => set({ sip_login: e.target.value })} placeholder="например zy7YST2b" />
                 </Field>
                 <Field label="Пароль SIP">
                   <Input type="password" autoComplete="new-password" value={s.sip_password} onChange={(e) => set({ sip_password: e.target.value })} placeholder={hasPass ? '•••••••• (сохранён — оставьте пустым)' : 'Пароль из письма оператора'} />
@@ -133,8 +133,8 @@ export function TelephonySettings() {
                 <Field label="Сервер">
                   <Select value={s.sip_server} onChange={(e) => set({ sip_server: e.target.value })} options={[['almpbx.tele2.kz', 'Алматы — almpbx.tele2.kz'], ['astpbx.tele2.kz', 'Астана — astpbx.tele2.kz']]} />
                 </Field>
-                <Field label="SIP-логин (если оператор выдал логин, отличный от номера)">
-                  <Input value={s.sip_login} onChange={(e) => set({ sip_login: e.target.value })} placeholder="Обычно пусто" />
+                <Field label="Номер для показа клиенту (необязательно)">
+                  <Input value={s.sip_number} onChange={(e) => set({ sip_number: e.target.value })} placeholder="7000264290" />
                 </Field>
               </div>
               <p className="text-xs text-amo-muted">Пароль хранится только на сервере и никому не показывается, даже администратору.</p>

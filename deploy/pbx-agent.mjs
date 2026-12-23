@@ -48,7 +48,7 @@ function render(settings, exts) {
     // Altel: SIP логині (мыс. хаттағы әріп-цифр логин) болса — тіркелу мен From соның атымен, нөмір тек CallerID
     const login = clean(s.sip_login) || num;
     const srv = clean(s.sip_server) || 'almpbx.tele2.kz';
-    if (!num || !s.sip_password) continue;
+    if (!login || !s.sip_password) continue;
     trunks.push(`
 [trunk-${t}-reg]
 type=registration
@@ -129,7 +129,7 @@ exten => _+7XXXXXXXXXX,1,NoOp(OUT tenant ${t} \${EXTEN} by \${CALLERID(num)})
  same => n,Set(__CALL_PEER=\${EXTEN})
  same => n,Set(__CALL_EXT=\${CALLERID(num)})
  same => n,Set(CHANNEL(hangup_handler_push)=crm-hangup,s,1)
-${rec} same => n,Set(CALLERID(num)=${e164(num)})
+${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
  same => n,Dial(PJSIP/\${EXTEN}@trunk-${t},90,T)
  same => n,Hangup()
 `);
