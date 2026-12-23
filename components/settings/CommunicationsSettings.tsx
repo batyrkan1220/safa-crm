@@ -179,7 +179,17 @@ export function CommunicationsSettings() {
       <Modal open={!!ch} onClose={() => setCh(null)} title="Канал" width={640}>
         {ch && (
           <div className="space-y-3">
-            <Field label="Тип"><Select value={ch.kind} onChange={(e) => setCh({ ...ch, kind: e.target.value as Channel['kind'] })} options={KINDS} /></Field>
+            <Field label="Тип"><Select
+                value={ch.kind}
+                onChange={(e) => {
+                  const kind = e.target.value as Channel['kind'];
+                  // Атауды өзгертпеген болса — жаңа түрдің атауын қоямыз
+                  const auto = !ch.id && (!ch.name || KINDS.some(([, l]) => l.split(' (')[0] === ch.name || l === ch.name));
+                  const nm = KINDS.find(([k]) => k === kind)?.[1] ?? '';
+                  setCh({ ...ch, kind, ...(auto ? { name: kind === 'green_api' ? 'WhatsApp (Green API)' : nm.split(' (')[0] } : {}) });
+                }}
+                options={KINDS}
+              /></Field>
             <Field label="Название"><Input value={ch.name ?? ''} onChange={(e) => setCh({ ...ch, name: e.target.value })} /></Field>
             <Field label="Воронка для новых сделок">
               <Select value={ch.pipeline_id ?? ''} onChange={(e) => setCh({ ...ch, pipeline_id: e.target.value ? Number(e.target.value) : null })} placeholder="Основная" options={refs.pipelines.map((p) => [p.id, p.name])} />
