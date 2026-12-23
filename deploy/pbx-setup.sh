@@ -165,6 +165,8 @@ grep -q '^security' /etc/asterisk/logger.conf || sed -i '/^\[logfiles\]/a securi
 asterisk -rx 'logger reload' >/dev/null 2>&1 || true
 systemctl restart fail2ban
 
+# Ескі chan_sip 5060 мен WebSocket-ті pjsip-тен тартып алады — өшіреміз
+grep -q '^noload => chan_sip.so' /etc/asterisk/modules.conf || sed -i '/^\[modules\]/a noload => chan_sip.so' /etc/asterisk/modules.conf
 systemctl enable asterisk >/dev/null
 systemctl restart asterisk
 sleep 3

@@ -35,6 +35,13 @@ const REG: Record<string, [string, string]> = {
 };
 
 /** Настройки → Телефония: SIP оператор (Altel/Tele2), кіріс қоңырау, ішкі нөмірлер. Сервердегі агент 20 сек ішінде қолданады. */
+/** 7000264290 → +7 700 026 4290 */
+function fmtNum(n: string) {
+  const d = (n || '').replace(/\D/g, '');
+  const f = d.length === 10 ? '7' + d : d;
+  return f.length === 11 ? `+${f[0]} ${f.slice(1, 4)} ${f.slice(4, 7)} ${f.slice(7)}` : `+${f}`;
+}
+
 export function TelephonySettings() {
   const refs = useRefs();
   const { toast, toastNode } = useToast();
@@ -103,12 +110,12 @@ export function TelephonySettings() {
                 <span className={clsx('h-2.5 w-2.5 rounded-full', !s.enabled ? 'bg-gray-400' : stale ? 'bg-amber-400' : reg[1])} />
                 <b>{!s.enabled ? 'Телефония выключена' : stale ? 'Сервер телефонии не отвечает' : reg[0]}</b>
               </span>
-              {s.enabled && !stale && <span className="text-amo-muted">Номер: +{(s.sip_number || '').replace(/^\+/, '')} · онлайн сотрудников: {online.size}</span>}
+              {s.enabled && !stale && <span className="text-amo-muted">Номер: {fmtNum(s.sip_number)} · онлайн сотрудников: {online.size}</span>}
               {st.at && <span className="text-xs text-amo-muted">обновлено {new Date(st.at).toLocaleTimeString('ru-RU')}</span>}
             </div>
-            {s.enabled && st.registration === 'Rejected' && (
+            {s.enabled && !stale && st.registration !== 'Registered' && (
               <p className="mt-2 text-xs text-amber-500">
-                Оператор отклонил подключение: проверьте логин и пароль, и что IP сервера <b>{st.ip ?? ''}</b> добавлен у оператора в разрешённые.
+                Оператор не принимает подключение. Чаще всего IP сервера <b>{st.ip ?? ''}</b> ещё не добавлен у оператора в разрешённые — попросите менеджера Altel добавить его. Также проверьте номер и пароль.
               </p>
             )}
           </Card>
