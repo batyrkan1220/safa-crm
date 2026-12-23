@@ -112,9 +112,9 @@ ${rec} same => n,${targets ? `Dial(${targets},${timeout},tTr)` : 'NoOp(no extens
 exten => s,1,Goto(from-trunk-${t},\${CALLERID(num)},1)
 
 [from-internal-${t}]
-exten => _1XX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
+exten => _[1-9]XX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
  same => n,Hangup()
-exten => _1XXX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
+exten => _[1-9]XXX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
  same => n,Hangup()
 exten => _8XXXXXXXXXX,1,Goto(out-${t},+7\${EXTEN:1},1)
 exten => _7XXXXXXXXXX,1,Goto(out-${t},+\${EXTEN},1)
@@ -173,6 +173,7 @@ aors=w${x}
 callerid="${x}" <${x}>
 webrtc=yes
 dtls_auto_generate_cert=yes
+direct_media=no
 [w${x}]
 type=auth
 auth_type=userpass

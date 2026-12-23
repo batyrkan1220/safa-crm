@@ -1,3 +1,4 @@
+import { Softphone } from '@/components/phone/Softphone';
 import { ErrorCatcher } from '@/components/ErrorCatcher';
 import { Suspense } from 'react';
 import { ProgressHost, RouteProgress } from '@/components/ProgressHost';
@@ -71,6 +72,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       <Suspense fallback={null}><RouteProgress /></Suspense>
       <ProgressHost />
       <ErrorCatcher />
+      <Softphone />
       <main className="ml-[65px] min-h-screen min-w-0 overflow-x-clip">
         {trialLeft !== null && trialLeft <= 7 && refs.me.role === 'admin' && (
           <div className="bg-amber-500/15 px-4 py-1.5 text-center text-xs text-amber-700">

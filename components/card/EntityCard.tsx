@@ -17,6 +17,8 @@ import { Avatar, Dropdown, Input, MenuItem, Modal, Button, Tabs, useToast } from
 import { IconBack, IconDots } from '../icons';
 import { FieldValue } from './FieldValue';
 import { Feed } from './Feed';
+import { CallButton } from '../phone/CallButton';
+import { callPhone } from '@/lib/phone';
 import { FilesTab } from './FilesTab';
 
 type Entity = 'lead' | 'contact' | 'company';
@@ -335,7 +337,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
               {entity !== 'lead' && (
                 <>
                   <Row label="Телефон">
-                    <ArrayEditor values={rec.phones ?? []} onSave={(v) => change({ phones: v.map(normalizePhone) })} render={(p) => <a href={`tel:+${p}`} className="link">{phoneFmt(p)}</a>} />
+                    <ArrayEditor values={rec.phones ?? []} onSave={(v) => change({ phones: v.map(normalizePhone) })} render={(p) => <span className="inline-flex items-center gap-1"><a href={`tel:+${p}`} onClick={(e) => e.preventDefault()} className="link">{phoneFmt(p)}</a><CallButton phone={p} contactId={entity === 'contact' ? rec.id : null} name={entity === 'contact' ? rec.name : null} /></span>} />
                   </Row>
                   <Row label="Email">
                     <ArrayEditor values={rec.emails ?? []} onSave={(v) => change({ emails: v })} render={(p) => <a href={`mailto:${p}`} className="link">{p}</a>} />
@@ -662,6 +664,7 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
             c={c}
             avatar={avatars[c.id]}
             reload={reload}
+            leadId={entity === 'lead' ? rec.id : null}
             // Сделкада контакт бекітулі: «Открепить» жоқ, тек өңдеу. Компанияда — қалады.
             onUnlink={entity === 'company' ? () => unlinkContact(c.id) : undefined}
           />
@@ -693,7 +696,7 @@ function LinkedBlock({ entity, rec, linked, reload }: { entity: Entity; rec: any
 }
 
 /** Сделка ішіндегі контакт: аты мен телефондарын орнында өңдеу, «+ Добавить номер» */
-function ContactInline({ c, avatar, reload, onUnlink }: { c: Contact; avatar?: string; reload: () => void; onUnlink?: () => void }) {
+function ContactInline({ c, avatar, reload, onUnlink, leadId }: { c: Contact; avatar?: string; reload: () => void; onUnlink?: () => void; leadId?: number | null }) {
   const [nameEdit, setNameEdit] = useState(false);
   const [name, setName] = useState(c.name);
   /** өңделіп жатқан телефонның индексі; 'new' — жаңа нөмір */
@@ -781,7 +784,8 @@ function ContactInline({ c, avatar, reload, onUnlink }: { c: Contact; avatar?: s
               <input autoFocus className={inp} value={ph} onChange={(e) => setPh(e.target.value)} onBlur={savePhone} onKeyDown={keys(savePhone, () => setPhEdit(null))} placeholder="Пусто — удалить номер" />
             ) : (
               <span className="flex min-w-0 items-center gap-1.5">
-                <a href={`tel:+${p}`} className="link truncate">{phoneFmt(p)}</a>
+                <button type="button" onClick={() => callPhone({ phone: p, contactId: c.id, name: c.name, leadId })} title="Позвонить" className="link truncate text-left">{phoneFmt(p)}</button>
+                <CallButton phone={p} contactId={c.id} name={c.name} leadId={leadId} />
                 <button onClick={() => { setPh(phoneFmt(p)); setPhEdit(i); }} title="Изменить номер" className="shrink-0 text-xs text-amo-muted hover:text-amo-link">✎</button>
               </span>
             )}

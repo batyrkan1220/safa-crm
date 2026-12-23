@@ -1,4 +1,5 @@
 'use client';
+import { CallButton } from '@/components/phone/CallButton';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -372,7 +373,7 @@ function ReviewPanel({ call, onClose, onPlay, playing, onReviewed, toast }: {
         </div>
         <dl className="grid grid-cols-[96px_1fr] gap-y-2 rounded-lg bg-gray-50 p-3 text-[13px]">
           <dt className="text-amo-muted">Менеджер</dt><dd>{call.user_id ? refs.userName(call.user_id) : '—'}</dd>
-          <dt className="text-amo-muted">Телефон</dt><dd className="tabular-nums"><a href={`tel:+${call.phone}`} className="hover:text-amo-link">{phoneFmt(call.phone)}</a></dd>
+          <dt className="text-amo-muted">Телефон</dt><dd className="tabular-nums"><span className="inline-flex items-center gap-1">{phoneFmt(call.phone)}<CallButton phone={call.phone} /></span></dd>
           <dt className="text-amo-muted">Контакт</dt><dd>{call.contacts ? <Link href={`/contacts/${call.contacts.id}`} className="text-amo-link hover:underline">{call.contacts.name}</Link> : '—'}</dd>
           <dt className="text-amo-muted">Сделка</dt>
           <dd className="min-w-0">{call.leads ? <><Link href={`/leads/${call.leads.id}`} className="block truncate text-amo-link hover:underline">{call.leads.name}</Link>{stage && <StagePill name={stage.name} color={stage.color} />}</> : '—'}</dd>

@@ -1,4 +1,5 @@
 'use client';
+import { CallButton } from '@/components/phone/CallButton';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -106,7 +107,7 @@ export function ListsView({ kind }: { kind: Kind }) {
         </Link>
       ),
     },
-    { key: 'phone', label: 'Телефон', render: (r) => r.phones?.[0] ? <a href={`tel:+${r.phones[0]}`} className="tabular-nums text-amo-text/85 hover:text-amo-link">{phoneFmt(r.phones[0])}</a> : '' },
+    { key: 'phone', label: 'Телефон', render: (r) => r.phones?.[0] ? <span className="inline-flex items-center gap-1"><a href={`tel:+${r.phones[0]}`} onClick={(e) => e.preventDefault()} className="tabular-nums text-amo-text/85 hover:text-amo-link">{phoneFmt(r.phones[0])}</a><CallButton phone={r.phones[0]} contactId={r._type === 'company' ? null : r.id} name={r.name} /></span> : '' },
     { key: 'email', label: 'Email', render: (r) => r.emails?.[0] ?? '' },
     { key: 'position', label: 'Должность (контакт)', render: (r) => r.position ?? '' },
     { key: 'address', label: 'Адрес (компания)', render: (r) => r.address ?? '' },
