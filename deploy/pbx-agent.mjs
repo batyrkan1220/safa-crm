@@ -1,0 +1,251 @@
+#!/usr/bin/env node
+/**
+ * SAFA PBX агенті (серверде root ретінде, systemd: safa-pbx-agent).
+ * Әр 15 секунд: CRM-нен (Supabase) телефония баптауын оқиды → Asterisk конфигтерін жазады → өзгерсе reload.
+ * Күйді (оператор тіркелуі, онлайн ішкі нөмірлер) CRM-ге қайта жазады — «Настройки → Телефония» бетінде көрінеді.
+ * Құпиялар файлда жоқ: /etc/safa-crm.env (SUPABASE URL + service key) оқылады.
+ */
+import { readFileSync, writeFileSync, existsSync, chmodSync, chownSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+
+const ENV = Object.fromEntries(
+  readFileSync('/etc/safa-crm.env', 'utf8').split('\n').filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
+);
+const SB = ENV.NEXT_PUBLIC_SUPABASE_URL;
+const KEY = ENV.SUPABASE_SERVICE_ROLE_KEY;
+const ALTEL_IPS = '217.76.70.8,217.76.70.108,185.57.74.8,185.57.74.108,212.96.77.188,212.96.77.238,212.96.68.158,212.96.68.168';
+const DIR = '/etc/asterisk';
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+async function rest(path, init = {}) {
+  const r = await fetch(`${SB}/rest/v1/${path}`, {
+    ...init,
+    headers: { apikey: KEY, authorization: `Bearer ${KEY}`, 'content-type': 'application/json', ...(init.headers ?? {}) },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+  return r.status === 204 ? null : r.json();
+}
+const ast = (cmd) => {
+  try { return execFileSync('asterisk', ['-rx', cmd], { encoding: 'utf8', timeout: 10000 }); } catch { return ''; }
+};
+const clean = (v) => String(v ?? '').replace(/[^\w.@+\-:]/g, ''); // конфигке тек қауіпсіз таңбалар
+/** 7000264290 → +77000264290 (Altel international11) */
+const e164 = (n) => { const d = String(n).replace(/\D/g, ''); return d.length === 10 ? `+7${d}` : `+${d}`; };
+const cleanPass = (v) => String(v ?? '').replace(/[\r\n;\[\]]/g, '');
+let publicIp = '';
+
+function render(settings, exts) {
+  const trunks = [];
+  const ext = [];
+  const dial = [];
+  const map = [];
+  const altelTenants = settings.filter((s) => /tele2\.kz$/.test(s.sip_server));
+  for (const s of settings) {
+    const t = s.tenant_id;
+    const num = clean(s.sip_number);
+    const login = clean(s.sip_login) || num;
+    const srv = clean(s.sip_server) || 'almpbx.tele2.kz';
+    if (!num || !s.sip_password) continue;
+    trunks.push(`
+[trunk-${t}-reg]
+type=registration
+transport=transport-udp
+outbound_auth=trunk-${t}-auth
+server_uri=sip:${srv}
+client_uri=sip:${num}@${srv}
+contact_user=${num}
+retry_interval=30
+forbidden_retry_interval=120
+fatal_retry_interval=300
+expiration=300
+line=yes
+endpoint=trunk-${t}
+
+[trunk-${t}-auth]
+type=auth
+auth_type=userpass
+username=${login}
+password=${cleanPass(s.sip_password)}
+
+[trunk-${t}]
+type=aor
+contact=sip:${srv}
+qualify_frequency=60
+
+[trunk-${t}]
+type=endpoint
+transport=transport-udp
+context=from-trunk-${t}
+disallow=all
+allow=alaw,ulaw
+outbound_auth=trunk-${t}-auth
+aors=trunk-${t}
+from_user=${num}
+from_domain=${srv}
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+send_pai=yes
+`);
+    // Бір ғана Altel клиенті болса — IP бойынша да танимыз (line параметрі жоғалса да кіріс жетеді)
+    if (altelTenants.length === 1 && altelTenants[0].tenant_id === t) trunks.push(`\n[trunk-${t}]\ntype=identify\nendpoint=trunk-${t}\nmatch=${ALTEL_IPS}\n`);
+
+    const mine = exts.filter((e) => e.tenant_id === t);
+    const targetsExt = s.inbound_mode === 'list' && s.inbound_users?.length ? mine.filter((e) => s.inbound_users.includes(e.user_id)) : mine;
+    const targets = targetsExt.map((e) => `PJSIP/${e.ext}&PJSIP/w${e.ext}`).join('&');
+    const rec = s.record_calls ? ' same => n,Gosub(sub-record,s,1)\n' : '';
+    const timeout = Math.min(180, Math.max(10, Number(s.inbound_timeout) || 40));
+    dial.push(`
+[from-trunk-${t}]
+exten => _[+0-9a-zA-Z].,1,NoOp(IN tenant ${t} from \${CALLERID(num)})
+ same => n,Set(__TENANT=${t})
+ same => n,Set(__CALL_DIR=in)
+ same => n,Set(__CALL_PEER=\${CALLERID(num)})
+ same => n,Set(CHANNEL(hangup_handler_push)=crm-hangup,s,1)
+ same => n,Answer()
+${rec} same => n,${targets ? `Dial(${targets},${timeout},tTr)` : 'NoOp(no extensions)'}
+ same => n,Playback(vm-nobodyavail)
+ same => n,Hangup()
+exten => s,1,Goto(from-trunk-${t},\${CALLERID(num)},1)
+
+[from-internal-${t}]
+exten => _1XX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
+ same => n,Hangup()
+exten => _1XXX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
+ same => n,Hangup()
+exten => _8XXXXXXXXXX,1,Goto(out-${t},+7\${EXTEN:1},1)
+exten => _7XXXXXXXXXX,1,Goto(out-${t},+\${EXTEN},1)
+exten => _+7XXXXXXXXXX,1,Goto(out-${t},\${EXTEN},1)
+exten => _XXXXXXXXXX,1,Goto(out-${t},+7\${EXTEN},1)
+
+[out-${t}]
+exten => _+7XXXXXXXXXX,1,NoOp(OUT tenant ${t} \${EXTEN} by \${CALLERID(num)})
+ same => n,Set(__TENANT=${t})
+ same => n,Set(__CALL_DIR=out)
+ same => n,Set(__CALL_PEER=\${EXTEN})
+ same => n,Set(__CALL_EXT=\${CALLERID(num)})
+ same => n,Set(CHANNEL(hangup_handler_push)=crm-hangup,s,1)
+${rec} same => n,Set(CALLERID(num)=${e164(num)})
+ same => n,Dial(PJSIP/\${EXTEN}@trunk-${t},90,T)
+ same => n,Hangup()
+`);
+    for (const e of mine) {
+      const x = clean(e.ext);
+      const pass = clean(e.secret);
+      map.push(`${x} ${t} ${e.user_id}`);
+      // Софтфон (UDP) және браузер (WebRTC, w-префикс) — бір логин/пароль
+      ext.push(`
+[${x}]
+type=endpoint
+transport=transport-udp
+context=from-internal-${t}
+disallow=all
+allow=alaw,ulaw
+auth=${x}
+aors=${x}
+callerid="${x}" <${x}>
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+[${x}]
+type=auth
+auth_type=userpass
+username=${x}
+password=${pass}
+[${x}]
+type=aor
+max_contacts=2
+remove_existing=yes
+qualify_frequency=60
+
+[w${x}]
+type=endpoint
+transport=transport-ws
+context=from-internal-${t}
+disallow=all
+allow=opus,alaw,ulaw
+auth=w${x}
+aors=w${x}
+callerid="${x}" <${x}>
+webrtc=yes
+dtls_auto_generate_cert=yes
+[w${x}]
+type=auth
+auth_type=userpass
+username=w${x}
+password=${pass}
+[w${x}]
+type=aor
+max_contacts=3
+remove_existing=yes
+`);
+    }
+  }
+  return {
+    'pjsip_trunks.conf': trunks.join(''),
+    'pjsip_ext.conf': ext.join(''),
+    'extensions_safa.conf': dial.join(''),
+    'safa-ext-map': map.join('\n') + '\n',
+  };
+}
+
+let lastHash = '';
+let lastStatus = {};
+async function tick() {
+  const settings = await rest('pbx_settings?enabled=eq.true&select=tenant_id,sip_server,sip_number,sip_login,sip_password,inbound_mode,inbound_users,inbound_timeout,record_calls');
+  const tenants = settings.map((s) => s.tenant_id);
+  const exts = tenants.length
+    ? await rest(`pbx_extensions?enabled=eq.true&tenant_id=in.(${tenants.join(',')})&select=tenant_id,user_id,ext,secret&order=ext`)
+    : [];
+  const files = render(settings, exts);
+  const hash = createHash('sha256').update(JSON.stringify(files)).digest('hex');
+  if (hash !== lastHash) {
+    for (const [name, body] of Object.entries(files)) {
+      const p = `${DIR}/${name}`;
+      writeFileSync(p, `; SAFA PBX agent — қолмен өзгертпеңіз\n${body}`);
+      chmodSync(p, 0o640);
+      try { chownSync(p, 0, Number(execFileSync('id', ['-g', 'asterisk'], { encoding: 'utf8' }).trim())); } catch { /* */ }
+    }
+    ast('module reload res_pjsip.so');
+    ast('dialplan reload');
+    lastHash = hash;
+    log(`config applied: ${settings.length} trunk(s), ${exts.length} extension(s)`);
+  }
+
+  // Күй → CRM
+  const regs = ast('pjsip show registrations');
+  const contacts = ast('pjsip show contacts');
+  const onlineAll = new Set([...contacts.matchAll(/Contact:\s+w?(\d+)\/\S+\s+\S+\s+(Avail|NonQual|Unknown)/g)].map((m) => m[1]));
+  for (const s of settings) {
+    const t = s.tenant_id;
+    const m = regs.match(new RegExp(`trunk-${t}-reg/\\S+\\s+\\S+\\s+(\\w[\\w ]*?)\\s{2,}`)) ?? regs.match(new RegExp(`trunk-${t}-reg/\\S+\\s+\\S+\\s+(\\S+)`));
+    const registration = m ? m[1].trim() : 'Unknown';
+    const online = exts.filter((e) => e.tenant_id === t && onlineAll.has(String(e.ext))).map((e) => String(e.ext));
+    const key = JSON.stringify({ registration, online });
+    const prev = lastStatus[t];
+    if (!prev || prev.key !== key || Date.now() - prev.at > 60000) {
+      await rest(`pbx_settings?tenant_id=eq.${t}`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ status: { registration, online, at: new Date().toISOString(), ip: publicIp } }),
+      });
+      lastStatus[t] = { key, at: Date.now() };
+    }
+  }
+}
+
+async function main() {
+  if (!SB || !KEY) throw new Error('/etc/safa-crm.env: Supabase URL/key жоқ');
+  try { publicIp = (await (await fetch('https://api.ipify.org', { signal: AbortSignal.timeout(5000) })).text()).trim(); } catch { /* */ }
+  if (!existsSync(`${DIR}/pjsip.conf`)) throw new Error('Asterisk орнатылмаған');
+  log('agent started');
+  for (;;) {
+    try { await tick(); } catch (e) { log('error:', e.message); }
+    await new Promise((r) => setTimeout(r, 15000));
+  }
+}
+main();

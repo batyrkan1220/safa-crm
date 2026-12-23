@@ -140,6 +140,7 @@ if ! sudo -u crm --preserve-env env HOME=/home/crm npm ci --include=dev --no-aud
 fi
 ln -sfn "$REL" "$APP_DIR/current.new" && mv -Tf "$APP_DIR/current.new" "$APP_DIR/current"
 systemctl restart safa-crm
+systemctl try-restart safa-pbx-agent 2>/dev/null || true
 # Тексеру
 for i in $(seq 1 30); do
   if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:3000/login; then echo "OK: $NEW"; break; fi
@@ -193,9 +194,11 @@ say "CRM құрастыру (5–10 минут)"
 /usr/local/bin/safa-deploy --force
 
 # ---------- 5. HTTPS ----------
+mkdir -p /etc/caddy/site-extra && touch /etc/caddy/site-extra/00-empty.caddy
 cat >/etc/caddy/Caddyfile <<EOF
 $DOMAIN {
 	encode zstd gzip
+	import /etc/caddy/site-extra/*.caddy
 	reverse_proxy 127.0.0.1:3000
 	header {
 		Strict-Transport-Security "max-age=31536000"

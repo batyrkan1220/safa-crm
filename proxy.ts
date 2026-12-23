@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { authCookieOptions } from './lib/supabase/cookieDomain';
 
-const PUBLIC = ['/login', '/signup', '/api/signup', '/api/tenant', '/api/webhooks', '/api/v1', '/api/cron', '/forms'];
+const PUBLIC = ['/login', '/signup', '/api/signup', '/api/tenant', '/api/webhooks', '/api/v1', '/api/pbx', '/api/cron', '/forms'];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
