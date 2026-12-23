@@ -6,7 +6,8 @@ const PUBLIC = ['/login', '/signup', '/api/signup', '/api/tenant', '/api/webhook
 
 export async function proxy(request: NextRequest) {
   // Ескі хостинг (Render) жабылғанда: барлық сұранысты жаңа серверге бұру (308 — POST сол күйі қалады)
-  const moved = process.env.REDIRECT_ALL_TO;
+  const host = request.headers.get('host') ?? '';
+  const moved = process.env.REDIRECT_ALL_TO || (host.endsWith('.onrender.com') ? 'https://77-110-80-11.sslip.io' : '');
   if (moved) return NextResponse.redirect(moved.replace(/\/$/, '') + request.nextUrl.pathname + request.nextUrl.search, 308);
   let response = NextResponse.next({ request });
   const path = request.nextUrl.pathname;
