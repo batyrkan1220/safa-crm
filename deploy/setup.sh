@@ -131,7 +131,7 @@ sudo -u crm git archive "$NEW" | sudo -u crm tar -x -C "$REL"
 cd "$REL"
 set -a; . /etc/safa-crm.env; set +a
 export NODE_OPTIONS="--max-old-space-size=3072"
-if ! sudo -u crm --preserve-env env HOME=/home/crm npm ci --no-audit --no-fund --loglevel=error >/tmp/safa-build.log 2>&1 \
+if ! sudo -u crm --preserve-env env HOME=/home/crm npm ci --include=dev --no-audit --no-fund --loglevel=error >/tmp/safa-build.log 2>&1 \
    || ! sudo -u crm --preserve-env env HOME=/home/crm npm run build >>/tmp/safa-build.log 2>&1; then
   echo "BUILD FAILED — ескі нұсқа жұмысын жалғастырады. Лог: /tmp/safa-build.log"
   tail -n 40 /tmp/safa-build.log
