@@ -212,6 +212,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       setLoaded(true);
       toast('Не удалось загрузить сделки — попробуйте ещё раз');
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, loadKanban, loadList]);
 
   // Карточка басқа бағанға ауысқанда элемент қайта құрылады да, onDragEnd шықпай қалады —
