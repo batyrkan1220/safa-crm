@@ -125,7 +125,11 @@ grep -q 'import /etc/caddy/rec.caddy' /etc/caddy/Caddyfile || echo 'import /etc/
 mkdir -p /etc/caddy/site-extra
 cat >/etc/caddy/site-extra/pbx.caddy <<'EOF'
 handle /ws* {
-	reverse_proxy 127.0.0.1:8088
+	# Asterisk HTTP сервері үлкен cookie-ді (CRM сессиясы) көтермей, WebSocket-ті үзеді — алып тастаймыз
+	reverse_proxy 127.0.0.1:8088 {
+		header_up -Cookie
+		header_up -Authorization
+	}
 }
 EOF
 grep -q 'site-extra' /etc/caddy/Caddyfile || sed -i '0,/encode zstd gzip/s//encode zstd gzip\n\timport \/etc\/caddy\/site-extra\/*.caddy/' /etc/caddy/Caddyfile
