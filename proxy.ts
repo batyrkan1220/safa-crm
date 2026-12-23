@@ -5,6 +5,9 @@ import { authCookieOptions } from './lib/supabase/cookieDomain';
 const PUBLIC = ['/login', '/signup', '/api/signup', '/api/tenant', '/api/webhooks', '/api/v1', '/api/pbx', '/api/cron', '/forms'];
 
 export async function proxy(request: NextRequest) {
+  // Ескі хостинг (Render) жабылғанда: барлық сұранысты жаңа серверге бұру (308 — POST сол күйі қалады)
+  const moved = process.env.REDIRECT_ALL_TO;
+  if (moved) return NextResponse.redirect(moved.replace(/\/$/, '') + request.nextUrl.pathname + request.nextUrl.search, 308);
   let response = NextResponse.next({ request });
   const path = request.nextUrl.pathname;
   if (path === '/' || PUBLIC.some((p) => path.startsWith(p))) return response;
