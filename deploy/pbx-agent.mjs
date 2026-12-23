@@ -198,7 +198,7 @@ remove_existing=yes
   };
 }
 
-/** 7XXXXXXXXXX форматы (Сипуни) */
+/** Сипуниге 8XXXXXXXXXX форматы */
 const sipuniNum = (n) => { const d = String(n).replace(/\D/g, ''); return d.length === 10 ? `7${d}` : d.length === 11 && d.startsWith('8') ? `7${d.slice(1)}` : d; };
 
 /**
@@ -270,8 +270,9 @@ exten => _[1-9]XX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
 exten => _[1-9]XXX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
  same => n,Hangup()
 exten => _X.,1,Set(NUM=\${FILTER(0-9,\${EXTEN})})
- same => n,ExecIf($[\${LEN(\${NUM})} = 10]?Set(NUM=7\${NUM}))
- same => n,ExecIf($[\${LEN(\${NUM})} = 11 & "\${NUM:0:1}" = "8"]?Set(NUM=7\${NUM:1}))
+ ; Сипуни тек 8XXXXXXXXXX форматын қабылдайды (7... — 603 Declined)
+ same => n,ExecIf($[\${LEN(\${NUM})} = 10]?Set(NUM=8\${NUM}))
+ same => n,ExecIf($[\${LEN(\${NUM})} = 11 & "\${NUM:0:1}" = "7"]?Set(NUM=8\${NUM:1}))
  same => n,Dial(PJSIP/\${NUM}@${id},90,T)
  same => n,Hangup()
 exten => _+X.,1,Goto(from-user-${x},\${EXTEN:1},1)
