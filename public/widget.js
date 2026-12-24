@@ -1,4 +1,4 @@
-/* SAFA CRM — сайтқа арналған онлайн-чат виджеті.
+/* uCRM — сайтқа арналған онлайн-чат виджеті.
    Қосу: <script src="https://ВАШ-ДОМЕН/widget.js" data-channel="ID" data-key="PUBLIC_KEY" defer></script> */
 (function () {
   var s = document.currentScript;

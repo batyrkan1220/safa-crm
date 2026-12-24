@@ -91,7 +91,7 @@ function buildRefs(userId: string, d: Record<string, any>): Refs {
     sources: d.sources ?? [],
     lossReasons: d.lossReasons ?? [],
     account: {
-      name: d.account?.name ?? 'SAFA CRM',
+      name: d.account?.name ?? 'uCRM',
       currency: d.account?.currency === 'KZT' || !d.account ? '₸' : d.account.currency,
       timezone: d.account?.timezone ?? 'Asia/Almaty',
     },

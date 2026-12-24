@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { authCookieOptions } from './lib/supabase/cookieDomain';
 
-const PUBLIC = ['/login', '/signup', '/api/signup', '/api/tenant', '/api/tls-ask', '/api/webhooks', '/api/v1', '/api/pbx', '/api/cron', '/forms'];
+const PUBLIC = ['/login', '/signup', '/api/signup', '/api/tenant', '/api/tls-ask', '/manifest.webmanifest', '/api/webhooks', '/api/v1', '/api/pbx', '/api/cron', '/forms'];
 // Ескі адрестер (sslip.io): беттер жаңа доменге бұрылады, ал /api/* (вебхуктар, телефония) сол жерде жұмыс істей береді
 const OLD_HOSTS = (process.env.OLD_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '');

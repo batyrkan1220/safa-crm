@@ -12,6 +12,7 @@ import {
   IconBell, IconChat, IconDashboard, IconLeads, IconLists, IconRecords, IconSettings, IconStats, IconUser,
 } from './icons';
 import { ago } from '@/lib/format';
+import { BrandMark } from './Brand';
 
 const NAV = [
   { key: 'dashboard', href: '/dashboard', label: 'Рабочий стол', Icon: IconDashboard },
@@ -118,6 +119,9 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 flex w-[65px] flex-col border-r border-white/5 bg-side text-white/65">
+      <Link href="/dashboard" title="uCRM" className="flex justify-center pb-1.5 pt-3 transition hover:opacity-90">
+        <BrandMark size={34} className="drop-shadow-[0_4px_10px_rgba(37,99,235,0.45)]" />
+      </Link>
       <div className="relative">
         <button ref={accBtn} onClick={() => setAccOpen((o) => !o)} className={clsx("flex w-full flex-col items-center py-2 hover:bg-sideHover", accOpen && "bg-sideHover text-white")} title={me.full_name}>
           {me.avatar_url ? (

@@ -154,7 +154,7 @@ export function ImportBitrix() {
               <table className="mt-5 w-full text-sm">
                 <thead>
                   <tr className="text-left text-xs text-amo-muted">
-                    <th className="py-1.5">Данные</th><th>В Битрикс24</th><th>Перенесено в SAFA</th><th>Догружено при сверке</th><th />
+                    <th className="py-1.5">Данные</th><th>В Битрикс24</th><th>Перенесено в uCRM</th><th>Догружено при сверке</th><th />
                   </tr>
                 </thead>
                 <tbody>

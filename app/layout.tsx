@@ -3,8 +3,10 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 
 export const metadata: Metadata = {
-  title: 'SAFA CRM',
-  description: 'Сделки, контакты, чаттар, тапсырмалар, аналитика',
+  title: { default: 'uCRM', template: '%s · uCRM' },
+  description: 'uCRM — CRM для продаж: сделки, контакты, WhatsApp-чаты, телефония и аналитика в одном окне',
+  applicationName: 'uCRM',
+  openGraph: { title: 'uCRM', description: 'CRM для продаж: сделки, чаты, телефония и аналитика', siteName: 'uCRM', type: 'website' },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
