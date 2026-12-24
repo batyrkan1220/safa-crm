@@ -205,7 +205,7 @@ export function DashboardView() {
             <div className="mb-2 text-sm font-semibold">Фоновое изображение</div>
             <div className="flex flex-wrap gap-3">
               {Object.entries(BACKGROUNDS).map(([k, v]) => (
-                <button key={k} onClick={() => setDraft({ ...draft, background: k })} title={k === 'safa' ? 'Авто — по теме CRM' : undefined} className={clsx('h-20 w-24 rounded-xl border border-amo-border', draft.background === k && 'ring-4 ring-amo-blue')} style={{ background: k === 'safa' ? 'linear-gradient(135deg,#f6f7fb 50%,#14141f 50%)' : v }} />
+                <button key={k} onClick={() => setDraft({ ...draft, background: k })} title={k === 'safa' ? 'Авто — по теме CRM' : undefined} className={clsx('h-20 w-24 rounded-xl border border-amo-border', draft.background === k && 'ring-4 ring-amo-blue')} style={{ background: k === 'safa' ? 'linear-gradient(135deg,#f6f8fc 50%,#0f1729 50%)' : v }} />
               ))}
             </div>
           </div>
@@ -265,7 +265,7 @@ export function DashboardView() {
               <>
                 <div className="mt-2 text-3xl font-light">{pct(stats?.month_won_sum, stats?.goal_sum)}%</div>
                 <div className="dash-track mt-2 h-2.5 rounded-full">
-                  <div className="h-2.5 rounded-full bg-gradient-to-r from-[#5b4cf0] to-[#a498ff]" style={{ width: `${Math.min(100, pct(stats?.month_won_sum, stats?.goal_sum))}%` }} />
+                  <div className="h-2.5 rounded-full bg-gradient-to-r from-[#2563eb] to-[#60a5fa]" style={{ width: `${Math.min(100, pct(stats?.month_won_sum, stats?.goal_sum))}%` }} />
                 </div>
                 <div className="mt-2 text-xs opacity-80">{cur(stats?.month_won_sum)} из {cur(stats?.goal_sum)}</div>
               </>

@@ -2,17 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
-/* SAFA тақырыбы — ашық: таза ақ-сұр фон, индиго-күлгін акцент, қою «сия» түсті мәзір */
+/* SAFA тақырыбы — ашық: таза ақ-сұр фон, заманауи жарқын көк акцент, қою slate мәзір */
 :root {
-  --side: 24 22 48; --side-hover: 44 40 82;
-  --amo-blue: 91 76 240; --amo-link: 79 63 222; --amo-bg: 246 247 251; --amo-border: 229 231 240;
-  --amo-text: 22 24 38; --amo-muted: 108 113 134; --amo-panel: 255 255 255;
+  --side: 15 23 42; --side-hover: 30 41 66;
+  --amo-blue: 37 99 235; --amo-link: 29 78 216; --amo-bg: 246 248 252; --amo-border: 227 232 240;
+  --amo-text: 15 23 42; --amo-muted: 100 116 139; --amo-panel: 255 255 255;
 }
-/* SAFA қараңғы тақырыбы — бейтарап графит + индиго акцент */
+/* SAFA қараңғы тақырыбы — терең slate + жарқын көк */
 html.theme-dark {
-  --side: 12 12 20; --side-hover: 34 32 56;
-  --amo-blue: 124 108 255; --amo-link: 164 152 255; --amo-bg: 17 17 25; --amo-border: 44 44 60;
-  --amo-text: 236 236 245; --amo-muted: 150 150 172; --amo-panel: 26 26 38;
+  --side: 8 12 24; --side-hover: 28 38 62;
+  --amo-blue: 59 130 246; --amo-link: 125 176 255; --amo-bg: 11 17 32; --amo-border: 36 46 68;
+  --amo-text: 236 241 248; --amo-muted: 148 163 184; --amo-panel: 18 26 46;
   color-scheme: dark;
 }
 html, body { height: 100%; }
@@ -54,27 +54,27 @@ button, a, input, select { -webkit-tap-highlight-color: transparent; }
 
 
 /* --- amo қараңғы тақырыбы: ақ фондар → amo панель түсі --- */
-html.theme-dark .bg-white { background-color: rgb(26 26 38); }
-html.theme-dark .bg-gray-50, html.theme-dark .hover\:bg-gray-50:hover, html.theme-dark tr:hover td { background-color: rgb(33 33 48); }
-html.theme-dark .bg-gray-100, html.theme-dark .hover\:bg-gray-100:hover { background-color: rgb(39 39 56); }
-html.theme-dark .bg-gray-200 { background-color: rgb(50 50 68); }
-html.theme-dark .bg-blue-50, html.theme-dark .bg-blue-50\/60, html.theme-dark .\!bg-blue-50 { background-color: rgb(124 108 255 / 0.16) !important; }
+html.theme-dark .bg-white { background-color: rgb(18 26 46); }
+html.theme-dark .bg-gray-50, html.theme-dark .hover\:bg-gray-50:hover, html.theme-dark tr:hover td { background-color: rgb(26 36 60); }
+html.theme-dark .bg-gray-100, html.theme-dark .hover\:bg-gray-100:hover { background-color: rgb(32 44 72); }
+html.theme-dark .bg-gray-200 { background-color: rgb(42 56 88); }
+html.theme-dark .bg-blue-50, html.theme-dark .bg-blue-50\/60, html.theme-dark .\!bg-blue-50 { background-color: rgb(59 130 246 / 0.16) !important; }
 html.theme-dark .bg-amber-50 { background-color: rgb(120 90 20 / 0.25); }
 html.theme-dark .bg-red-50, html.theme-dark .hover\:bg-red-50:hover { background-color: rgb(160 40 40 / 0.25); }
 html.theme-dark .bg-amber-100 { background-color: rgb(150 110 20 / 0.35); }
-html.theme-dark .text-gray-500, html.theme-dark .text-gray-600 { color: rgb(150 150 172); }
-html.theme-dark .border, html.theme-dark .border-b, html.theme-dark .border-t, html.theme-dark .border-l, html.theme-dark .border-r { border-color: rgb(44 44 60); }
-html.theme-dark table.amo-table, html.theme-dark table.amo-table th { background-color: rgb(26 26 38); }
-html.theme-dark table.amo-table td, html.theme-dark table.amo-table th { border-color: rgb(38 38 52); }
+html.theme-dark .text-gray-500, html.theme-dark .text-gray-600 { color: rgb(148 163 184); }
+html.theme-dark .border, html.theme-dark .border-b, html.theme-dark .border-t, html.theme-dark .border-l, html.theme-dark .border-r { border-color: rgb(36 46 68); }
+html.theme-dark table.amo-table, html.theme-dark table.amo-table th { background-color: rgb(18 26 46); }
+html.theme-dark table.amo-table td, html.theme-dark table.amo-table th { border-color: rgb(30 40 62); }
 html.theme-dark input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.bg-transparent), html.theme-dark select:not(.bg-transparent), html.theme-dark textarea:not(.bg-transparent) {
-  background-color: rgb(17 17 25); color: rgb(236 236 245); border-color: rgb(44 44 60);
+  background-color: rgb(11 17 32); color: rgb(236 241 248); border-color: rgb(36 46 68);
 }
-html.theme-dark select option { background-color: rgb(26 26 38); color: rgb(236 236 245); }
-html.theme-dark input::placeholder, html.theme-dark textarea::placeholder { color: rgb(150 150 172); }
+html.theme-dark select option { background-color: rgb(18 26 46); color: rgb(236 241 248); }
+html.theme-dark input::placeholder, html.theme-dark textarea::placeholder { color: rgb(148 163 184); }
 html.theme-dark .shadow, html.theme-dark .shadow-sm, html.theme-dark .shadow-lg, html.theme-dark .shadow-xl { --tw-shadow-color: rgb(0 0 0 / 0.5); }
 html.theme-dark ::-webkit-scrollbar { width: 8px; height: 8px; }
-html.theme-dark ::-webkit-scrollbar-thumb { background: rgb(60 60 82); border-radius: 8px; }
-html.theme-dark ::-webkit-scrollbar-thumb:hover { background: rgb(80 80 106); }
+html.theme-dark ::-webkit-scrollbar-thumb { background: rgb(51 65 95); border-radius: 8px; }
+html.theme-dark ::-webkit-scrollbar-thumb:hover { background: rgb(71 88 124); }
 html.theme-dark ::-webkit-scrollbar-track { background: transparent; }
 /* Карточка тақырыбы — amo қараңғы тақырыбындағыдай */
 
@@ -104,15 +104,15 @@ html.theme-dark .stage-chip input[type=checkbox] { accent-color: #1e293b; }
 .lead-card { content-visibility: auto; contain-intrinsic-size: auto 150px; }
 
 /* ── Рабочий стол: CRM тақырыбына бағынады (ашық / қараңғы) ───────────── */
-.dash-bg { background: radial-gradient(900px 480px at 12% -8%, rgb(91 76 240 / 0.08), transparent 60%), radial-gradient(800px 500px at 100% 0%, rgb(124 108 255 / 0.08), transparent 55%), linear-gradient(180deg, #f5f7fb 0%, #eef2f8 100%); background-attachment: fixed; }
-html.theme-dark .dash-bg { background: radial-gradient(900px 480px at 15% -5%, rgba(124,108,255,.22), transparent 60%), radial-gradient(800px 500px at 100% 0%, rgba(91,76,240,.16), transparent 55%), linear-gradient(180deg,#14141f 0%,#0e0e16 100%); background-attachment: fixed; }
+.dash-bg { background: radial-gradient(900px 480px at 12% -8%, rgb(37 99 235 / 0.08), transparent 60%), radial-gradient(800px 500px at 100% 0%, rgb(59 130 246 / 0.08), transparent 55%), linear-gradient(180deg, #f5f7fb 0%, #eef2f8 100%); background-attachment: fixed; }
+html.theme-dark .dash-bg { background: radial-gradient(900px 480px at 15% -5%, rgba(59,130,246,.22), transparent 60%), radial-gradient(800px 500px at 100% 0%, rgba(37,99,235,.16), transparent 55%), linear-gradient(180deg,#0f1729 0%,#0a0f1d 100%); background-attachment: fixed; }
 .dash-tile { background: rgb(var(--amo-panel) / 0.92); color: rgb(var(--amo-text)); border: 1px solid rgb(var(--amo-border)); box-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -16px rgb(16 24 40 / 0.18); }
 a.dash-tile:hover { border-color: rgb(var(--amo-blue) / 0.45); transform: translateY(-2px); box-shadow: 0 2px 4px rgb(16 24 40 / 0.05), 0 16px 32px -18px rgb(16 24 40 / 0.28); }
-html.theme-dark .dash-tile { background: rgb(26 26 38 / 0.9); border-color: rgb(255 255 255 / 0.06); box-shadow: 0 8px 24px -12px rgba(0,0,0,.6); }
-html.theme-dark a.dash-tile:hover { border-color: rgb(164 152 255 / 0.5); }
+html.theme-dark .dash-tile { background: rgb(18 26 46 / 0.9); border-color: rgb(255 255 255 / 0.06); box-shadow: 0 8px 24px -12px rgba(0,0,0,.6); }
+html.theme-dark a.dash-tile:hover { border-color: rgb(125 176 255 / 0.5); }
 .dash-num { color: rgb(var(--amo-blue)); }
 .dash-good { color: #16a34a; } .dash-warn { color: #d97706; } .dash-bad { color: #dc2626; }
-html.theme-dark .dash-num, .dash-on-dark .dash-num { color: #a498ff; }
+html.theme-dark .dash-num, .dash-on-dark .dash-num { color: #7db0ff; }
 html.theme-dark .dash-good, .dash-on-dark .dash-good { color: #5fd38d; }
 html.theme-dark .dash-warn, .dash-on-dark .dash-warn { color: #fcd34d; }
 html.theme-dark .dash-bad, .dash-on-dark .dash-bad { color: #fca5a5; }
