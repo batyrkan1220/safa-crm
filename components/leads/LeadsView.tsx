@@ -674,9 +674,11 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                   <div className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{s.name}</div>
                   <span className="shrink-0 rounded-md bg-amo-text/[0.06] px-1.5 py-0.5 text-[11.5px] font-semibold tabular-nums text-amo-muted">{stats[s.id]?.cnt ?? 0}</span>
                 </div>
-                <div className="mt-1.5 px-1 text-[12px] tabular-nums text-amo-muted">
-                  Сумма: <span className="font-semibold text-amo-text">{money(stats[s.id]?.total ?? 0, refs.account.currency)}</span>
-                </div>
+                {Number(stats[s.id]?.total ?? 0) > 0 && (
+                  <div className="mt-1.5 px-1 text-[12px] tabular-nums text-amo-muted">
+                    Сумма: <span className="font-semibold text-amo-text">{money(stats[s.id]?.total ?? 0, refs.account.currency)}</span>
+                  </div>
+                )}
               </div>
               <div className="flex-1 space-y-2 overflow-y-auto pb-24 pt-1">
                 {dragId !== null && overStage === s.id && dragFrom !== s.id && (
@@ -694,6 +696,11 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     </button>
                   ))}
                 {!loaded && !(cols[s.id]?.length) && <ColSkeleton n={4 - (visibleStages.indexOf(s) % 3)} />}
+                {loaded && !(cols[s.id]?.length) && dragId === null && s.id !== visibleStages.find((x) => x.kind === 'open')?.id && (
+                  <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-amo-border/80 py-6 text-[12.5px] text-amo-muted/80">
+                    <span className="text-lg opacity-60">○</span>Нет сделок
+                  </div>
+                )}
                 {(cols[s.id] ?? []).map((l) => (
                   <div
                     key={l.id}
@@ -750,11 +757,13 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                     )}
                     {cardOpts.message && l.x?.lastText && (
                       <div
-                        className={clsx('mt-2 line-clamp-2 rounded-md px-2 py-1.5 text-[12.5px] leading-snug', l.x.needsReply ? 'bg-red-50 text-amo-text' : 'bg-gray-50 text-amo-muted')}
+                        className={clsx('mt-2 rounded-lg px-2.5 py-1.5 text-[12.5px] leading-snug', l.x.needsReply ? 'bg-red-50 text-amo-text ring-1 ring-inset ring-red-100' : 'bg-gray-50 text-amo-muted')}
                         title={l.x.lastText}
                       >
-                        {l.x.lastAuthor ? <span className="font-medium text-amo-text/70">{l.x.lastAuthor}: </span> : null}
-                        {l.x.lastText}
+                        <div className="line-clamp-2 break-words">
+                          {l.x.lastAuthor ? <span className="font-medium text-amo-text/70">{l.x.lastAuthor}: </span> : null}
+                          {l.x.lastText}
+                        </div>
                       </div>
                     )}
                     {(cardOpts.source || cardOpts.id) && (

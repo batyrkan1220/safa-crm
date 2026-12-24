@@ -695,10 +695,11 @@ export function ImboxView() {
                 }}
                 className={clsx(
                   'group relative flex cursor-pointer gap-2.5 border-b px-3 py-2.5 text-[13px] transition-colors',
-                  (allSel || picked.has(c.id)) && !on ? 'bg-amo-blue/15 ring-1 ring-inset ring-amo-blue/50' : on ? 'bg-amo-blue text-white' : c.needs_reply ? 'bg-green-500/[0.06] hover:bg-gray-50' : 'hover:bg-gray-50',
+                  (allSel || picked.has(c.id)) && !on ? 'bg-amo-blue/15 ring-1 ring-inset ring-amo-blue/50' : on ? 'bg-amo-blue/[0.09]' : c.needs_reply ? 'bg-green-500/[0.06] hover:bg-gray-50' : 'hover:bg-gray-50',
                 )}
               >
                 {c.needs_reply && !on && <span className="absolute inset-y-0 left-0 w-[3px] bg-green-500" />}
+                {on && <span className="absolute inset-y-0 left-0 w-[3px] bg-amo-blue" />}
                 {bulk && (
                   <input type="checkbox" readOnly checked={allSel || picked.has(c.id)} className="pointer-events-none mt-3 shrink-0" />
                 )}
@@ -713,11 +714,11 @@ export function ImboxView() {
                     <span className={clsx('min-w-0 flex-1 truncate', c.needs_reply ? 'font-bold' : 'font-semibold')}>
                       {c.lead?.name ?? c.contact?.name ?? c.external_user_name ?? c.number}
                     </span>
-                    <span className={clsx('shrink-0 text-[11px]', on ? 'text-white/80' : 'text-amo-muted')}>{amoDate(c.last_message_at)}</span>
+                    <span className="shrink-0 text-[11px] text-amo-muted">{amoDate(c.last_message_at)}</span>
                   </div>
                   <div className="mt-0.5 flex items-center gap-2">
-                    <span className={clsx('min-w-0 flex-1 truncate text-xs', on ? 'text-white/85' : c.needs_reply ? 'text-amo-text' : 'text-amo-muted')}>
-                      {c.last_message_author ? <span className={on ? '' : 'text-amo-muted'}>{c.last_message_author}: </span> : null}
+                    <span className={clsx('min-w-0 flex-1 truncate text-xs', c.needs_reply ? 'text-amo-text' : 'text-amo-muted')}>
+                      {c.last_message_author ? <span className="text-amo-muted">{c.last_message_author}: </span> : null}
                       {c.last_message_text || '—'}
                     </span>
                     {w && (
@@ -725,14 +726,14 @@ export function ImboxView() {
                         title="Клиент ждёт ответа"
                         className={clsx(
                           'shrink-0 rounded-full px-1.5 text-[10px] font-bold',
-                          on ? 'bg-white/25 text-white' : w.lvl === 0 ? 'bg-green-500 text-white' : w.lvl === 1 ? 'bg-amber-500 text-white' : 'bg-red-500 text-white',
+                          w.lvl === 0 ? 'bg-green-500 text-white' : w.lvl === 1 ? 'bg-amber-500 text-white' : 'bg-red-500 text-white',
                         )}
                       >
                         {w.t}
                       </span>
                     )}
                   </div>
-                  <div className={clsx('mt-1 flex items-center gap-1.5 text-[11px]', on ? 'text-white/70' : 'text-amo-muted')}>
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-amo-muted">
                     <span className="shrink-0">{c.number}</span>
                     {st && (
                       <>

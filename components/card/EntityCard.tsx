@@ -550,7 +550,7 @@ function Row({
         </>
       ) : (
         <>
-          <div className={(muted ? 'text-amo-muted/60' : 'text-amo-muted') + ' min-w-0 truncate'} title={label}>{label}</div>
+          <div className={(muted ? 'text-amo-muted/60' : 'text-amo-muted') + ' min-w-0 line-clamp-2 break-words py-0.5 leading-tight'} title={label}>{label}</div>
           <div className="min-w-0">{children}</div>
         </>
       )}
