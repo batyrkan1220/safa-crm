@@ -182,7 +182,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
             <Link
               key={key}
               href={href}
-              className={clsx('relative mx-1 my-0.5 flex flex-col items-center rounded-lg px-1 py-2.5 text-center text-[11px] font-medium leading-tight transition hover:bg-sideHover hover:text-white', active && 'bg-amo-blue/20 text-white before:absolute before:-left-1 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r before:bg-amo-link [&_svg]:text-amo-link')}
+              className={clsx('relative mx-1.5 my-1 flex flex-col items-center rounded-xl px-1 py-2.5 text-center text-[11px] font-medium leading-tight transition hover:bg-sideHover hover:text-white', active && 'bg-amo-blue text-white shadow-lg shadow-amo-blue/30 hover:!bg-amo-blue')}
             >
               <span className="relative">
                 <Icon size={28} />

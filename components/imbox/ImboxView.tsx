@@ -763,7 +763,7 @@ export function ImboxView() {
       <div className={clsx('min-w-0 flex-1 flex-col', sel ? 'flex' : 'hidden md:flex')}>
         {sel ? (
           <>
-            <div className="flex min-h-14 items-center gap-2 bg-[#2b3e50] px-3 py-1.5 text-white md:gap-3 md:px-4">
+            <div className="flex min-h-14 items-center gap-2 bg-side px-3 py-1.5 text-white md:gap-3 md:px-4">
               <button onClick={() => setSel(null)} className="shrink-0 px-1 text-2xl leading-none md:hidden" title="К списку">‹</button>
               <Avatar name={sel.external_user_name ?? sel.contact?.name ?? '?'} size={36} url={sel.avatar_url} />
               <div className="min-w-0">

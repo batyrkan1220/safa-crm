@@ -98,7 +98,7 @@ export function MultiSelect<T extends string | number>({
                 className={clsx('group flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:brightness-95', colors?.[String(v)] ? 'stage-chip' : 'hover:bg-gray-50')}
                 style={{ background: colors?.[String(v)] }}
               >
-                <input type="checkbox" checked={sel.has(v)} onChange={() => toggle(v)} className="accent-[var(--amo-blue,#2584ff)]" />
+                <input type="checkbox" checked={sel.has(v)} onChange={() => toggle(v)} className="accent-amo-blue" />
                 <span className="min-w-0 flex-1 truncate">{l}</span>
                 <button
                   type="button"

@@ -580,12 +580,14 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
               hrefFor={(id) => `/leads/${mode === 'kanban' ? 'pipeline' : 'list'}/${id}`}
             />
           )}
-          <Link href={`/leads/pipeline/${pipelineId}`} className={clsx(mode === 'kanban' ? 'text-amo-blue' : 'text-amo-muted')} title="Воронка">
-            <IconKanban />
-          </Link>
-          <Link href={`/leads/list/${pipelineId}`} className={clsx(mode === 'list' ? 'text-amo-blue' : 'text-amo-muted')} title="Список">
-            <IconList />
-          </Link>
+          <span className="seg">
+            <Link href={`/leads/pipeline/${pipelineId}`} className={clsx(mode === 'kanban' && 'on')} title="Воронка">
+              <IconKanban />
+            </Link>
+            <Link href={`/leads/list/${pipelineId}`} className={clsx(mode === 'list' && 'on')} title="Список">
+              <IconList />
+            </Link>
+          </span>
         </div>
         <FilterPanel
           entity="lead"
@@ -608,11 +610,11 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
             )}
           </Dropdown>
           {refs.me.role === 'admin' && (
-            <Link href={`/settings/pipelines/${pipelineId}`} className="rounded border border-amo-border px-3 py-1.5 text-xs font-bold uppercase">
+            <Link href={`/settings/pipelines/${pipelineId}`} className="rounded-lg border border-amo-border px-3.5 py-1.5 text-[13px] font-semibold transition hover:border-amo-blue/60 hover:text-amo-link">
               Настроить
             </Link>
           )}
-          <Button variant="primary" onClick={() => router.push(`/leads/add?pipeline=${pipelineId}`)} className="uppercase">
+          <Button variant="primary" onClick={() => router.push(`/leads/add?pipeline=${pipelineId}`)}>
             + Сделка
           </Button>
         </div>
@@ -653,8 +655,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                 if (d && d.from !== s.id) moveLead(d.id, s.id);
               }}
             >
-              <div className="pb-2 text-center">
-                <div className="group/h flex items-center justify-center gap-1.5">
+              <div className="pb-2">
+                <div className="stage-head group/h flex h-10 items-center gap-2 px-3">
                   {selected.length > 0 && (cols[s.id]?.length ?? 0) > 0 && (
                     <input
                       type="checkbox"
@@ -668,12 +670,13 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                       className="h-3.5 w-3.5 cursor-pointer"
                     />
                   )}
-                  <div className="truncate text-[11px] font-bold uppercase tracking-wide">{s.name}</div>
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color, boxShadow: `0 0 0 3px ${s.color}33` }} />
+                  <div className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{s.name}</div>
+                  <span className="shrink-0 rounded-md bg-amo-text/[0.06] px-1.5 py-0.5 text-[11.5px] font-semibold tabular-nums text-amo-muted">{stats[s.id]?.cnt ?? 0}</span>
                 </div>
-                <div className="text-xs text-amo-muted">
-                  {stats[s.id]?.cnt ?? 0} сделок: {money(stats[s.id]?.total ?? 0, refs.account.currency)}
+                <div className="mt-1.5 px-1 text-[12px] tabular-nums text-amo-muted">
+                  Сумма: <span className="font-semibold text-amo-text">{money(stats[s.id]?.total ?? 0, refs.account.currency)}</span>
                 </div>
-                <div className="mt-2 h-1 rounded-full" style={{ background: s.color, boxShadow: `0 0 12px ${s.color}55` }} />
               </div>
               <div className="flex-1 space-y-2 overflow-y-auto pb-24 pt-1">
                 {dragId !== null && overStage === s.id && dragFrom !== s.id && (
@@ -686,7 +689,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                   (quick === s.id ? (
                     <QuickAdd stage={s} onClose={() => setQuick(null)} onCreated={() => { setQuick(null); loadKanban(); }} />
                   ) : (
-                    <button onClick={() => setQuick(s.id)} className="w-full rounded-sm border border-dashed border-amo-border py-2 text-[13px] text-amo-muted hover:border-amo-link hover:text-amo-link">
+                    <button onClick={() => setQuick(s.id)} className="w-full rounded-lg border border-dashed border-amo-border bg-amo-panel/60 py-2 text-[13px] text-amo-muted transition hover:border-amo-link hover:text-amo-link">
                       Быстрое добавление
                     </button>
                   ))}

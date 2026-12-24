@@ -231,7 +231,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
   return (
     <div className="flex min-w-0 flex-col md:h-screen md:flex-row">
       <div className="flex w-full shrink-0 flex-col border-amo-border bg-white md:w-[400px] md:overflow-y-auto md:border-r">
-        <div className="bg-[#2b3e50] px-6 pb-4 pt-4 text-white">
+        <div className="bg-side px-6 pb-4 pt-4 text-white">
           <div className="flex items-center gap-2">
             <button onClick={() => router.back()} className="text-white/60 hover:text-white">
               <IconBack />
