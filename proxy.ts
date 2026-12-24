@@ -2,13 +2,19 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { authCookieOptions } from './lib/supabase/cookieDomain';
 
-const PUBLIC = ['/login', '/signup', '/api/signup', '/api/tenant', '/api/webhooks', '/api/v1', '/api/pbx', '/api/cron', '/forms'];
+const PUBLIC = ['/login', '/signup', '/api/signup', '/api/tenant', '/api/tls-ask', '/api/webhooks', '/api/v1', '/api/pbx', '/api/cron', '/forms'];
+// Ескі адрестер (sslip.io): беттер жаңа доменге бұрылады, ал /api/* (вебхуктар, телефония) сол жерде жұмыс істей береді
+const OLD_HOSTS = (process.env.OLD_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '');
 
 export async function proxy(request: NextRequest) {
   // Ескі хостинг (Render) жабылғанда: барлық сұранысты жаңа серверге бұру (308 — POST сол күйі қалады)
   const host = request.headers.get('host') ?? '';
   const moved = process.env.REDIRECT_ALL_TO || (host.endsWith('.onrender.com') ? 'https://77-110-80-11.sslip.io' : '');
   if (moved) return NextResponse.redirect(moved.replace(/\/$/, '') + request.nextUrl.pathname + request.nextUrl.search, 308);
+  if (APP_URL && OLD_HOSTS.includes(host.split(':')[0].toLowerCase()) && !request.nextUrl.pathname.startsWith('/api/')) {
+    return NextResponse.redirect(APP_URL + request.nextUrl.pathname + request.nextUrl.search, 308);
+  }
   let response = NextResponse.next({ request });
   const path = request.nextUrl.pathname;
   if (path === '/' || PUBLIC.some((p) => path.startsWith(p))) return response;
