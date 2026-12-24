@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   return json({ ok: true, id: data.user.id });
 }
 
-/** Құпиясөзді ауыстыру — тек өз компаниясының қызметкеріне */
+/** Құпиясөзді / e-mail-ді ауыстыру — тек өз компаниясының қызметкеріне */
 export async function PATCH(req: Request) {
   const me = await requireAdmin();
   if (!me) return json({ error: 'Только для администратора' }, 403);
@@ -44,8 +44,18 @@ export async function PATCH(req: Request) {
   const db = tdb(me.tenant_id);
   const { data: target } = await db.from('profiles').select('id').eq('id', b.id).maybeSingle();
   if (!target) return json({ error: 'Пользователь не найден' }, 404);
-  const { error } = await db.auth.admin.updateUserById(b.id, { password: b.password });
-  if (error) return json({ error: error.message }, 400);
+  const patch: { password?: string; email?: string; email_confirm?: boolean } = {};
+  if (b.password) patch.password = String(b.password);
+  const email = b.email ? String(b.email).trim().toLowerCase() : '';
+  if (email) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'Некорректный e-mail' }, 400);
+    patch.email = email;
+    patch.email_confirm = true;
+  }
+  if (!patch.password && !patch.email) return json({ error: 'Нечего менять' }, 400);
+  const { error } = await db.auth.admin.updateUserById(b.id, patch);
+  if (error) return json({ error: /already|exists|registered/i.test(error.message) ? 'Этот e-mail уже зарегистрирован' : error.message }, 400);
+  if (email) await db.from('profiles').update({ email }).eq('id', b.id);
   return json({ ok: true });
 }
 

@@ -24,7 +24,11 @@ const PRESETS: [string, string][] = [
   ['free', 'Бесплатные пользователи'],
 ];
 
+/** Импорттан жасалған қызметкер (уақытша e-mail, кіру рұқсаты жоқ) */
+const isImported = (e?: string | null) => !!e && /@import\.ucrm\.kz$/i.test(e);
+
 /** Пользователи — amoCRM-дегідей: кесте, сүзгі, «...» (Настройка групп, Роли), пайдаланушы карточкасы, рөл редакторы */
+
 export function UsersSettings() {
   const refs = useRefs();
   const router = useRouter();
@@ -213,7 +217,7 @@ export function UsersSettings() {
                     </button>
                   </td>
                   <td>{groups.find((g) => g.id === u.group_id)?.name ?? <span className="text-amo-muted">—</span>}</td>
-                  <td className="max-w-[220px] truncate text-amo-text/80">{u.email}</td>
+                  <td className="max-w-[220px] truncate text-amo-text/80">{isImported(u.email) ? <span className="text-amo-muted">из импорта · без доступа</span> : u.email}</td>
                   <td className="tabular-nums">
                     {d(u.created_at)}
                     {u.deactivated_at && <span className="text-red-500"> / {d(u.deactivated_at)}</span>}
@@ -340,6 +344,8 @@ function UserPanel({ user, users, onClose, groups, roles, onSaved, toast }: { us
       stage_rights: roleId ? null : stageRights,
       deactivated_at: u.is_active ? null : new Date().toISOString(),
     };
+    if (u.id && u.is_active && isImported(user?.email) && (isImported(u.email) || !u.email?.trim())) return toast('Сотрудник создан при импорте: укажите его настоящий e-mail и пароль, чтобы дать доступ', true);
+    if (u.id && u.is_active && isImported(user?.email) && !u.password) return toast('Задайте пароль для входа сотрудника', true);
     if (!u.id) {
       const res = await fetch('/api/admin/users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, email: u.email, password: u.password }) });
       const j = await res.json();
@@ -347,8 +353,9 @@ function UserPanel({ user, users, onClose, groups, roles, onSaved, toast }: { us
     } else {
       const { error } = await sb().from('profiles').update(body).eq('id', u.id);
       if (error) return toast(error.message, true);
-      if (u.password) {
-        const res = await fetch('/api/admin/users', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: u.id, password: u.password }) });
+      const newEmail = (u.email ?? '').trim().toLowerCase() !== (user?.email ?? '').toLowerCase() ? (u.email ?? '').trim() : '';
+      if (u.password || newEmail) {
+        const res = await fetch('/api/admin/users', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: u.id, password: u.password || undefined, email: newEmail || undefined }) });
         if (!res.ok) return toast((await res.json()).error, true);
       }
     }
@@ -376,7 +383,10 @@ function UserPanel({ user, users, onClose, groups, roles, onSaved, toast }: { us
               <span>Имя</span>
               <Input value={u.full_name ?? ''} onChange={(e) => setU({ ...u, full_name: e.target.value })} />
               <span>Email</span>
-              <Input value={u.email ?? ''} disabled={!!u.id} onChange={(e) => setU({ ...u, email: e.target.value })} />
+              <div>
+                <Input value={isImported(u.email) ? '' : u.email ?? ''} placeholder={isImported(u.email) ? 'Создан при импорте — укажите e-mail для входа' : ''} disabled={!!u.id && !isImported(user?.email)} onChange={(e) => setU({ ...u, email: e.target.value })} />
+                {isImported(user?.email) && <div className="mt-1 text-xs text-amo-muted">Сотрудник добавлен из импорта без доступа. Укажите e-mail и пароль и включите его, чтобы он мог входить.</div>}
+              </div>
               <span>Пароль</span>
               <Input type="password" placeholder={u.id ? 'Оставьте пустым, чтобы не менять' : ''} value={u.password ?? ''} onChange={(e) => setU({ ...u, password: e.target.value })} />
               <span>Телефон</span>

@@ -110,7 +110,10 @@ export function ImportView() {
 
   const header = rows[0] ?? [];
   const data = useMemo(() => rows.slice(1), [rows]);
-  const users = refs.profiles.filter((p: any) => p.is_active !== false);
+  const [extraUsers, setExtraUsers] = useState<any[]>([]); // импорт кезінде жасалған қызметкерлер
+  const [creating, setCreating] = useState(false);
+  const allUsers = useMemo(() => [...(refs.profiles as any[]), ...extraUsers.filter((x) => !(refs.profiles as any[]).some((p) => p.id === x.id))], [refs.profiles, extraUsers]);
+  const users = allUsers.filter((p: any) => p.is_active !== false);
 
   // CRM қосымша өрістері — мақсат ретінде
   const targets: Target[] = useMemo(() => {
@@ -173,8 +176,8 @@ export function ImportView() {
   const autoUser = (v: string) => {
     const n = norm(v);
     const rev = n.split(' ').reverse().join(' ');
-    return users.find((u: any) => [norm(u.full_name ?? ''), norm(u.email ?? '')].some((x) => x && (x === n || x === rev)))?.id
-      ?? users.find((u: any) => { const x = norm(u.full_name ?? ''); return x && n.length > 3 && (x.includes(n) || n.includes(x)); })?.id ?? '';
+    return allUsers.find((u: any) => [norm(u.full_name ?? ''), norm(u.email ?? '')].some((x) => x && (x === n || x === rev)))?.id
+      ?? allUsers.find((u: any) => { const x = norm(u.full_name ?? ''); return x && n.length > 3 && (x.includes(n) || n.includes(x)); })?.id ?? '';
   };
   const respOf = (v: string) => (v ? respMap[v] ?? autoUser(v) : '') || defResp;
 
@@ -365,7 +368,25 @@ export function ImportView() {
   const sample = (i: number) => [...new Set(data.slice(0, 40).map((r) => (r[i] ?? '').trim()).filter(Boolean))].slice(0, 3);
   const groups = [...new Set(targets.map((t) => t.group))];
   const mapped = Object.values(map).filter(Boolean).length;
-  const userName = (id: string) => users.find((u: any) => u.id === id)?.full_name ?? '—';
+  const userName = (id: string) => allUsers.find((u: any) => u.id === id)?.full_name ?? '—';
+  const unmatched = respValues.filter((v) => !(respMap[v] ?? autoUser(v)));
+
+  /** Табылмаған жауаптыларды uCRM-ге қызметкер етіп қосу (кіру рұқсатысыз) */
+  async function createUnmatched() {
+    if (!unmatched.length) return;
+    setCreating(true);
+    try {
+      const res = await fetch('/api/admin/users/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ names: unmatched }) });
+      const j = await res.json();
+      if (!res.ok) return alert(j.error ?? 'Ошибка');
+      const created: { name: string; id: string }[] = j.created ?? [];
+      setExtraUsers((x) => [...x, ...created.map((c) => ({ id: c.id, full_name: c.name, is_active: false }))]);
+      setRespMap((m) => ({ ...m, ...Object.fromEntries(created.map((c) => [c.name, c.id])) }));
+      if (j.errors?.length) alert(`Не удалось создать: ${j.errors.map((e: any) => `${e.name} (${e.error})`).join(', ')}`);
+    } finally {
+      setCreating(false);
+    }
+  }
   const stageName = (id: number) => { const s = refs.stages.find((x: any) => x.id === id); return s ? `${refs.pipeline(s.pipeline_id)?.name} → ${s.name}` : '—'; };
 
   return (
@@ -457,7 +478,21 @@ export function ImportView() {
 
               {respValues.length > 0 && (
                 <div className="mt-5">
-                  <div className="mb-2 text-sm font-semibold">Ответственные из файла → сотрудники uCRM</div>
+                  <div className="mb-2 flex flex-wrap items-center gap-3">
+                    <span className="text-sm font-semibold">Ответственные из файла → сотрудники uCRM</span>
+                    <span className="text-xs text-amo-muted">{respValues.length - unmatched.length} из {respValues.length} найдено</span>
+                    {unmatched.length > 0 && (
+                      <button type="button" disabled={creating} onClick={createUnmatched} className="ml-auto rounded-lg bg-amo-blue px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60">
+                        {creating ? 'Создаём…' : `＋ Создать ненайденных сотрудников (${unmatched.length})`}
+                      </button>
+                    )}
+                  </div>
+                  {unmatched.length > 0 && (
+                    <div className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
+                      Эти сотрудники будут добавлены в uCRM <b>без доступа</b> (не входят в лимит тарифа), и сделки лягут точно на них.
+                      Чтобы сотрудник мог входить — Настройки → Пользователи: укажите e-mail, пароль и включите его.
+                    </div>
+                  )}
                   <div className="grid gap-2 md:grid-cols-2">
                     {respValues.map((v) => {
                       const auto = autoUser(v);
@@ -468,7 +503,7 @@ export function ImportView() {
                           <span className="text-amo-muted">→</span>
                           <select value={cur} onChange={(e) => setRespMap((m) => ({ ...m, [v]: e.target.value }))} className={clsx('h-8 w-52 rounded-md border bg-transparent px-2 text-sm', cur ? 'border-emerald-400/60' : 'border-amber-400 text-amber-700')}>
                             <option value="">⚠ не найден — {userName(defResp)}</option>
-                            {users.map((u: any) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                            {allUsers.map((u: any) => <option key={u.id} value={u.id}>{u.full_name}{u.is_active === false ? ' (без доступа)' : ''}</option>)}
                           </select>
                         </div>
                       );
