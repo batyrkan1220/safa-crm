@@ -31,12 +31,14 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
 
   // Тегін мерзім біткен немесе бұғатталған компания
   const trialLeft = refs.tenant.plan === 'trial' && refs.tenant.trial_ends_at ? Math.ceil((new Date(refs.tenant.trial_ends_at).getTime() - Date.now()) / 864e5) : null;
-  if (refs.tenant.status === 'blocked' || (trialLeft !== null && trialLeft <= 0)) {
+  // Ақылы тариф: төленген мерзім өткен соң 3 күн жеңілдік, содан кейін кіру жабылады (деректер сақталады)
+  const paidOver = !['trial', 'unlimited'].includes(refs.tenant.plan) && refs.tenant.paid_until ? Date.now() - new Date(refs.tenant.paid_until).getTime() > 3 * 864e5 : false;
+  if (refs.tenant.status === 'blocked' || (trialLeft !== null && trialLeft <= 0) || paidOver) {
     return (
       <div className="flex min-h-screen items-center justify-center p-6 text-center">
         <div className="max-w-md">
           <div className="mb-3 text-4xl">⏳</div>
-          <div className="mb-2 text-xl font-semibold">{refs.tenant.status === 'blocked' ? 'Аккаунт приостановлен' : 'Пробный период закончился'}</div>
+          <div className="mb-2 text-xl font-semibold">{refs.tenant.status === 'blocked' ? 'Аккаунт приостановлен' : paidOver ? 'Оплаченный период закончился' : 'Пробный период закончился'}</div>
           <div className="text-amo-muted">
             Все данные компании «{refs.tenant.name}» сохранены. Чтобы продолжить работу, свяжитесь с нами для подключения тарифа.
           </div>

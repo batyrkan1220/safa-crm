@@ -1,5 +1,6 @@
 import { json, requireAdmin } from '@/lib/server/auth';
 import { tdb } from '@/lib/server/tenant';
+import { sbAdmin } from '@/lib/supabase/admin';
 
 /** Әкімші өз компаниясына жаңа қызметкер қосады (аккаунт тек осы компанияға байланады) */
 export async function POST(req: Request) {
@@ -12,6 +13,15 @@ export async function POST(req: Request) {
   const roleId = b.role_id ? ((await db.from('roles').select('id').eq('id', b.role_id).maybeSingle()).data?.id ?? null) : null;
   const groupId = b.group_id ? ((await db.from('user_groups').select('id').eq('id', b.group_id).maybeSingle()).data?.id ?? null) : null;
   const role = ['admin', 'rop', 'manager'].includes(b.role) ? b.role : 'manager';
+  // Тариф шегі: белсенді қызметкерлер саны (компанияның жеке шегі немесе тарифтікі)
+  const admin = sbAdmin();
+  const { data: t } = await admin.from('tenants').select('plan, max_users').eq('id', me.tenant_id).single();
+  const { data: plan } = t ? await admin.from('plans').select('max_users, name').eq('code', t.plan).maybeSingle() : { data: null };
+  const limit = t?.max_users ?? plan?.max_users ?? null;
+  if (limit && (b.is_active ?? true)) {
+    const { count } = await admin.from('profiles').select('id', { count: 'exact', head: true }).eq('tenant_id', me.tenant_id).eq('is_active', true);
+    if ((count ?? 0) >= limit) return json({ error: `Лимит тарифа${plan?.name ? ` «${plan.name}»` : ''}: ${limit} активных пользователей. Отключите неактивного сотрудника или смените тариф.` }, 400);
+  }
   const { data, error } = await db.auth.admin.createUser({
     email: String(b.email).trim().toLowerCase(),
     password: b.password,

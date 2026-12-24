@@ -18,7 +18,7 @@ export interface Refs {
   /** Менің нақты құқықтарым (my_rights RPC) */
   rights: MyRights | null;
   /** Компания (SaaS): slug — файл папкасы мен субдомен */
-  tenant: { id: number; slug: string; name: string; plan: string; trial_ends_at: string | null; status: string };
+  tenant: { id: number; slug: string; name: string; plan: string; trial_ends_at: string | null; paid_until?: string | null; status: string };
 }
 
 /** CRM ашылғанда: анықтамалықтар + мәзір + чат санауышы — бір сұраныспен (app_bootstrap), болмаса бөлек сұраныстармен */
@@ -61,7 +61,7 @@ export async function loadRefs(supabase: any, userId: string): Promise<Refs> {
       supabase.from('loss_reasons').select('*').order('sort'),
       supabase.from('account_settings').select('*').eq('id', 1).maybeSingle(),
       supabase.rpc('my_rights'),
-      supabase.from('tenants').select('id, slug, name, plan, trial_ends_at, status').maybeSingle(),
+      supabase.from('tenants').select('id, slug, name, plan, trial_ends_at, paid_until, status').maybeSingle(),
     ]);
   return buildRefs(userId, {
     profiles: profiles.data, groups: groups.data, roles: roles.data, pipelines: pipelines.data, stages: stages.data, fields: fields.data,
