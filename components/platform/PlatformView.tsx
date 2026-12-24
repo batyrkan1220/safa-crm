@@ -167,7 +167,7 @@ export function PlatformView() {
   return (
     <div className="min-h-screen">
       <TopBar>
-        <div className="page-title">Платформа uCRM</div>
+        <div className="page-title">Админ uCRM</div>
         <Tabs tabs={[['overview', 'Обзор'], ['tenants', `Компании${data ? ` (${data.tenants.length})` : ''}`], ['plans', 'Тарифы'], ['payments', 'Платежи']]} value={tab} onChange={setTab} />
         <div className="flex-1" />
         <Button variant="ghost" onClick={load} disabled={loading}>{loading ? 'Обновление…' : '↻ Обновить'}</Button>

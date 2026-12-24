@@ -22,7 +22,7 @@ const NAV = [
   { key: 'stats', href: '/stats', label: 'Аналитика', Icon: IconStats },
   { key: 'records', href: '/records', label: 'Записи', Icon: IconRecords },
   { key: 'settings', href: '/settings', label: 'Настройки', Icon: IconSettings },
-  { key: 'platform', href: '/platform', label: 'Платформа', Icon: IconPlatform },
+  { key: 'platform', href: '/admin', label: 'Админ', Icon: IconPlatform },
 ];
 
 export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox: number } }) {

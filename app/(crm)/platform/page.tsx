@@ -1,7 +1,6 @@
-import { PlatformView } from '@/components/platform/PlatformView';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Платформа' };
-
+/** Ескі адрес → /admin */
 export default function Page() {
-  return <PlatformView />;
+  redirect('/admin');
 }
