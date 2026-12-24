@@ -20,6 +20,7 @@ function SignupForm() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [stage, setStage] = useState('');
   const checkT = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Атаудан адрес ұсыну (қолмен өзгертпесе)
@@ -42,6 +43,7 @@ function SignupForm() {
     setError('');
     if (slugState.free === false) return setError(slugState.reason ?? 'Адрес недоступен');
     setLoading(true);
+    setStage('Создаём компанию…');
     const r = await fetch('/api/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -49,15 +51,27 @@ function SignupForm() {
     }).then((x) => x.json()).catch(() => ({ error: 'Нет соединения с сервером' }));
     if (r.error) {
       setLoading(false);
+      setStage('');
       return setError(r.error);
     }
+    setStage('Входим в аккаунт…');
     // Бірден кіру
     const { error: e2 } = await sb().auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (e2) {
       setLoading(false);
       return router.push('/login');
     }
-    if (ROOT && !window.location.hostname.startsWith(slug + '.')) window.location.href = `${window.location.protocol}//${slug}.${ROOT}/dashboard`;
+    if (ROOT && !window.location.hostname.startsWith(slug + '.')) {
+      // Жаңа адрестің SSL-і дайын болғанша күтеміз — қате беті шықпасын
+      const base = `${window.location.protocol}//${slug}.${ROOT}`;
+      setStage(`Готовим адрес ${slug}.${ROOT}…`);
+      for (let i = 0; i < 60; i++) {
+        const ok = await fetch(`${base}/api/tenant?slug=${slug}&t=${Date.now()}`, { mode: 'no-cors', cache: 'no-store' }).then(() => true).catch(() => false);
+        if (ok) break;
+        await new Promise((res) => setTimeout(res, 2000));
+      }
+      window.location.href = `${base}/dashboard`;
+    }
     else {
       router.push('/dashboard');
       router.refresh();
@@ -113,6 +127,7 @@ function SignupForm() {
         </span>
       </label>
 
+      {loading && stage.startsWith('Готовим') && <div className="mt-3 rounded-lg bg-amo-blue/[0.07] px-3.5 py-2.5 text-sm text-slate-600">Компания создана ✓ Подключаем защищённый адрес — обычно это занимает до 30 секунд.</div>}
       {error && <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{error}</div>}
 
       <button
@@ -120,7 +135,7 @@ function SignupForm() {
         className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-amo-blue py-3 text-[15px] font-semibold text-white shadow-lg shadow-amo-blue/25 transition hover:brightness-110 disabled:opacity-60"
       >
         {loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
-        Создать компанию
+        {loading && stage ? stage : 'Создать компанию'}
       </button>
       <div className="mt-6 text-center text-sm text-slate-500">
         Уже есть аккаунт? <a href="/login" className="text-amo-blue hover:underline">Войти</a>

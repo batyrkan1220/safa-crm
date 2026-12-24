@@ -45,6 +45,9 @@ export async function POST(req: Request) {
   const trialEnds = new Date(Date.now() + TRIAL_DAYS * 864e5).toISOString();
   const { data: tenant, error: tErr } = await admin.from('tenants').insert({ slug, name: company, plan: 'trial', trial_ends_at: trialEnds }).select('id').single();
   if (tErr || !tenant) return json({ error: tErr?.code === '23505' ? 'Этот адрес уже занят' : 'Не удалось создать компанию' }, 400);
+  // Субдоменнің SSL сертификатын бірден сұратамыз (күтпейміз) — қолданушы кіргенше дайын болады
+  const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
+  if (root) fetch(`https://${slug}.${root}/api/tenant?slug=${slug}`, { signal: AbortSignal.timeout(60000) }).catch(() => null);
   try {
     const { error: sErr } = await admin.rpc('seed_tenant', { p_tenant: tenant.id });
     if (sErr) throw new Error(sErr.message);
