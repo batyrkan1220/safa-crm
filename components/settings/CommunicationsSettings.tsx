@@ -35,6 +35,11 @@ const WZ_TRANSPORT: Record<string, string> = { whatsapp: 'WhatsApp', wapi: 'What
 
 export function CommunicationsSettings() {
   const refs = useRefs();
+  /** Воронка этаптары (бос болса — негізгі воронка); жабық этаптарсыз */
+  const stagesOf = (pid?: number | null) => {
+    const p = pid ?? refs.pipelines.find((x: any) => x.is_main)?.id ?? refs.pipelines[0]?.id;
+    return refs.stages.filter((st: any) => st.pipeline_id === p && st.kind === 'open');
+  };
   const { toast, toastNode } = useToast();
   const [tab, setTab] = useState('channels');
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -192,7 +197,15 @@ export function CommunicationsSettings() {
               /></Field>
             <Field label="Название"><Input value={ch.name ?? ''} onChange={(e) => setCh({ ...ch, name: e.target.value })} /></Field>
             <Field label="Воронка для новых сделок">
-              <Select value={ch.pipeline_id ?? ''} onChange={(e) => setCh({ ...ch, pipeline_id: e.target.value ? Number(e.target.value) : null })} placeholder="Основная" options={refs.pipelines.map((p) => [p.id, p.name])} />
+              <Select value={ch.pipeline_id ?? ''} onChange={(e) => setCh({ ...ch, pipeline_id: e.target.value ? Number(e.target.value) : null, config: { ...ch.config, stage_id: null } as any })} placeholder="Основная" options={refs.pipelines.map((p) => [p.id, p.name])} />
+            </Field>
+            <Field label="Этап для новых сделок">
+              <Select
+                value={(ch.config as any)?.stage_id ?? ''}
+                onChange={(e) => setCh({ ...ch, config: { ...ch.config, stage_id: e.target.value ? Number(e.target.value) : null } as any })}
+                placeholder="Первый этап воронки"
+                options={stagesOf(ch.pipeline_id).map((s) => [s.id, s.name])}
+              />
             </Field>
             {ch.kind === 'wazzup' && (
               <>
@@ -234,9 +247,18 @@ export function CommunicationsSettings() {
                               <div className="mb-1 text-xs text-amo-muted">Воронка для новых сделок</div>
                               <Select
                                 value={w.pipeline_id ?? ''}
-                                onChange={(e) => setW({ pipeline_id: e.target.value ? Number(e.target.value) : null })}
+                                onChange={(e) => setW({ pipeline_id: e.target.value ? Number(e.target.value) : null, stage_id: null })}
                                 placeholder="Как у канала"
                                 options={refs.pipelines.filter((p) => !p.is_archive).map((p) => [p.id, p.name])}
+                              />
+                            </div>
+                            <div className="sm:col-start-2">
+                              <div className="mb-1 text-xs text-amo-muted">Этап для новых сделок</div>
+                              <Select
+                                value={w.stage_id ?? ''}
+                                onChange={(e) => setW({ stage_id: e.target.value ? Number(e.target.value) : null })}
+                                placeholder="Первый этап воронки"
+                                options={stagesOf(w.pipeline_id ?? ch.pipeline_id).map((s) => [s.id, s.name])}
                               />
                             </div>
                           </div>
@@ -244,7 +266,7 @@ export function CommunicationsSettings() {
                       );
                     })}
                     <div className="text-xs text-amo-muted">
-                      Новый клиент, написавший на номер, становится сделкой в первом этапе выбранной воронки. Ответственный назначается по очереди
+                      Новый клиент, написавший на номер, становится сделкой в выбранном этапе (по умолчанию — в первом этапе воронки). Ответственный назначается по очереди
                       из выбранных менеджеров (сначала те, у кого «Работаю»). Если клиент уже есть в открытой сделке — сообщение попадает в неё,
                       ответственный не меняется.
                     </div>

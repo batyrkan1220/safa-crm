@@ -18,12 +18,21 @@ export interface InboundMessage {
   /** Клиенттің мессенджердегі фотосы */
   avatarUrl?: string | null;     // imBox-та көрсетілетін арна: "[WABA] 7700..."
   pipelineId?: number | null;   // нөмірге бекітілген воронка (Wazzup баптауы)
+  stageId?: number | null;      // нөмірге бекітілген этап (Wazzup баптауы)
   responsiblePool?: string[];   // осы нөмірдің жаңа клиенттерін кезекпен алатын менеджерлер
   rrKey?: string;               // кезек есептегішінің кілті
 }
 
-/** Бірінші ашық этап (немесе «Неразобранное») */
-async function entryStage(admin: Db, pipelineId: number | null) {
+/** Хабар үшін этап: нөмірдің этапы, болмаса (сол воронкада болса) арнаның этапы */
+const msgStage = (m: { stageId?: number | null; pipelineId?: number | null; channel: any }) =>
+  m.stageId ?? (!m.pipelineId || m.pipelineId === m.channel?.pipeline_id ? m.channel?.config?.stage_id ?? null : null);
+
+/** Бірінші ашық этап (немесе «Неразобранное»); баптауда этап таңдалса — сол этап */
+async function entryStage(admin: Db, pipelineId: number | null, stageId?: number | null) {
+  if (stageId) {
+    const { data: st } = await admin.from('stages').select('id,pipeline_id,kind').eq('id', stageId).maybeSingle();
+    if (st && (!pipelineId || st.pipeline_id === pipelineId) && st.kind !== 'won' && st.kind !== 'lost') return st.id as number;
+  }
   let pid = pipelineId;
   if (!pid) {
     const { data } = await admin.from('pipelines').select('id').eq('is_archive', false).order('is_main', { ascending: false }).order('sort').limit(1).single();
@@ -91,6 +100,8 @@ async function sourceIdByName(admin: Db, name: string, channelId?: number | null
 export async function findOrCreateLead(admin: Db, opts: {
   contactId: number;
   pipelineId: number | null;
+  /** Жаңа сделка түсетін этап (бос болса — воронканың бірінші этапы) */
+  stageId?: number | null;
   name: string;
   channelId?: number | null;
   sourceKind?: string;
@@ -132,7 +143,7 @@ export async function findOrCreateLead(admin: Db, opts: {
       }
     }
   }
-  const stageId = await entryStage(admin, opts.pipelineId);
+  const stageId = await entryStage(admin, opts.pipelineId, opts.stageId);
   const named = opts.sourceName ? await sourceIdByName(admin, opts.sourceName, opts.channelId) : null;
   const { data: src } = named ? { data: { id: named } } : opts.sourceKind ? await admin.from('lead_sources').select('id').eq('kind', opts.sourceKind).limit(1).maybeSingle() : { data: null };
   const responsible = opts.responsibleId ?? (opts.pickResp ? await opts.pickResp() : await pickResponsible(admin));
@@ -203,6 +214,7 @@ export async function handleInbound(m: InboundMessage) {
     const { lead } = await findOrCreateLead(admin, {
       contactId: contact.id,
       pipelineId: m.pipelineId ?? m.channel.pipeline_id,
+      stageId: msgStage(m),
       pickResp: m.responsiblePool?.length ? () => pickResponsible(admin, m.responsiblePool, m.rrKey) : undefined,
       name: `Заявка от (${m.userName || m.phone || m.chatId})`,
       channelId: m.channel.id,
@@ -226,7 +238,7 @@ export async function handleInbound(m: InboundMessage) {
     const { data: st } = lead ? await admin.from('stages').select('kind').eq('id', lead.stage_id).single() : { data: null };
     if (!lead || lead.deleted_at || st?.kind === 'won' || st?.kind === 'lost') {
       const { lead: nl } = await findOrCreateLead(admin, {
-        contactId: conv.contact_id, pipelineId: m.pipelineId ?? m.channel.pipeline_id, name: `Заявка от (${m.userName || m.chatId})`, channelId: m.channel.id, sourceKind: 'chat', sourceName: chatSourceName(String(m.channel.kind), m.messengerKey, m.channelLabel) || m.channel.name, unsortedCategory: 'chat',
+        contactId: conv.contact_id, pipelineId: m.pipelineId ?? m.channel.pipeline_id, stageId: msgStage(m), name: `Заявка от (${m.userName || m.chatId})`, channelId: m.channel.id, sourceKind: 'chat', sourceName: chatSourceName(String(m.channel.kind), m.messengerKey, m.channelLabel) || m.channel.name, unsortedCategory: 'chat',
         pickResp: m.responsiblePool?.length ? () => pickResponsible(admin, m.responsiblePool, m.rrKey) : undefined,
       });
       if (nl) await admin.from('conversations').update({ lead_id: nl.id }).eq('id', conv.id);

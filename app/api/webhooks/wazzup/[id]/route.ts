@@ -89,6 +89,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       channelLabel: label,
       avatarUrl: m.contact?.avatarUri || null,
       pipelineId: wz?.pipeline_id ?? null,
+      stageId: wz?.stage_id ?? null,
       responsiblePool: wz?.responsible_ids ?? [],
       rrKey: `rr_wz_${m.channelId}`,
     });

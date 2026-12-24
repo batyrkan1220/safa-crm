@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     const prev: any[] = ch.config.wz_channels ?? [];
     const list = (await wzChannels(ch.config.api_key)).map((c: any) => {
       const p = prev.find((x) => x.channelId === c.channelId);
-      return { ...c, responsible_ids: p?.responsible_ids ?? [], pipeline_id: p?.pipeline_id ?? null };
+      return { ...c, responsible_ids: p?.responsible_ids ?? [], pipeline_id: p?.pipeline_id ?? null, stage_id: p?.stage_id ?? null };
     });
     const secret = ch.config.secret ?? randomBytes(16).toString('hex');
     const base = process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
