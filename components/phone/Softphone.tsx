@@ -169,7 +169,7 @@ export function Softphone() {
       u.on('newRTCSession', (e: any) => {
         const s = e.session;
         if (e.originator === 'remote') {
-          if (sess.current) { s.terminate({ status_code: 486 }); return; } // бос емес
+          if (sess.current || dndRef.current) { s.terminate({ status_code: 486 }); return; } // бос емес / «Не беспокоить»
           const phone = s.remote_identity?.uri?.user ?? s.remote_identity?.display_name ?? '';
           attach(s, { dir: 'in', phone, state: 'ringing' });
           ring.start();
@@ -259,6 +259,77 @@ export function Softphone() {
     return () => clearInterval(t);
   }, [call?.state]);
 
+  // ── uCall виджеті: қойындылар, тарих, контакттар, «Не беспокоить», қоңырау қорытындысы ──
+  const [tab, setTab] = useState<'pad' | 'history' | 'contacts'>('pad');
+  const [dnd, setDnd] = useState(false);
+  const dndRef = useRef(false);
+  useEffect(() => { try { const v = localStorage.getItem('ucall-dnd') === '1'; setDnd(v); dndRef.current = v; } catch { /* */ } }, []);
+  const toggleDnd = () => setDnd((v) => { const n = !v; dndRef.current = n; try { localStorage.setItem('ucall-dnd', n ? '1' : '0'); } catch { /* */ } return n; });
+  const [history, setHistory] = useState<any[] | null>(null);
+  const [cq, setCq] = useState('');
+  const [cres, setCres] = useState<any[]>([]);
+  const [match, setMatch] = useState<Who | null>(null);
+  const [wrap, setWrap] = useState<{ phone: string; leadId?: number | null; contactId?: number | null; name?: string | null; dur: number; dir: 'in' | 'out' } | null>(null);
+  const [wrapText, setWrapText] = useState('');
+
+  // Тарих: менің соңғы қоңырауларым
+  useEffect(() => {
+    if (!open || tab !== 'history') return;
+    let stop = false;
+    (async () => {
+      const { data: u } = await sb().auth.getUser();
+      const q = sb().from('calls').select('id, direction, phone, duration_sec, status, created_at, lead_id, contact_id, contacts(name)').order('created_at', { ascending: false }).limit(40);
+      const { data } = await (u.user ? q.eq('user_id', u.user.id) : q);
+      if (!stop) setHistory(data ?? []);
+    })();
+    return () => { stop = true; };
+  }, [open, tab, call?.state]);
+
+  // Контакт іздеу
+  useEffect(() => {
+    if (tab !== 'contacts') return;
+    const q = cq.trim();
+    if (q.length < 2) { setCres([]); return; }
+    const t = setTimeout(async () => {
+      const digits = q.replace(/\D/g, '');
+      let req = sb().from('contacts').select('id, name, phones').is('deleted_at', null).limit(20);
+      req = digits.length >= 10 ? req.contains('phones', [normalizePhone(digits)]) : req.ilike('name', `%${q}%`);
+      const { data } = await req;
+      setCres((data ?? []).filter((c: any) => (c.phones ?? []).length));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [cq, tab]);
+
+  // Терілген нөмір — CRM-де бар ма
+  useEffect(() => {
+    const d = num.replace(/\D/g, '');
+    if (d.length < 10) { setMatch(null); return; }
+    const t = setTimeout(() => lookup(d).then((w) => setMatch(w.contactId ? w : null)), 350);
+    return () => clearTimeout(t);
+  }, [num]);
+
+  // Сөйлесу аяқталса — қорытынды жазу ұсынылады
+  const lastTalk = useRef<Call | null>(null);
+  useEffect(() => {
+    if (call?.state === 'talk') lastTalk.current = call;
+    if (call?.state === 'ended' && lastTalk.current?.startedAt) {
+      const c = lastTalk.current;
+      lastTalk.current = null;
+      setWrap({ phone: c.phone, leadId: call.who?.leadId ?? c.who?.leadId, contactId: call.who?.contactId ?? c.who?.contactId, name: call.who?.contactName ?? c.who?.contactName, dur: Math.floor((Date.now() - c.startedAt!) / 1000), dir: c.dir });
+      setWrapText('');
+    }
+  }, [call]);
+
+  async function saveWrap() {
+    if (!wrap || !wrapText.trim()) { setWrap(null); return; }
+    const entity = wrap.leadId ? 'lead' : wrap.contactId ? 'contact' : null;
+    if (entity) {
+      const { data: u } = await sb().auth.getUser();
+      await sb().from('notes').insert({ entity, entity_id: wrap.leadId ?? wrap.contactId, body: `📞 ${wrap.dir === 'in' ? 'Входящий' : 'Исходящий'} звонок (${fmtDur(wrap.dur)}): ${wrapText.trim()}`, created_by: u.user?.id ?? null, params: {} });
+    }
+    setWrap(null);
+  }
+
   if (binotel) {
     if (!bCall) return null;
     return (
@@ -284,101 +355,219 @@ export function Softphone() {
   const mute = () => { if (!s) return; if (call?.muted) s.unmute({ audio: true }); else s.mute({ audio: true }); setCall((x) => (x ? { ...x, muted: !x.muted } : x)); };
   const hold = () => { if (!s) return; if (call?.held) s.unhold(); else s.hold(); setCall((x) => (x ? { ...x, held: !x.held } : x)); };
   const dtmf = (k: string) => { try { s?.sendDTMF(k); } catch { /* */ } };
-  const transfer = () => { const t = xfer.replace(/\D/g, ''); if (s && t) { s.refer(`sip:${t}@${window.location.hostname}`); setXfer(''); } };
+  const transfer = () => { const t = xfer.replace(/\D/g, ''); if (s && t) { s.refer(`sip:${t}@${window.location.hostname}`); setXfer(''); setPad(false); } };
 
-  const dot = reg === 'ok' ? 'bg-emerald-500' : reg === 'fail' ? 'bg-red-500' : 'bg-amber-400';
-  const regText = reg === 'ok' ? `Телефон готов · вн. ${ext}` : reg === 'fail' ? 'Ошибка подключения телефона' : 'Подключение телефона…';
-  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+  const online = reg === 'ok' && !dnd;
+  const dot = reg !== 'ok' ? (reg === 'fail' ? 'bg-red-500' : 'bg-amber-400') : dnd ? 'bg-slate-400' : 'bg-emerald-500';
+  const regText = reg === 'ok' ? (dnd ? 'Не беспокоить' : 'На линии') : reg === 'fail' ? 'Нет подключения' : 'Подключение…';
+  const keys: [string, string][] = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']];
   const who = call?.who;
   const dur = call?.state === 'talk' && call.startedAt ? fmtDur(Math.floor((Date.now() - call.startedAt) / 1000)) : '';
+  const title = who?.contactName || phoneFmt(normalizePhone(call?.phone ?? '')) || call?.phone || '';
+  const initialsOf = (t: string) => (t.replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '#');
+  const ringing = call?.state === 'ringing' && call.dir === 'in';
+
+  const Round = ({ on, label, onClick, children, danger }: { on?: boolean; label: string; onClick: () => void; children: React.ReactNode; danger?: boolean }) => (
+    <button onClick={onClick} className="flex flex-col items-center gap-1 text-[11px] text-amo-muted">
+      <span className={clsx('flex h-12 w-12 items-center justify-center rounded-full transition', danger ? 'bg-red-500 text-white hover:bg-red-600' : on ? 'bg-amo-blue text-white' : 'bg-amo-text/[0.07] text-amo-text hover:bg-amo-text/[0.12]')}>{children}</span>
+      {label}
+    </button>
+  );
 
   return (
     <>
       <audio ref={audio} autoPlay hidden />
-      {/* Кнопка-телефон */}
+      {/* Қалқымалы батырма */}
       <button
         onClick={() => setOpen((o) => !o)}
-        title={regText}
-        className={clsx('fixed bottom-4 left-[78px] z-[70] flex h-11 w-11 items-center justify-center rounded-full text-white shadow-lg transition',
-          call?.state === 'ringing' ? 'animate-bounce bg-emerald-500' : call ? 'bg-emerald-600' : 'bg-[var(--amo-accent,#1d6bf3)] hover:brightness-110')}
+        title={`uCall · ${regText} · вн. ${ext}`}
+        className={clsx('fixed bottom-4 left-[78px] z-[70] flex h-12 w-12 items-center justify-center rounded-full text-white shadow-[0_8px_24px_-6px_rgba(37,99,235,0.55)] transition hover:scale-105',
+          ringing ? 'animate-bounce bg-emerald-500 shadow-emerald-500/50' : call ? 'bg-emerald-600' : 'bg-gradient-to-br from-[#3b82f6] to-[#1d4ed8]')}
       >
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>
-        <span className={clsx('absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-white', dot)} />
+        {ringing && <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/60" />}
+        <svg viewBox="0 0 24 24" className="relative h-[22px] w-[22px]" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>
+        <span className={clsx('absolute right-0 top-0 h-3.5 w-3.5 rounded-full border-2 border-white', dot)} />
+        {call?.state === 'talk' && <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600 px-1.5 text-[10px] font-semibold tabular-nums shadow">{dur}</span>}
       </button>
 
       {open && (
-        <div className="fixed bottom-[68px] left-[78px] z-[70] w-[290px] rounded-xl border border-[var(--amo-border,#e5e7eb)] bg-[var(--amo-card,#fff)] p-3 text-sm shadow-2xl">
-          <div className="mb-2 flex items-center justify-between text-xs text-amo-muted">
-            <span className="flex items-center gap-1.5"><span className={clsx('h-2 w-2 rounded-full', dot)} />{regText}</span>
-            <button onClick={() => setOpen(false)} className="px-1 text-base leading-none hover:text-amo-text">×</button>
+        <div className="modal-pop fixed bottom-[76px] left-[78px] z-[70] flex max-h-[calc(100vh-96px)] w-[340px] flex-col overflow-hidden rounded-2xl border border-amo-border bg-amo-panel text-sm text-amo-text shadow-[0_24px_60px_-12px_rgba(15,23,42,0.45)]">
+          {/* Шапка */}
+          <div className="flex items-center gap-2 bg-gradient-to-r from-[#1d4ed8] to-[#3b82f6] px-4 py-3 text-white">
+            <span className="font-bold tracking-tight">uCall</span>
+            <span className="text-xs text-white/70">вн. {ext}</span>
+            <div className="flex-1" />
+            <button onClick={toggleDnd} disabled={reg !== 'ok'} title="Переключить статус" className="flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11.5px] font-medium hover:bg-white/25 disabled:opacity-60">
+              <span className={clsx('h-2 w-2 rounded-full', dot)} />{regText}
+            </button>
+            <button onClick={() => setOpen(false)} className="ml-1 text-xl leading-none text-white/80 hover:text-white">×</button>
           </div>
 
           {call ? (
-            <div className="space-y-3">
-              <div className="text-center">
-                <div className="text-xs text-amo-muted">
-                  {call.state === 'ringing' ? 'Входящий звонок' : call.state === 'calling' ? 'Вызов…' : call.state === 'talk' ? (call.held ? 'На удержании' : `Разговор ${dur}`) : call.reason ? `⚠ ${call.reason}` : 'Звонок завершён'}
-                </div>
-                <div className="mt-1 text-lg font-semibold">{phoneFmt(normalizePhone(call.phone)) || call.phone}</div>
-                {who?.contactName && (
-                  <Link href={`/contacts/${who.contactId}`} className="link block truncate">{who.contactName}</Link>
+            /* ── Қоңырау экраны ── */
+            <div className="flex flex-col items-center px-5 pb-5 pt-6 text-center">
+              <div className={clsx('relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-amo-blue text-2xl font-bold text-white', (ringing || call.state === 'calling') && 'ring-4 ring-amo-blue/20')}>
+                {(ringing || call.state === 'calling') && <span className="absolute inset-0 animate-ping rounded-full bg-amo-blue/25" />}
+                <span className="relative">{initialsOf(title)}</span>
+              </div>
+              <div className="mt-3 max-w-full truncate text-lg font-semibold">{title}</div>
+              {who?.contactName && <div className="text-xs tabular-nums text-amo-muted">{phoneFmt(normalizePhone(call.phone)) || call.phone}</div>}
+              <div className={clsx('mt-1.5 text-[13px]', call.reason ? 'font-medium text-red-500' : 'text-amo-muted')}>
+                {ringing ? 'Входящий звонок' : call.state === 'calling' ? 'Вызов…' : call.state === 'talk' ? (call.held ? 'На удержании' : <span className="font-semibold tabular-nums text-emerald-600">{dur}</span>) : call.reason ? `⚠ ${call.reason}` : 'Звонок завершён'}
+              </div>
+              <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                {who?.leadId && <Link href={`/leads/${who.leadId}`} className="rounded-full bg-amo-blue/10 px-3 py-1 text-xs font-medium text-amo-link hover:bg-amo-blue/15">💼 {who.leadName || `Сделка #${who.leadId}`}</Link>}
+                {who?.contactId && <Link href={`/contacts/${who.contactId}`} className="rounded-full bg-amo-text/[0.06] px-3 py-1 text-xs font-medium hover:bg-amo-text/[0.1]">👤 Контакт</Link>}
+                {who && !who.contactId && call.state !== 'ended' && (
+                  <Link href={`/leads/add?phone=${encodeURIComponent(normalizePhone(call.phone) || call.phone)}`} className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-500/15">+ Создать сделку</Link>
                 )}
-                {who?.leadId && (
-                  <Link href={`/leads/${who.leadId}`} className="link block truncate text-xs">Сделка: {who.leadName || `#${who.leadId}`}</Link>
-                )}
-                {call.dir === 'in' && who && !who.contactId && call.state !== 'ended' && <div className="text-xs text-amo-muted">Новый номер — не найден в CRM</div>}
               </div>
 
-              {call.state === 'ringing' && call.dir === 'in' && (
-                <div className="flex justify-center gap-4">
-                  <button onClick={answer} className="rounded-full bg-emerald-500 px-5 py-2 font-medium text-white hover:brightness-110">Ответить</button>
-                  <button onClick={hangup} className="rounded-full bg-red-500 px-5 py-2 font-medium text-white hover:brightness-110">Отклонить</button>
+              {ringing ? (
+                <div className="mt-6 flex gap-10">
+                  <Round label="Отклонить" onClick={hangup} danger><svg viewBox="0 0 24 24" className="h-6 w-6 rotate-[135deg]" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg></Round>
+                  <button onClick={answer} className="flex flex-col items-center gap-1 text-[11px] text-amo-muted">
+                    <span className="flex h-12 w-12 animate-pulse items-center justify-center rounded-full bg-emerald-500 text-white hover:bg-emerald-600"><svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg></span>
+                    Принять
+                  </button>
                 </div>
-              )}
-
-              {(call.state === 'talk' || call.state === 'calling' || (call.state === 'ringing' && call.dir === 'out')) && (
+              ) : call.state !== 'ended' ? (
                 <>
                   {call.state === 'talk' && (
-                    <div className="grid grid-cols-3 gap-2 text-xs">
-                      <button onClick={mute} className={clsx('rounded-lg border py-2', call.muted && 'bg-amber-500/20')}>{call.muted ? 'Вкл. микрофон' : 'Микрофон'}</button>
-                      <button onClick={hold} className={clsx('rounded-lg border py-2', call.held && 'bg-amber-500/20')}>{call.held ? 'Снять' : 'Удержание'}</button>
-                      <button onClick={() => setPad((p) => !p)} className={clsx('rounded-lg border py-2', pad && 'bg-black/5')}>Клавиши</button>
+                    <div className="mt-5 grid grid-cols-4 gap-2">
+                      <Round label={call.muted ? 'Вкл. мик.' : 'Микрофон'} on={call.muted} onClick={mute}>
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />{call.muted && <path d="M4 4l16 16" />}</svg>
+                      </Round>
+                      <Round label={call.held ? 'Снять' : 'Пауза'} on={call.held} onClick={hold}>
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+                      </Round>
+                      <Round label="Клавиши" on={pad} onClick={() => setPad((p) => !p)}>
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">{[5, 12, 19].flatMap((y) => [5, 12, 19].map((x) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.8" />))}</svg>
+                      </Round>
+                      <Round label="Перевод" on={!!xfer} onClick={() => setXfer((v) => (v ? '' : ' '))}>
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h13l-3-3M20 17H7l3 3" /></svg>
+                      </Round>
                     </div>
                   )}
                   {pad && call.state === 'talk' && (
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {keys.map((k) => <button key={k} onClick={() => dtmf(k)} className="rounded-lg border py-1.5 font-medium hover:bg-black/5">{k}</button>)}
+                    <div className="mt-4 grid w-full grid-cols-3 gap-1.5">
+                      {keys.map(([k]) => <button key={k} onClick={() => dtmf(k)} className="rounded-xl bg-amo-text/[0.05] py-2 text-base font-medium hover:bg-amo-text/[0.1]">{k}</button>)}
                     </div>
                   )}
-                  {call.state === 'talk' && (
-                    <div className="flex gap-1.5">
-                      <input value={xfer} onChange={(e) => setXfer(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && transfer()} placeholder="Перевести на вн. номер" className="min-w-0 flex-1 rounded-lg border bg-transparent px-2 py-1.5 text-xs" />
-                      <button onClick={transfer} disabled={!xfer} className="rounded-lg border px-2 text-xs disabled:opacity-40">Перевести</button>
+                  {xfer && call.state === 'talk' && (
+                    <div className="mt-4 flex w-full gap-1.5">
+                      <input autoFocus value={xfer.trim()} onChange={(e) => setXfer(e.target.value || ' ')} onKeyDown={(e) => e.key === 'Enter' && transfer()} placeholder="Вн. номер коллеги" className="min-w-0 flex-1 rounded-lg border border-amo-border bg-transparent px-3 py-2 text-sm" />
+                      <button onClick={transfer} disabled={!xfer.trim()} className="rounded-lg bg-amo-blue px-3 text-xs font-semibold text-white disabled:opacity-40">Перевести</button>
                     </div>
                   )}
-                  <button onClick={hangup} className="w-full rounded-full bg-red-500 py-2 font-medium text-white hover:brightness-110">Завершить</button>
+                  <button onClick={hangup} title="Завершить" className="mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/30 transition hover:bg-red-600">
+                    <svg viewBox="0 0 24 24" className="h-6 w-6 rotate-[135deg]" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>
+                  </button>
                 </>
-              )}
+              ) : null}
+            </div>
+          ) : wrap ? (
+            /* ── Қоңырау қорытындысы ── */
+            <div className="space-y-3 p-4">
+              <div className="text-[13px] text-amo-muted">Звонок завершён · {fmtDur(wrap.dur)}</div>
+              <div className="font-semibold">{wrap.name || phoneFmt(normalizePhone(wrap.phone)) || wrap.phone}</div>
+              <textarea autoFocus rows={3} value={wrapText} onChange={(e) => setWrapText(e.target.value)} placeholder={wrap.leadId || wrap.contactId ? 'Итог звонка — сохранится примечанием в сделке' : 'Номер не найден в CRM — заметка не сохранится'} className="w-full rounded-xl border border-amo-border bg-transparent px-3 py-2 text-sm outline-none focus:border-amo-blue" />
+              <div className="flex gap-2">
+                <button onClick={saveWrap} disabled={!wrapText.trim() || !(wrap.leadId || wrap.contactId)} className="flex-1 rounded-xl bg-amo-blue py-2 text-sm font-semibold text-white disabled:opacity-40">Сохранить итог</button>
+                <button onClick={() => setWrap(null)} className="rounded-xl px-3 text-sm text-amo-muted hover:bg-amo-text/[0.06]">Пропустить</button>
+              </div>
+              {!wrap.contactId && <Link href={`/leads/add?phone=${encodeURIComponent(normalizePhone(wrap.phone) || wrap.phone)}`} onClick={() => setWrap(null)} className="block text-center text-xs font-medium text-amo-link hover:underline">+ Создать сделку по этому номеру</Link>}
             </div>
           ) : (
-            <div className="space-y-2">
-              <input
-                value={num}
-                onChange={(e) => setNum(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && num) dial({ phone: num }); }}
-                placeholder="Номер или вн. номер"
-                className="w-full rounded-lg border bg-transparent px-3 py-2 text-base"
-                autoFocus
-              />
-              <div className="grid grid-cols-3 gap-1.5">
-                {keys.map((k) => <button key={k} onClick={() => setNum((n) => n + k)} className="rounded-lg border py-2 font-medium hover:bg-black/5">{k}</button>)}
+            <>
+              {/* Қойындылар */}
+              <div className="flex border-b border-amo-border px-2">
+                {([['pad', 'Набор'], ['history', 'История'], ['contacts', 'Контакты']] as const).map(([k, l]) => (
+                  <button key={k} onClick={() => setTab(k)} className={clsx('flex-1 border-b-2 py-2.5 text-[13px] font-semibold transition', tab === k ? 'border-amo-blue text-amo-text' : 'border-transparent text-amo-muted hover:text-amo-text')}>{l}</button>
+                ))}
               </div>
-              <div className="flex gap-2">
-                <button onClick={() => setNum((n) => n.slice(0, -1))} className="rounded-lg border px-3 text-xs">⌫</button>
-                <button onClick={() => num && dial({ phone: num })} disabled={!num || reg !== 'ok'} className="flex-1 rounded-full bg-emerald-500 py-2 font-medium text-white disabled:opacity-40">Позвонить</button>
-              </div>
-              {reg === 'fail' && <p className="text-xs text-red-500">Телефон не подключился. Проверьте настройки телефонии у администратора.</p>}
-            </div>
+
+              {tab === 'pad' && (
+                <div className="p-4">
+                  <div className="flex items-center gap-1">
+                    <input
+                      value={num}
+                      onChange={(e) => setNum(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && num && online) dial({ phone: num }); }}
+                      placeholder="Введите номер"
+                      className="min-w-0 flex-1 bg-transparent py-1 text-center text-[24px] font-light tabular-nums tracking-wide outline-none placeholder:text-[17px] placeholder:text-amo-muted/60"
+                      autoFocus
+                    />
+                    {num && <button onClick={() => setNum((n) => n.slice(0, -1))} title="Стереть" className="rounded-lg px-2 py-1 text-lg text-amo-muted hover:bg-amo-text/[0.06]">⌫</button>}
+                  </div>
+                  <div className="h-5 text-center text-xs">
+                    {match?.contactName && <span className="font-medium text-amo-link">👤 {match.contactName}{match.leadName ? ` · ${match.leadName}` : ''}</span>}
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-2.5 px-3">
+                    {keys.map(([k, sub]) => (
+                      <button key={k} onClick={() => setNum((n) => n + k)} className="flex h-14 flex-col items-center justify-center rounded-full bg-amo-text/[0.045] transition hover:bg-amo-text/[0.09] active:scale-95">
+                        <span className="text-[22px] font-normal leading-none">{k}</span>
+                        <span className="mt-0.5 h-3 text-[9px] font-semibold tracking-widest text-amo-muted">{sub}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-4 flex justify-center">
+                    <button onClick={() => num && dial({ phone: num })} disabled={!num || !online} title={dnd ? 'Включён режим «Не беспокоить»' : 'Позвонить'} className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600 disabled:opacity-40 disabled:shadow-none">
+                      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>
+                    </button>
+                  </div>
+                  {reg === 'fail' && <p className="mt-3 text-center text-xs text-red-500">Телефон не подключился. Проверьте настройки телефонии.</p>}
+                  {dnd && reg === 'ok' && <p className="mt-3 text-center text-xs text-amo-muted">Режим «Не беспокоить»: входящие отклоняются</p>}
+                </div>
+              )}
+
+              {tab === 'history' && (
+                <div className="max-h-[420px] min-h-[200px] overflow-y-auto">
+                  {history === null ? <div className="p-6 text-center text-xs text-amo-muted">Загрузка…</div> : history.length === 0 ? <div className="p-6 text-center text-xs text-amo-muted">Звонков пока нет</div> : history.map((h) => {
+                    const missed = h.status !== 'answered';
+                    const name = h.contacts?.name;
+                    return (
+                      <div key={h.id} className="group flex items-center gap-3 border-b border-amo-border/60 px-4 py-2.5 hover:bg-amo-text/[0.03]">
+                        <span className={clsx('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm', missed ? 'bg-red-500/10 text-red-500' : h.direction === 'in' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amo-blue/10 text-amo-blue')} title={missed ? 'Пропущенный' : h.direction === 'in' ? 'Входящий' : 'Исходящий'}>
+                          {h.direction === 'in' ? '↙' : '↗'}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className={clsx('truncate font-medium', missed && 'text-red-600')}>{name || phoneFmt(h.phone) || h.phone}</div>
+                          <div className="truncate text-[11.5px] text-amo-muted">
+                            {name ? `${phoneFmt(h.phone) || h.phone} · ` : ''}{new Date(h.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{h.duration_sec ? ` · ${fmtDur(h.duration_sec)}` : missed ? ' · не отвечен' : ''}
+                          </div>
+                        </div>
+                        {h.lead_id && <Link href={`/leads/${h.lead_id}`} title="Открыть сделку" className="rounded-lg px-1.5 py-1 text-sm opacity-0 hover:bg-amo-text/[0.06] group-hover:opacity-100">💼</Link>}
+                        <button onClick={() => dial({ phone: h.phone, contactId: h.contact_id, leadId: h.lead_id, name })} disabled={!online} title="Перезвонить" className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white disabled:opacity-40">
+                          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {tab === 'contacts' && (
+                <div className="min-h-[200px]">
+                  <div className="p-3"><input autoFocus value={cq} onChange={(e) => setCq(e.target.value)} placeholder="Имя или номер (от 10 цифр)" className="w-full rounded-xl border border-amo-border bg-transparent px-3 py-2 text-sm outline-none focus:border-amo-blue" /></div>
+                  <div className="max-h-[360px] overflow-y-auto">
+                    {cq.trim().length >= 2 && cres.length === 0 && <div className="p-4 text-center text-xs text-amo-muted">Ничего не найдено</div>}
+                    {cres.map((c) => (
+                      <div key={c.id} className="flex items-center gap-3 border-b border-amo-border/60 px-4 py-2 hover:bg-amo-text/[0.03]">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amo-blue/10 text-xs font-semibold text-amo-blue">{initialsOf(c.name || '#')}</span>
+                        <div className="min-w-0 flex-1">
+                          <Link href={`/contacts/${c.id}`} className="block truncate font-medium hover:text-amo-link">{c.name}</Link>
+                          <div className="truncate text-[11.5px] text-amo-muted">{(c.phones ?? []).map((p: string) => phoneFmt(p) || p).join(', ')}</div>
+                        </div>
+                        <button onClick={() => dial({ phone: c.phones[0], contactId: c.id, name: c.name })} disabled={!online} title="Позвонить" className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white disabled:opacity-40">
+                          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

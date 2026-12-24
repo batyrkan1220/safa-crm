@@ -13,18 +13,18 @@ import { IconBack } from '../icons';
 interface ContactDraft { name: string; phone: string; email: string; position: string }
 
 /** amoCRM-дегідей «Новая сделка» карточкасы: сол жақта өрістер, контакт, компания; төменде Сохранить/Отмена */
-export function NewLeadCard({ pipelineId }: { pipelineId: number }) {
+export function NewLeadCard({ pipelineId, initPhone, initName }: { pipelineId: number; initPhone?: string; initName?: string }) {
   const refs = useRefs();
   const router = useRouter();
   const stages = refs.stagesOf(pipelineId).filter((s) => s.kind === 'open');
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initName ?? (initPhone ? `Звонок ${initPhone}` : ''));
   const [stageId, setStageId] = useState<number>(stages[0]?.id ?? 0);
   const [pipe, setPipe] = useState(pipelineId);
   const [resp, setResp] = useState(refs.me.id);
   const [price, setPrice] = useState<number | null>(null);
   const [custom, setCustom] = useState<Record<string, unknown>>({});
   const [tags, setTags] = useState('');
-  const [contacts, setContacts] = useState<ContactDraft[]>([{ name: '', phone: '', email: '', position: '' }]);
+  const [contacts, setContacts] = useState<ContactDraft[]>([{ name: '', phone: initPhone ?? '', email: '', position: '' }]);
   const [company, setCompany] = useState({ name: '', phone: '', email: '', web: '', address: '' });
   const [tab, setTab] = useState('main');
   const [stageOpen, setStageOpen] = useState(false);
