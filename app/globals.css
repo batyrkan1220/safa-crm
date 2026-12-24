@@ -102,3 +102,24 @@ html.theme-dark .stage-chip input[type=checkbox] { accent-color: #1e293b; }
 
 /* Экраннан тыс карточкалар салынбайды — жүздеген сделкада да тақта жеңіл жылжиды */
 .lead-card { content-visibility: auto; contain-intrinsic-size: auto 150px; }
+
+/* ── Рабочий стол: CRM тақырыбына бағынады (ашық / қараңғы) ───────────── */
+.dash-bg { background: radial-gradient(900px 480px at 12% -8%, rgb(37 120 245 / 0.10), transparent 60%), radial-gradient(800px 500px at 100% 0%, rgb(96 172 255 / 0.10), transparent 55%), linear-gradient(180deg, #f5f7fb 0%, #eef2f8 100%); background-attachment: fixed; }
+html.theme-dark .dash-bg { background: radial-gradient(900px 480px at 15% -5%, rgba(96,172,255,.24), transparent 60%), radial-gradient(800px 500px at 100% 0%, rgba(37,132,255,.18), transparent 55%), linear-gradient(180deg,#0d1c2b 0%,#091522 100%); background-attachment: fixed; }
+.dash-tile { background: rgb(var(--amo-panel) / 0.92); color: rgb(var(--amo-text)); border: 1px solid rgb(var(--amo-border)); box-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -16px rgb(16 24 40 / 0.18); }
+a.dash-tile:hover { border-color: rgb(var(--amo-blue) / 0.45); transform: translateY(-2px); box-shadow: 0 2px 4px rgb(16 24 40 / 0.05), 0 16px 32px -18px rgb(16 24 40 / 0.28); }
+html.theme-dark .dash-tile { background: rgb(21 42 62 / 0.9); border-color: rgb(255 255 255 / 0.06); box-shadow: 0 8px 24px -12px rgba(0,0,0,.6); }
+html.theme-dark a.dash-tile:hover { border-color: rgb(96 172 255 / 0.5); }
+.dash-num { color: rgb(var(--amo-blue)); }
+.dash-good { color: #16a34a; } .dash-warn { color: #d97706; } .dash-bad { color: #dc2626; }
+html.theme-dark .dash-num, .dash-on-dark .dash-num { color: #60acff; }
+html.theme-dark .dash-good, .dash-on-dark .dash-good { color: #5fd38d; }
+html.theme-dark .dash-warn, .dash-on-dark .dash-warn { color: #fcd34d; }
+html.theme-dark .dash-bad, .dash-on-dark .dash-bad { color: #fca5a5; }
+.dash-sep { border-color: color-mix(in srgb, currentColor 10%, transparent); }
+.dash-track { background: color-mix(in srgb, currentColor 10%, transparent); }
+
+/* ── Жалпы жеңіл жетілдірулер ─────────────────────────────────────────── */
+.lead-card { border-radius: 10px; }
+.page-title { letter-spacing: -0.015em; }
+button:focus-visible, a:focus-visible { outline: 2px solid rgb(var(--amo-blue) / 0.55); outline-offset: 2px; }
