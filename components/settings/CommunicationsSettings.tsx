@@ -238,6 +238,7 @@ export function CommunicationsSettings() {
                               <div className="mb-1 text-xs text-amo-muted">Ответственные за новых клиентов (по очереди)</div>
                               <MultiSelect
                                 placeholder="Все менеджеры по очереди"
+                                closeOnSelect
                                 options={refs.profiles.filter((p) => p.is_active).map((p) => [p.id, p.full_name] as [string, string])}
                                 value={(w.responsible_ids ?? []) as string[]}
                                 onChange={(v) => setW({ responsible_ids: v })}

@@ -12,12 +12,15 @@ export function MultiSelect<T extends string | number>({
   onChange,
   placeholder,
   colors,
+  closeOnSelect,
 }: {
   options: [T, string][];
   value: T[];
   onChange: (v: T[]) => void;
   placeholder: string;
   colors?: Record<string, string>;
+  /** Мән таңдалған соң тізім жабылады (баптауларда ыңғайлы) */
+  closeOnSelect?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -41,7 +44,10 @@ export function MultiSelect<T extends string | number>({
     .filter(([, l]) => !ql || l.toLowerCase().includes(ql))
     .sort((a, b) => (ql ? 0 : Number(sel.has(b[0])) - Number(sel.has(a[0]))));
   const allShown = shown.length > 0 && shown.every(([v]) => sel.has(v));
-  const toggle = (v: T) => onChange(sel.has(v) ? value.filter((x) => x !== v) : [...value, v]);
+  const toggle = (v: T) => {
+    onChange(sel.has(v) ? value.filter((x) => x !== v) : [...value, v]);
+    if (closeOnSelect) setOpen(false);
+  };
   const toggleShown = () => {
     const ids = shown.map(([v]) => v);
     onChange(allShown ? value.filter((x) => !ids.includes(x)) : Array.from(new Set([...value, ...ids])));
@@ -102,7 +108,7 @@ export function MultiSelect<T extends string | number>({
                 <span className="min-w-0 flex-1 truncate">{l}</span>
                 <button
                   type="button"
-                  onClick={(e) => { e.preventDefault(); onChange([v]); }}
+                  onClick={(e) => { e.preventDefault(); onChange([v]); if (closeOnSelect) setOpen(false); }}
                   className="hidden shrink-0 text-[11px] text-amo-link group-hover:block"
                   title="Выбрать только это"
                 >
