@@ -18,12 +18,13 @@ export async function GET() {
   const me = await platformAdmin();
   if (!me) return json({ error: 'forbidden' }, 403);
   const db = sbAdmin();
-  const [tenants, plans, payments, usage, totals] = await Promise.all([
+  const [tenants, plans, payments, usage, totals, requests] = await Promise.all([
     db.from('tenants').select('*').order('created_at', { ascending: false }),
     db.from('plans').select('*').order('sort'),
     db.from('tenant_payments').select('*').order('paid_at', { ascending: false }).limit(500),
     db.rpc('platform_usage'),
     db.rpc('platform_totals'),
+    db.from('plan_requests').select('*').order('created_at', { ascending: false }).limit(100),
   ]);
   let disk: { total: number; free: number } | null = null;
   try {
@@ -36,6 +37,7 @@ export async function GET() {
     payments: payments.data ?? [],
     usage: usage.data ?? [],
     totals: totals.data ?? null,
+    requests: requests.data ?? [],
     disk,
     error: tenants.error?.message ?? usage.error?.message ?? null,
   });
@@ -75,8 +77,12 @@ export async function POST(req: Request) {
         if (months > 0) patch.paid_until = from.toISOString();
         if (plan) patch.plan = plan;
         ok(await db.from('tenants').update(patch).eq('id', tid));
+        await db.from('plan_requests').update({ status: 'done' }).eq('tenant_id', tid).eq('status', 'new');
         return json({ ok: true });
       }
+      case 'request_status':
+        ok(await db.from('plan_requests').update({ status: b.status === 'rejected' ? 'rejected' : 'done' }).eq('id', Number(b.id)));
+        return json({ ok: true });
       case 'payment_delete':
         ok(await db.from('tenant_payments').delete().eq('id', Number(b.id)));
         return json({ ok: true });

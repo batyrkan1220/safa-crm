@@ -9,6 +9,7 @@ import { useRefs } from '../RefsProvider';
 // «Профиль» — сол жақтағы «Аккаунт» мәзірінде
 const ITEMS: [string, string, boolean][] = [
   ['/settings', 'Общие настройки', true],
+  ['/settings/billing', 'Мой тариф', true],
   ['/settings/users', 'Пользователи', true],
   ['/settings/communications', 'Чаты и мессенджеры', true],
   ['/settings/telephony', 'Телефония', true],

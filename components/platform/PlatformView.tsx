@@ -15,7 +15,8 @@ type Usage = {
   tenant_id: number; users_total: number; users_active: number; leads: number; contacts: number; messages: number; notes: number;
   conversations: number; calls: number; db_bytes: number; files_bytes: number; files_count: number; last_activity: string | null; owner_email: string | null;
 };
-type Data = { tenants: Tenant[]; plans: Plan[]; payments: Payment[]; usage: Usage[]; totals: any; disk: { total: number; free: number } | null; error: string | null };
+type Req = { id: number; tenant_id: number; plan: string; months: number; status: string; created_at: string };
+type Data = { tenants: Tenant[]; plans: Plan[]; payments: Payment[]; usage: Usage[]; totals: any; disk: { total: number; free: number } | null; requests?: Req[]; error: string | null };
 
 const ROOT = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
 const tenantUrl = (slug: string) => (ROOT ? `https://${slug}.${ROOT}` : null);
@@ -91,6 +92,7 @@ export function PlatformView() {
   const [edit, setEdit] = useState<Tenant | null>(null);
   const [planEdit, setPlanEdit] = useState<Partial<Plan> | null>(null);
   const [payFor, setPayFor] = useState<Tenant | null>(null);
+  const [payPreset, setPayPreset] = useState<{ plan: string; months: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const { toast, toastNode } = useToast();
 
@@ -180,6 +182,26 @@ export function PlatformView() {
 
           {tab === 'overview' && (
             <>
+              {(data.requests ?? []).filter((r) => r.status === 'new').length > 0 && (
+                <Card title="🔔 Заявки на тариф" description="Компании выбрали тариф в разделе «Мой тариф». Свяжитесь, примите оплату и запишите её — срок продлится автоматически.">
+                  <div className="divide-y divide-amo-border">
+                    {(data.requests ?? []).filter((r) => r.status === 'new').map((r) => {
+                      const t = data.tenants.find((x) => x.id === r.tenant_id);
+                      const p = plans.get(r.plan);
+                      return (
+                        <div key={r.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+                          <div className="min-w-0 flex-1">
+                            <b>{t?.name ?? `#${r.tenant_id}`}</b> <span className="text-amo-muted">· {usage.get(r.tenant_id)?.owner_email ?? ''}{t?.phone ? ` · ${t.phone}` : ''}</span>
+                            <div className="text-[13px] text-amo-muted">{p?.name ?? r.plan} × {r.months} мес. = <b className="text-amo-text">{money(Number(p?.price ?? 0) * r.months)}</b> · {ago(r.created_at)}</div>
+                          </div>
+                          <Button variant="primary" onClick={() => { if (t) { setPayPreset({ plan: r.plan, months: r.months }); setPayFor(t); } }}>💳 Записать оплату</Button>
+                          <Button variant="ghost" onClick={() => api({ action: 'request_status', id: r.id, status: 'rejected' }, 'Заявка закрыта')}>Закрыть</Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+              )}
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
                 <Kpi label="Компаний" value={stats.total} sub={`${stats.active} активных · ${stats.trial} на пробном`} />
                 <Kpi label="Проблемные" value={stats.expired + stats.blocked} tone={stats.expired + stats.blocked ? 'text-amber-600' : ''} sub={`${stats.expired} не оплачено · ${stats.blocked} заблок.`} />
@@ -338,7 +360,7 @@ export function PlatformView() {
           onPay={() => { setPayFor(edit); setEdit(null); }}
         />
       )}
-      {payFor && data && <PaymentModal tenants={data.tenants} plans={data.plans} initial={payFor} onClose={() => setPayFor(null)} onSave={async (b) => { if (await api({ action: 'payment', ...b }, 'Оплата записана, срок продлён')) setPayFor(null); }} />}
+      {payFor && data && <PaymentModal tenants={data.tenants} plans={data.plans} initial={payFor} preset={payPreset} onClose={() => { setPayFor(null); setPayPreset(null); }} onSave={async (b) => { if (await api({ action: 'payment', ...b }, 'Оплата записана, срок продлён')) { setPayFor(null); setPayPreset(null); } }} />}
       {planEdit && (
         <PlanModal p={planEdit} onClose={() => setPlanEdit(null)}
           onSave={async (b) => { if (await api({ action: 'plan', ...b })) setPlanEdit(null); }}
@@ -401,11 +423,11 @@ function TenantModal({ t, plans, usage, payments, onClose, onSave, onPay }: {
   );
 }
 
-function PaymentModal({ tenants, plans, initial, onClose, onSave }: { tenants: Tenant[]; plans: Plan[]; initial: Tenant; onClose: () => void; onSave: (b: Record<string, unknown>) => void }) {
+function PaymentModal({ tenants, plans, initial, preset, onClose, onSave }: { tenants: Tenant[]; plans: Plan[]; initial: Tenant; preset?: { plan: string; months: number } | null; onClose: () => void; onSave: (b: Record<string, unknown>) => void }) {
   const [tid, setTid] = useState(initial.id);
   const t = tenants.find((x) => x.id === tid) ?? initial;
-  const [plan, setPlan] = useState(t.plan === 'trial' ? plans.find((p) => Number(p.price) > 0)?.code ?? '' : t.plan);
-  const [months, setMonths] = useState(1);
+  const [plan, setPlan] = useState(preset?.plan ?? (t.plan === 'trial' ? plans.find((p) => Number(p.price) > 0)?.code ?? '' : t.plan));
+  const [months, setMonths] = useState(preset?.months ?? 1);
   const price = Number(plans.find((p) => p.code === plan)?.price ?? 0);
   const [amount, setAmount] = useState<string>('');
   const [note, setNote] = useState('');
