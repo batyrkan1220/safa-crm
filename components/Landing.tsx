@@ -1,0 +1,174 @@
+'use client';
+import Link from 'next/link';
+import { BrandLogo, BrandMark } from './Brand';
+
+type Plan = { code: string; name: string; price: number; max_users: number | null; max_storage_mb: number | null; description: string | null };
+
+const money = (v: number) => `${Math.round(v).toLocaleString('ru-RU')} ₸`;
+
+const FEATURES: [string, string, string][] = [
+  ['📊', 'Воронка продаж', 'Сделки, этапы, задачи и напоминания. Перетаскивайте карточки — менеджер всегда знает, что делать дальше.'],
+  ['💬', 'WhatsApp и Instagram в одном окне', 'Все переписки команды в общем inbox. Новые обращения сами становятся сделками, ничего не теряется.'],
+  ['📞', 'Телефония uCall в браузере', 'Звонки прямо из карточки клиента, запись разговоров, история звонков и итог разговора в сделке.'],
+  ['🤖', 'Salesbot и автоматизации', 'Автоответы, распределение заявок, смена этапов и задачи по триггерам — без программистов.'],
+  ['📈', 'Аналитика и KPI', 'Рабочий стол руководителя: план, конверсия, рейтинг менеджеров, источники сделок.'],
+  ['🔄', 'Переезд из amoCRM и Битрикс24', 'Перенесём сделки, контакты и историю. Начните работать в uCRM уже на следующий день.'],
+];
+
+const FAQ: [string, string][] = [
+  ['Чем отличаются тарифы?', 'Только количеством пользователей. Все функции — WhatsApp, телефония, Salesbot, аналитика и API — доступны в каждом тарифе.'],
+  ['Есть ли бесплатный период?', 'Да, 14 дней бесплатно со всеми функциями. Карта не нужна.'],
+  ['Где хранятся данные?', 'На собственных серверах в Казахстане. Каждая компания работает на своём адресе: ваша-компания.ucrm.kz.'],
+  ['Можно сменить тариф позже?', 'Да, в любой момент в разделе «Настройки → Мой тариф». Данные и настройки сохраняются.'],
+];
+
+export function Landing({ plans }: { plans: Plan[] }) {
+  const paid = plans.filter((p) => Number(p.price) > 0 && p.max_users);
+  const best = paid[Math.min(1, paid.length - 1)]?.code;
+  return (
+    <div className="min-h-screen bg-white text-slate-900">
+      {/* Шапка */}
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0b1220]/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-5">
+          <BrandLogo size={34} light />
+          <nav className="ml-6 hidden gap-6 text-sm text-white/75 md:flex">
+            <a href="#features" className="hover:text-white">Возможности</a>
+            <a href="#pricing" className="hover:text-white">Тарифы</a>
+            <a href="#faq" className="hover:text-white">Вопросы</a>
+          </nav>
+          <div className="flex-1" />
+          <Link href="/login" className="text-sm font-medium text-white/85 hover:text-white">Войти</Link>
+          <Link href="/signup" className="rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 hover:bg-[#3b82f6]">Создать компанию</Link>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-[#0b1220] text-white">
+        <div className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full bg-blue-600/30 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-52 -left-40 h-[480px] w-[480px] rounded-full bg-sky-500/20 blur-3xl" />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 md:grid-cols-[1.1fr_1fr] md:py-28">
+          <div>
+            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-sky-200">🇰🇿 CRM для отделов продаж Казахстана</div>
+            <h1 className="text-4xl font-extrabold leading-[1.1] tracking-tight md:text-[56px]">
+              Продажи <span className="bg-gradient-to-r from-sky-300 to-blue-400 bg-clip-text text-transparent">под контролем</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-300">
+              Сделки, WhatsApp-чаты, телефония и аналитика — в одном окне. Менеджеры отвечают быстрее, руководитель видит каждую заявку.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/signup" className="rounded-xl bg-[#2563eb] px-6 py-3.5 font-semibold text-white shadow-xl shadow-blue-600/40 transition hover:bg-[#3b82f6]">Попробовать 14 дней бесплатно</Link>
+              <a href="#pricing" className="rounded-xl border border-white/20 px-6 py-3.5 font-semibold text-white/90 transition hover:bg-white/10">Смотреть тарифы</a>
+            </div>
+            <div className="mt-6 text-sm text-slate-400">Без карты · Все функции · Переезд из amoCRM и Битрикс24</div>
+          </div>
+          {/* Интерфейс макеті */}
+          <div className="relative hidden md:block">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-3 shadow-2xl backdrop-blur">
+              <div className="mb-3 flex items-center gap-2 px-1">
+                <BrandMark size={22} />
+                <span className="text-xs text-white/60">safa.ucrm.kz · Воронка</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {[['Новая', '#38bdf8', 3], ['Консультация', '#a78bfa', 2], ['Решение', '#34d399', 2]].map(([n, c, k]) => (
+                  <div key={String(n)} className="rounded-xl bg-white/[0.05] p-2">
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-white/80"><span className="h-2 w-2 rounded-full" style={{ background: String(c) }} />{n}</div>
+                    {Array.from({ length: Number(k) }).map((_, i) => (
+                      <div key={i} className="mb-2 rounded-lg bg-white p-2 shadow">
+                        <div className="h-2 w-3/4 rounded bg-blue-500/80" />
+                        <div className="mt-1.5 h-1.5 w-1/2 rounded bg-slate-300" />
+                        <div className="mt-2 rounded bg-slate-100 p-1"><div className="h-1.5 w-5/6 rounded bg-slate-300" /></div>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="absolute -bottom-6 -left-8 flex items-center gap-3 rounded-2xl bg-white p-3 pr-5 text-slate-900 shadow-2xl">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500 text-white">📞</span>
+              <div><div className="text-xs text-slate-500">Входящий звонок</div><div className="text-sm font-semibold">Клиент из WhatsApp · Сделка #66781</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Мүмкіндіктер */}
+      <section id="features" className="mx-auto max-w-6xl px-5 py-20">
+        <h2 className="text-center text-3xl font-bold tracking-tight md:text-4xl">Всё для отдела продаж</h2>
+        <p className="mx-auto mt-3 max-w-2xl text-center text-slate-500">Никаких дополнительных модулей и доплат за каналы — всё включено в каждый тариф.</p>
+        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(([i, t, d]) => (
+            <div key={t} className="rounded-2xl border border-slate-200 p-6 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/5">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl">{i}</div>
+              <div className="mt-4 text-lg font-semibold">{t}</div>
+              <p className="mt-2 text-[15px] leading-relaxed text-slate-500">{d}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Тарифтер */}
+      <section id="pricing" className="bg-slate-50 py-20">
+        <div className="mx-auto max-w-6xl px-5">
+          <h2 className="text-center text-3xl font-bold tracking-tight md:text-4xl">Тарифы</h2>
+          <p className="mx-auto mt-3 max-w-2xl text-center text-slate-500">Все функции во всех тарифах — выбирайте по количеству сотрудников. 14 дней бесплатно.</p>
+          <div className="mt-12 grid gap-6 md:grid-cols-3">
+            {paid.map((p) => {
+              const hot = p.code === best;
+              return (
+                <div key={p.code} className={'relative flex flex-col rounded-3xl border bg-white p-7 ' + (hot ? 'border-blue-500 shadow-2xl shadow-blue-900/10 ring-1 ring-blue-500' : 'border-slate-200')}>
+                  {hot && <span className="absolute -top-3 left-7 rounded-full bg-[#2563eb] px-3 py-1 text-xs font-bold tracking-wide text-white">ПОПУЛЯРНЫЙ</span>}
+                  <div className="text-xl font-bold">{p.name}</div>
+                  <div className="mt-1 text-sm text-slate-500">до {p.max_users} пользователей</div>
+                  <div className="mt-5 flex items-baseline gap-1">
+                    <span className="text-[40px] font-extrabold tracking-tight">{money(p.price)}</span>
+                    <span className="text-slate-500">/ мес</span>
+                  </div>
+                  <div className="text-sm font-medium text-blue-600">{money(p.price / (p.max_users ?? 1))} за пользователя</div>
+                  <div className="mt-6 flex-1 space-y-2.5 text-[15px]">
+                    {['Все функции uCRM', 'WhatsApp и Instagram без доплат', 'Телефония uCall в браузере', 'Salesbot и автоматизации', 'Аналитика, KPI и API', p.max_storage_mb ? `${Math.round(p.max_storage_mb / 1024)} ГБ для файлов` : 'Файлы без лимита', 'Помощь с переездом'].map((f) => (
+                      <div key={f} className="flex gap-2.5"><span className="mt-0.5 text-blue-600">✓</span>{f}</div>
+                    ))}
+                  </div>
+                  <Link href={`/signup?plan=${p.code}`} className={'mt-7 rounded-xl py-3 text-center font-semibold transition ' + (hot ? 'bg-[#2563eb] text-white hover:bg-[#3b82f6]' : 'bg-slate-900 text-white hover:bg-slate-700')}>
+                    Начать бесплатно
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-8 text-center text-sm text-slate-500">Нужно больше пользователей или свой сервер? Подберём индивидуальные условия.</p>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section id="faq" className="mx-auto max-w-3xl px-5 py-20">
+        <h2 className="text-center text-3xl font-bold tracking-tight">Вопросы и ответы</h2>
+        <div className="mt-10 divide-y divide-slate-200 rounded-2xl border border-slate-200">
+          {FAQ.map(([q, a]) => (
+            <details key={q} className="group p-5">
+              <summary className="flex cursor-pointer list-none items-center justify-between font-semibold">{q}<span className="text-slate-400 transition group-open:rotate-45">＋</span></summary>
+              <p className="mt-3 leading-relaxed text-slate-600">{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* CTA */}
+      <section className="mx-auto max-w-6xl px-5 pb-20">
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b1220] via-[#0f1f45] to-[#1d4ed8] px-8 py-14 text-center text-white">
+          <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Начните продавать больше уже сегодня</h2>
+          <p className="mx-auto mt-3 max-w-xl text-slate-300">Создайте компанию за минуту — 14 дней со всеми функциями бесплатно.</p>
+          <Link href="/signup" className="mt-8 inline-block rounded-xl bg-white px-7 py-3.5 font-semibold text-slate-900 shadow-xl transition hover:bg-blue-50">Создать компанию</Link>
+        </div>
+      </section>
+
+      <footer className="border-t border-slate-200 py-8">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-5 text-sm text-slate-500">
+          <BrandLogo size={26} />
+          <div className="flex-1" />
+          <span>© {new Date().getFullYear()} uCRM · ucrm.kz</span>
+        </div>
+      </footer>
+    </div>
+  );
+}
