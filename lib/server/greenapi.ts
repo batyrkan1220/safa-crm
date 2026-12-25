@@ -201,3 +201,64 @@ export function gaContent(md: any): { text: string; file?: { url: string; name: 
   if (t === 'stickerMessage') return { text: '[стикер]' };
   return { text: t ? `[${t}]` : '' };
 }
+
+/**
+ * Тарихты импорттау: QR қосылған сәттен бұрынғы хаттар (WhatsApp байланған құрылғыға синхрондаған тарих).
+ * Жеке чаттар ғана; since-тен кейінгі хабарлар; қайталанбайды (external_id). Боттар/автоматтар іске қосылмайды.
+ */
+export async function gaImportHistory(ch: any, sinceMs: number): Promise<{ chats: number; messages: number }> {
+  const { tdb } = await import('./tenant');
+  const { handleInbound } = await import('./inbound');
+  const { storeRemoteFile } = await import('./channels');
+  const admin = tdb(ch.tenant_id);
+  const cfg: GaConfig = ch.config ?? {};
+  const chats: any[] = (await gaCall(cfg, 'getChats', undefined, 'GET').catch(() => [])) ?? [];
+  let nChats = 0, nMsgs = 0;
+  for (const c of chats.slice(0, 400)) {
+    const chatId = String(c?.id ?? '');
+    if (!/@c\.us$/.test(chatId)) continue;
+    let hist: any[] = [];
+    try { hist = (await gaCall(cfg, 'getChatHistory', { chatId, count: 100 })) ?? []; } catch { continue; }
+    const msgs = hist
+      .filter((m) => Number(m?.timestamp) * 1000 >= sinceMs && m?.idMessage)
+      .filter((m) => !['reactionMessage', 'deletedMessage', 'editedMessage', 'pollUpdateMessage'].includes(m?.typeMessage))
+      .sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+    if (!msgs.length) continue;
+    const phone = gaPhone(chatId) ?? undefined;
+    let conv: any = (await admin.from('conversations').select('id').eq('channel_id', ch.id).eq('external_chat_id', chatId).maybeSingle()).data;
+    const pendingOut: any[] = [];
+    let added = 0;
+    let lastAt = '';
+    for (const m of msgs) {
+      const at = new Date(Number(m.timestamp) * 1000).toISOString();
+      const extId = String(m.idMessage);
+      const { data: dup } = await admin.from('messages').select('id').eq('external_id', extId).maybeSingle();
+      if (dup) continue;
+      const text = String(m.textMessage ?? m.extendedTextMessage?.text ?? m.caption ?? '');
+      const attachments: any[] = [];
+      if (m.downloadUrl) { try { attachments.push(await storeRemoteFile(admin, m.downloadUrl, m.fileName || 'file')); } catch { /* файл жүктелмесе — мәтін қалады */ } }
+      if (!text && !attachments.length) continue;
+      lastAt = at;
+      if (m.type === 'incoming') {
+        const res: any = await handleInbound({
+          channel: ch, chatId, userName: m.senderName || c?.name || phone, phone, text, attachments, externalId: extId,
+          messengerKey: 'whatsapp', messengerId: phone ?? chatId, channelLabel: cfg.phone ? `+${cfg.phone}` : ch.name,
+          avatarUrl: null, pipelineId: ch.pipeline_id ?? null, responsiblePool: cfg.responsible_ids ?? [], rrKey: `rr_ga_${ch.id}`,
+          silent: true, at,
+        });
+        conv = conv ?? res?.conversation;
+        added++;
+        // Беседа енді ғана ашылса — оған дейін телефоннан жазылғандарды да қосамыз
+        for (const o of pendingOut.splice(0)) { await admin.from('messages').insert({ conversation_id: conv.id, ...o }); added++; }
+      } else {
+        const row = { direction: 'out', author_name: 'С телефона', body: text, attachments, status: 'sent', external_id: extId, created_at: at };
+        if (conv) { await admin.from('messages').insert({ conversation_id: conv.id, ...row }); added++; } else pendingOut.push(row);
+      }
+    }
+    if (conv && added) {
+      await admin.from('conversations').update({ last_message_at: lastAt }).eq('id', conv.id);
+      nChats++; nMsgs += added;
+    }
+  }
+  return { chats: nChats, messages: nMsgs };
+}

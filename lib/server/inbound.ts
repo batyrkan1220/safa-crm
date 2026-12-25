@@ -21,6 +21,10 @@ export interface InboundMessage {
   stageId?: number | null;      // нөмірге бекітілген этап (Wazzup баптауы)
   responsiblePool?: string[];   // осы нөмірдің жаңа клиенттерін кезекпен алатын менеджерлер
   rrKey?: string;               // кезек есептегішінің кілті
+  /** Тарихты импорттау: боттар мен автоматтар іске қосылмайды */
+  silent?: boolean;
+  /** Хабардың нақты уақыты (импортта) */
+  at?: string;
 }
 
 /** Хабар үшін этап: нөмірдің этапы, болмаса (сол воронкада болса) арнаның этапы */
@@ -264,6 +268,7 @@ export async function handleInbound(m: InboundMessage) {
     body: m.text,
     attachments: m.attachments ?? [],
     external_id: m.externalId ?? null,
+    ...(m.at ? { created_at: m.at } : {}),
   });
   // Хабар сақталмаса — Render журналына жазылады және вебхук қате қайтарады (Wazzup қайта жібереді)
   if (msgErr) {
@@ -276,6 +281,7 @@ export async function handleInbound(m: InboundMessage) {
     const target = conv.lead_id ? { entity: 'lead', entity_id: conv.lead_id } : conv.contact_id ? { entity: 'contact', entity_id: conv.contact_id } : null;
     if (target) await admin.from('files').update(target).in('storage_path', paths);
   }
+  if (m.silent) return { conversation: conv, created: isNew };
   await triggerConversationAutomations(admin, conv, isNew);
   // Salesbot: жауап күтіп тұрған бот жалғасады / беседа триггерлері. Бот қатесі хабарды қабылдауды бұзбайды.
   try {

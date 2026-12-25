@@ -158,6 +158,20 @@ export function CommunicationsSettings() {
                       {(c.config as any)?.state !== 'authorized' && (
                         <button className="text-amo-link hover:underline" onClick={() => setQrFor(c.id)}>Показать QR-код</button>
                       )}
+                      {(c.config as any)?.state === 'authorized' && (
+                        <button
+                          className="text-amo-link hover:underline"
+                          title="Загрузить переписку, которая была до подключения QR (за вчера и сегодня)"
+                          onClick={async () => {
+                            const r = await fetch('/api/admin/greenapi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: c.id, action: 'history', days: 2 }) });
+                            const j = await r.json().catch(() => ({}));
+                            toast(j.ok ? 'Загружаем историю переписки — сообщения появятся в «Чатах» в течение пары минут' : j.error || 'Ошибка', !j.ok);
+                          }}
+                        >
+                          Загрузить историю
+                        </button>
+                      )}
+                      {(c.config as any)?.history_done && <span className="text-amo-muted">· история: {(c.config as any).history_done.messages} сообщ. из {(c.config as any).history_done.chats} чатов</span>}
                       <span className="text-amo-muted">→ {((c.config as any)?.responsible_ids ?? []).length ? ((c.config as any).responsible_ids as string[]).map((id) => refs.userName(id)).join(', ') : 'все менеджеры по очереди'}</span>
                     </div>
                   )}
@@ -402,7 +416,12 @@ function GreenQrModal({ channelId, onClose }: { channelId: number; onClose: () =
         const r = await fetch('/api/admin/greenapi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: channelId, action: 'qr' }) });
         const j = await r.json();
         if (!alive) return;
-        if (j.authorized) { setDone(j.phone ? '+' + j.phone : 'номер'); setQr(null); return; }
+        if (j.authorized) {
+          setDone(j.phone ? '+' + j.phone : 'номер'); setQr(null);
+          // Қосылған соң — кешегі және бүгінгі хаттарды CRM-ге жүктейміз
+          fetch('/api/admin/greenapi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: channelId, action: 'history', days: 2 }) }).catch(() => {});
+          return;
+        }
         if (j.qr) { setQr(j.qr); setMsg(''); } else {
           const e = String(j.error || '');
           setMsg(/starting|socket not open|not ready|sleep/i.test(e)

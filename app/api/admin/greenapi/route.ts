@@ -2,7 +2,7 @@
 import { randomBytes } from 'crypto';
 import { json, requireAdmin } from '@/lib/server/auth';
 import { tdb } from '@/lib/server/tenant';
-import { gaPartnerCreate, gaPartnerDelete, gaPartnerEnabled, gaPhoneOfInstance, gaQr, gaSetup, gaState } from '@/lib/server/greenapi';
+import { gaImportHistory, gaPartnerCreate, gaPartnerDelete, gaPartnerEnabled, gaPhoneOfInstance, gaQr, gaSetup, gaState } from '@/lib/server/greenapi';
 
 /** Бір компанияға автоматты жасалатын WhatsApp нөмірлер шегі */
 const MAX_AUTO = Number(process.env.GREEN_API_MAX_PER_TENANT || 3);
@@ -23,7 +23,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const me = await requireAdmin();
   if (!me) return json({ error: 'Только для администратора' }, 403);
-  const { channel_id, action = 'connect', name } = await req.json().catch(() => ({}));
+  const { channel_id, action = 'connect', name, days: daysIn } = await req.json().catch(() => ({}));
   const admin = tdb(me.tenant_id);
 
   // Автоматты: инстансты серіктес аккаунтынан жасаймыз — клиент Green API-ге кірмейді, кілт енгізбейді
@@ -57,6 +57,21 @@ export async function POST(req: Request) {
     }
     await admin.from('channels').delete().eq('id', ch.id);
     return json({ ok: true });
+  }
+  // Тарих: кешегі күннің басынан бері (Алматы уақыты); фонда орындалады
+  if (action === 'history') {
+    const days = Math.min(7, Math.max(1, Number(daysIn) || 2));
+    const now = new Date(Date.now() + 5 * 3600e3); // UTC+5
+    const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1)) - 5 * 3600e3;
+    if (cfg.history_at && Date.now() - new Date(cfg.history_at).getTime() < 60e3) return json({ ok: true, started: false });
+    await admin.from('channels').update({ config: { ...cfg, history_at: new Date().toISOString() } }).eq('id', ch.id);
+    gaImportHistory(ch, since)
+      .then(async (r) => {
+        const { data: cur } = await admin.from('channels').select('config').eq('id', ch.id).maybeSingle();
+        await admin.from('channels').update({ config: { ...(cur?.config ?? cfg), history_done: { ...r, at: new Date().toISOString() } } }).eq('id', ch.id);
+      })
+      .catch(async (e) => { const { logServerError } = await import('@/lib/server/errors'); await logServerError('greenapi', e, { tenant_id: me.tenant_id, channel_id: ch.id, step: 'history' }); });
+    return json({ ok: true, started: true });
   }
   try {
     if (action === 'qr') {
