@@ -62,7 +62,7 @@ export function LeaderboardSettings() {
   const hidden: number[] = s?.hidden_groups ?? [];
 
   return (
-    <SettingsShell title="Лидерборд" actions={<Link href="/leaderboard"><Button>Открыть лидерборд</Button></Link>}>
+    <SettingsShell title="Лидерборд" actions={s?.public_token ? <a href={`/tv/${s.public_token}`} target="_blank" rel="noreferrer"><Button variant="primary">▶ Открыть на ТВ</Button></a> : null}>
       <AdminOnly>
         {toastNode}
         {!s ? <div className="p-10 text-center text-amo-muted">Загрузка…</div> : (

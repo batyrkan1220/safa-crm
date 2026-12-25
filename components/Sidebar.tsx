@@ -9,7 +9,7 @@ import { sb } from '@/lib/supabase/client';
 import { liveThrottle } from '@/lib/live';
 import { useRefs } from './RefsProvider';
 import {
-  IconBell, IconChat, IconDashboard, IconTrophy, IconLeads, IconLists, IconPlatform, IconRecords, IconSettings, IconStats, IconUser,
+  IconBell, IconChat, IconDashboard, IconLeads, IconLists, IconPlatform, IconRecords, IconSettings, IconStats, IconUser,
 } from './icons';
 import { ago } from '@/lib/format';
 import { BrandMark } from './Brand';
@@ -20,7 +20,6 @@ const NAV = [
   { key: 'imbox', href: '/imbox', label: 'Чаты', Icon: IconChat },
   { key: 'lists', href: '/contacts', label: 'Списки', Icon: IconLists, match: ['/contacts', '/companies', '/lists', '/files'] },
   { key: 'stats', href: '/stats', label: 'Аналитика', Icon: IconStats },
-  { key: 'leaderboard', href: '/leaderboard', label: 'Лидерборд', Icon: IconTrophy },
   { key: 'records', href: '/records', label: 'Записи', Icon: IconRecords },
   { key: 'settings', href: '/settings', label: 'Настройки', Icon: IconSettings },
   { key: 'platform', href: '/admin', label: 'Админ', Icon: IconPlatform },
@@ -186,7 +185,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
         )}
       </div>
       <nav className="flex-1 overflow-y-auto">
-        {NAV.filter((n) => (n.key === 'platform' ? isPlatform : n.key === 'leaderboard' ? true : n.key === 'records' ? me.role === 'admin' || me.role === 'rop' : menu.includes(n.key)) && (n.key !== 'stats' || can('analytics'))).map(({ key, href, label, Icon, match }) => {
+        {NAV.filter((n) => (n.key === 'platform' ? isPlatform : n.key === 'records' ? me.role === 'admin' || me.role === 'rop' : menu.includes(n.key)) && (n.key !== 'stats' || can('analytics'))).map(({ key, href, label, Icon, match }) => {
           const active = (match ?? [href]).some((m) => path.startsWith(m));
           const count = key === 'imbox' ? imboxCount : 0;
           return (
