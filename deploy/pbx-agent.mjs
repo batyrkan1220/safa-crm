@@ -116,10 +116,12 @@ exten => _[+0-9a-zA-Z].,1,NoOp(IN tenant ${t} from \${CALLERID(num)})
  same => n,Set(__CALL_DIR=in)
  same => n,Set(__CALL_PEER=\${CALLERID(num)})
  same => n,Set(CHANNEL(hangup_handler_push)=crm-hangup,s,1)
- same => n,Answer()
+ ; Answer() жоқ: клиент оператордың гудогын естиді, менеджер көтергенде ғана сөйлесу (және тарификация) басталады
 ${rec} same => n,${targets ? `Dial(${targets},${timeout},tTr)` : 'NoOp(no extensions)'}
- same => n,Playback(vm-nobodyavail)
- same => n,Hangup()
+ same => n,GotoIf($["\${DIALSTATUS}"="ANSWER"]?done)
+ ; Ешкім көтермеді / бәрі бос емес — клиентке «бос емес» сигналы (Altel өз хабарламасын ойнатады)
+ same => n,Hangup(17)
+ same => n(done),Hangup()
 exten => s,1,Goto(from-trunk-${t},\${CALLERID(num)},1)
 
 [from-internal-${t}]
