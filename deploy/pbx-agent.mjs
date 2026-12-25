@@ -39,7 +39,34 @@ const e164 = (n) => { const d = String(n).replace(/\D/g, ''); return d.length ==
 const cleanPass = (v) => String(v ?? '').replace(/[\r\n;\[\]]/g, '');
 let publicIp = '';
 
-function render(settings, exts) {
+/**
+ * Тірі қоңырауды тыңдау (тек әкімші / РОП, тек өз компаниясының ішкі нөмірлері):
+ *   *55<ext> — тыңдау (менеджер де, клиент те естімейді)
+ *   *56<ext> — суфлёр (тек менеджер естиді)
+ */
+function spy(t, mine, roles) {
+  const bosses = mine.filter((e) => ['admin', 'rop'].includes(roles[e.user_id])).map((e) => clean(e.ext)).filter(Boolean);
+  const all = mine.map((e) => clean(e.ext)).filter(Boolean);
+  if (!bosses.length || !all.length) return '';
+  const blk = (code, opts, label) => `exten => _${code}X.,1,NoOp(SPY ${label} \${EXTEN:3} by \${CALLERID(num)})
+ same => n,GotoIf(\${REGEX("^(${bosses.join('|')})$" \${CALLERID(num)})}?who)
+ same => n,Hangup(21)
+ same => n(who),Set(T=\${EXTEN:3})
+ same => n,GotoIf(\${REGEX("^(${all.join('|')})$" \${T})}?find)
+ same => n,Hangup(1)
+ same => n(find),Set(PFX=PJSIP/w\${T}-)
+ same => n,GotoIf($["\${CHANNELS(^PJSIP/w\${T}-)}" != ""]?go)
+ same => n,Set(PFX=PJSIP/\${T}-)
+ same => n,GotoIf($["\${CHANNELS(^PJSIP/\${T}-)}" != ""]?go)
+ same => n,Hangup(18)
+ same => n(go),Answer()
+ same => n,ChanSpy(\${PFX},${opts})
+ same => n,Hangup()
+`;
+  return blk('*55', 'qES', 'listen') + blk('*56', 'qESw', 'whisper');
+}
+
+function render(settings, exts, roles = {}) {
   const trunks = [];
   const ext = [];
   const dial = [];
@@ -129,6 +156,7 @@ exten => _[1-9]XX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
  same => n,Hangup()
 exten => _[1-9]XXX,1,Dial(PJSIP/\${EXTEN}&PJSIP/w\${EXTEN},30,tT)
  same => n,Hangup()
+${spy(t, mine, roles)}
 exten => _8XXXXXXXXXX,1,Goto(out-${t},+7\${EXTEN:1},1)
 exten => _7XXXXXXXXXX,1,Goto(out-${t},+\${EXTEN},1)
 exten => _+7XXXXXXXXXX,1,Goto(out-${t},\${EXTEN},1)
@@ -373,7 +401,10 @@ async function tick() {
   const exts = tenants.length
     ? await rest(`pbx_extensions?enabled=eq.true&tenant_id=in.(${tenants.join(',')})&select=tenant_id,user_id,ext,secret&order=ext`)
     : [];
-  const files = render(settings, exts);
+  const uids = [...new Set(exts.map((e) => e.user_id))];
+  const roles = uids.length ? Object.fromEntries((await rest(`profiles?id=in.(${uids.join(',')})&select=id,role`)).map((p) => [p.id, p.role])) : {};
+  extMap = new Map(exts.map((e) => [String(e.ext), e]));
+  const files = render(settings, exts, roles);
   // Сипуни (SIP арқылы браузерге)
   const sipTenants = (await rest('pbx_settings?enabled=eq.true&provider=eq.sipuni&select=tenant_id')).map((x) => x.tenant_id);
   const lines = sipTenants.length
@@ -450,11 +481,53 @@ async function sipuniStatus(regs, contacts, sipTenants, lines, sipExts) {
   }
 }
 
+/* ── Тірі қоңыраулар → CRM (pbx_live), әр 3 с ── */
+let extMap = new Map();
+let liveLast = '';
+async function live() {
+  const out = ast('core show channels concise');
+  const rows = out.split('\n').filter(Boolean).map((l) => {
+    const f = l.split('!');
+    return { ch: f[0], ctx: f[1], exten: f[2], state: f[4], app: f[5], cid: f[7], dur: Number(f[11]) || 0, bridge: f[12] };
+  }).filter((r) => r.ch);
+  const byBridge = new Map();
+  for (const r of rows) if (r.bridge) { if (!byBridge.has(r.bridge)) byBridge.set(r.bridge, []); byBridge.get(r.bridge).push(r); }
+  const now = Date.now();
+  const res = new Map();
+  for (const r of rows) {
+    const m = r.ch.match(/^PJSIP\/w?(\d+)-/);
+    if (!m || r.app === 'ChanSpy') continue;
+    const e = extMap.get(m[1]);
+    if (!e) continue;
+    const other = r.bridge ? (byBridge.get(r.bridge) ?? []).find((x) => x.ch !== r.ch) : null;
+    // AppDial — шақырылған (кіріс) аяқ; қалғаны — менеджердің өзі бастаған (шығыс) қоңырау
+    const out = r.app !== 'AppDial';
+    const peer = out ? (r.exten && r.exten !== 's' ? r.exten : other?.cid) : (other?.cid || r.cid);
+    const st = r.bridge && other ? 'talk' : 'ringing';
+    if (st === 'ringing' && !['Dial', 'AppDial'].includes(r.app)) continue;
+    const prev = res.get(m[1]);
+    if (prev && prev.state === 'talk') continue;
+    res.set(m[1], { tenant_id: e.tenant_id, ext: m[1], user_id: e.user_id, peer: String(peer ?? '').replace(/[^\d+]/g, '').slice(0, 20) || null, direction: out ? 'out' : 'in', state: st, started_at: new Date(now - r.dur * 1000).toISOString() });
+  }
+  const list = [...res.values()];
+  const key = JSON.stringify(list.map((x) => [x.ext, x.peer, x.state]));
+  // Өзгермесе де 10 с сайын «тірі» белгісін жаңартамыз (CRM 20 с ескі жолдарды көрсетпейді)
+  if (key === liveLast && now - (live.at ?? 0) < 10000) return;
+  live.at = now;
+  liveLast = key;
+  await rest('pbx_live?ext=neq.__none__', { method: 'DELETE', headers: { prefer: 'return=minimal' } }).catch(() => {});
+  if (list.length) {
+    const stamp = new Date().toISOString();
+    await rest('pbx_live', { method: 'POST', headers: { prefer: 'return=minimal,resolution=merge-duplicates' }, body: JSON.stringify(list.map((x) => ({ ...x, updated_at: stamp }))) });
+  }
+}
+
 async function main() {
   if (!SB || !KEY) throw new Error('/etc/safa-crm.env: Supabase URL/key жоқ');
   try { publicIp = (await (await fetch('https://api.ipify.org', { signal: AbortSignal.timeout(5000) })).text()).trim(); } catch { /* */ }
   if (!existsSync(`${DIR}/pjsip.conf`)) throw new Error('Asterisk орнатылмаған');
   log('agent started');
+  (async () => { for (;;) { try { if (extMap.size) await live(); } catch (e) { log('live:', e.message); } await new Promise((r) => setTimeout(r, 3000)); } })();
   for (;;) {
     try { await tick(); } catch (e) { log('error:', e.message); }
     await new Promise((r) => setTimeout(r, 15000));

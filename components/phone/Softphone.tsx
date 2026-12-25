@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { normalizePhone, phoneFmt } from '@/lib/format';
 import { setPhoneReady, type CallRequest } from '@/lib/phone';
+import { useRefs } from '../RefsProvider';
 
 type Reg = 'off' | 'connecting' | 'ok' | 'fail';
 type Who = { contactId?: number | null; contactName?: string | null; leadId?: number | null; leadName?: string | null };
@@ -18,6 +19,8 @@ type Call = {
   held?: boolean;
   who?: Who;
   reason?: string;
+  /** Әкімші/РОП тірі қоңырауды тыңдап тұр */
+  spy?: 'listen' | 'whisper';
 };
 
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
@@ -300,6 +303,22 @@ export function Softphone() {
     if (!req.contactId && !req.leadId) lookup(phone).then((who) => setCall((c) => (c && c.phone === phone ? { ...c, who } : c)));
   }, [attach, setOpen]);
 
+  /** Тірі қоңырауды тыңдау (*55) немесе менеджерге суфлёр (*56) — Asterisk ChanSpy */
+  const spyCall = useCallback((c: any, mode: 'listen' | 'whisper') => {
+    const u = ua.current;
+    if (!u || sess.current || !c?.ext) return;
+    setOpen(true);
+    const s = u.call(`sip:${mode === 'listen' ? '*55' : '*56'}${c.ext}@${window.location.hostname}`, {
+      mediaConstraints: { audio: true, video: false },
+      pcConfig: { iceServers: ICE },
+      rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: false },
+    });
+    const peer = c.contact || (c.peer ? phoneFmt(normalizePhone(c.peer)) || c.peer : 'клиент');
+    attach(s, { dir: 'out', phone: c.peer ?? '', state: 'calling', spy: mode, who: { contactName: `${c.user_name ?? c.ext} ↔ ${peer}`, leadId: null } });
+    // Тыңдау режимінде микрофон өшірулі (ешкім естімейді); суфлёрда — менеджер ғана естиді
+    if (mode === 'listen') s.on('confirmed', () => { try { s.mute({ audio: true }); } catch { /* */ } setCall((x) => (x ? { ...x, muted: true } : x)); });
+  }, [attach, setOpen]);
+
   const dialBinotel = useCallback(async (req: CallRequest) => {
     const phone = normalizePhone(req.phone) || req.phone.replace(/\D/g, '');
     if (!phone) return;
@@ -325,7 +344,23 @@ export function Softphone() {
   }, [call?.state]);
 
   // ── uCall виджеті: қойындылар, тарих, контакттар, «Не беспокоить», қоңырау қорытындысы ──
-  const [tab, setTab] = useState<'pad' | 'history' | 'contacts'>('pad');
+  const [tab, setTab] = useState<'pad' | 'history' | 'contacts' | 'live'>('pad');
+  // Эфир: компаниядағы қазіргі қоңыраулар (тек әкімші / РОП)
+  const { me } = useRefs();
+  const boss = me.role === 'admin' || me.role === 'rop';
+  const [liveCalls, setLiveCalls] = useState<any[]>([]);
+  useEffect(() => {
+    if (!boss || !ext) return;
+    let stop = false;
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const { data } = await sb().rpc('pbx_live_calls');
+      if (!stop) setLiveCalls(Array.isArray(data) ? (data as any[]).filter((c) => c.ext !== ext) : []);
+    };
+    load();
+    const t = setInterval(load, open && tab === 'live' ? 3000 : 8000);
+    return () => { stop = true; clearInterval(t); };
+  }, [boss, ext, open, tab]);
   const [dnd, setDnd] = useState(false);
   const dndRef = useRef(false);
   useEffect(() => { try { const v = localStorage.getItem('ucall-dnd') === '1'; setDnd(v); dndRef.current = v; } catch { /* */ } }, []);
@@ -449,7 +484,7 @@ export function Softphone() {
   // Сөйлесу аяқталса — қорытынды жазу ұсынылады
   const lastTalk = useRef<Call | null>(null);
   useEffect(() => {
-    if (call?.state === 'talk') lastTalk.current = call;
+    if (call?.state === 'talk' && !call.spy) lastTalk.current = call; // тыңдаудан кейін «итог звонка» сұралмайды
     if (call?.state === 'ended' && lastTalk.current?.startedAt) {
       const c = lastTalk.current;
       lastTalk.current = null;
@@ -574,7 +609,7 @@ export function Softphone() {
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-amo-blue text-sm font-bold">{initialsOf(title)}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{title}</div>
-                <div className="truncate text-xs text-white/60">{who?.contactName ? `${phoneFmt(normalizePhone(call.phone)) || call.phone} · ` : ''}{call.dir === 'in' ? 'Входящий' : 'Исходящий'}</div>
+                <div className="truncate text-xs text-white/60">{call.spy ? (call.spy === 'listen' ? '🎧 Прослушивание — вас никто не слышит' : '💬 Подсказка — слышит только менеджер') : <>{who?.contactName ? `${phoneFmt(normalizePhone(call.phone)) || call.phone} · ` : ''}{call.dir === 'in' ? 'Входящий' : 'Исходящий'}</>}</div>
               </div>
               <span className={clsx('shrink-0 text-xs tabular-nums', call.state === 'talk' ? 'font-semibold text-emerald-400' : 'text-white/60')}>{call.state === 'talk' ? (call.held ? 'Удержание' : dur) : call.state === 'calling' ? 'Вызов…' : ringing ? 'Звонит' : ''}</span>
             </div>
@@ -658,7 +693,7 @@ export function Softphone() {
             </div>
             {/* Режимдер */}
             <div className="mt-1 flex border-t border-white/10 text-xs">
-              {([['pad', 'Клавиши'], ['history', 'История'], ['contacts', 'Контакты']] as const).map(([k, l]) => {
+              {([['pad', 'Клавиши'], ['history', 'История'], ['contacts', 'Контакты'], ...(boss ? [['live', liveCalls.length ? `Эфир ${liveCalls.length}` : 'Эфир']] : [])] as [typeof tab, string][]).map(([k, l]) => {
                 const on = k === 'pad' ? tab === 'pad' && kp : tab === k;
                 return (
                   <button key={k} onClick={() => { if (k === 'pad') { setTab('pad'); setKp(!(tab === 'pad' && kp)); } else setTab(tab === k ? 'pad' : k); }} className={clsx('flex-1 py-1.5 font-medium transition', on ? 'bg-white/10 text-white' : 'text-white/55 hover:bg-white/5 hover:text-white')}>{l}</button>
@@ -688,6 +723,33 @@ export function Softphone() {
                       </div>
                       {h.lead_id && <Link href={`/leads/${h.lead_id}`} title="Сделка" className="px-1 text-xs opacity-0 group-hover:opacity-100">💼</Link>}
                       <button onClick={() => dial({ phone: h.phone, contactId: h.contact_id, leadId: h.lead_id, name })} disabled={!online} title="Перезвонить" className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500 hover:text-white disabled:opacity-35"><Phone cls="h-3.5 w-3.5" /></button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {tab === 'live' && (
+              <div className="max-h-[300px] overflow-y-auto">
+                {liveCalls.length === 0 ? (
+                  <div className="p-4 text-center text-xs leading-relaxed text-white/50">Сейчас никто не разговаривает.<br />Здесь появятся звонки менеджеров — их можно слушать вживую.</div>
+                ) : liveCalls.map((c) => {
+                  const sec = Math.max(0, Math.floor((Date.now() - new Date(c.started_at).getTime()) / 1000));
+                  return (
+                    <div key={c.ext} className="border-t border-white/5 px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <span className={clsx('h-2 w-2 shrink-0 rounded-full', c.state === 'talk' ? 'animate-pulse bg-emerald-400' : 'bg-amber-300')} />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium">{c.user_name || `вн. ${c.ext}`}</div>
+                          <div className="truncate text-[11px] text-white/50">
+                            {c.direction === 'in' ? '↙' : '↗'} {c.contact || phoneFmt(normalizePhone(c.peer ?? '')) || c.peer || '—'} · {c.state === 'talk' ? fmtDur(sec) : 'вызов…'}
+                          </div>
+                        </div>
+                        {c.lead_id && <Link href={`/leads/${c.lead_id}`} title="Сделка" className="px-1 text-xs">💼</Link>}
+                      </div>
+                      <div className="mt-1.5 flex gap-1.5 pl-4">
+                        <button onClick={() => spyCall(c, 'listen')} disabled={!online || !!call || c.state !== 'talk'} title="Слушать: никто вас не слышит" className="flex-1 rounded-md bg-white/10 py-1 text-[12px] font-semibold hover:bg-white/20 disabled:opacity-35">🎧 Слушать</button>
+                        <button onClick={() => spyCall(c, 'whisper')} disabled={!online || !!call || c.state !== 'talk'} title="Подсказать: слышит только менеджер" className="flex-1 rounded-md bg-white/10 py-1 text-[12px] font-semibold hover:bg-white/20 disabled:opacity-35">💬 Подсказать</button>
+                      </div>
                     </div>
                   );
                 })}
