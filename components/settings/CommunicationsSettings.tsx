@@ -376,7 +376,12 @@ function GreenQrModal({ channelId, onClose }: { channelId: number; onClose: () =
         const j = await r.json();
         if (!alive) return;
         if (j.authorized) { setDone(j.phone ? '+' + j.phone : 'номер'); setQr(null); return; }
-        if (j.qr) { setQr(j.qr); setMsg(''); } else setMsg(j.error || 'QR пока недоступен');
+        if (j.qr) { setQr(j.qr); setMsg(''); } else {
+          const e = String(j.error || '');
+          setMsg(/starting|socket not open|not ready|sleep/i.test(e)
+            ? '⏳ Green API запускает инстанс (обычно 2–5 минут после покупки). QR-код появится здесь автоматически — не закрывайте окно.'
+            : e || 'QR пока недоступен');
+        }
       } catch {
         if (alive) setMsg('Нет связи с сервером, повторяем…');
       }
