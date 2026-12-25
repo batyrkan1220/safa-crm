@@ -146,10 +146,10 @@ export function TelephonySettings() {
               <Toggle checked={s.enabled} onChange={(v) => set({ enabled: v })} label="Телефония включена" />
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="SIP-логин (из письма оператора)">
-                  <Input value={s.sip_login} onChange={(e) => set({ sip_login: e.target.value })} placeholder="например zy7YST2b" />
+                  <Input name="pbx-sip-account" autoComplete="off" data-lpignore="true" data-1p-ignore spellCheck={false} value={s.sip_login} onChange={(e) => set({ sip_login: e.target.value.trim() })} placeholder="например zy7YST2b" />
                 </Field>
                 <Field label="Пароль SIP">
-                  <Input type="password" autoComplete="new-password" value={s.sip_password} onChange={(e) => set({ sip_password: e.target.value })} placeholder={hasPass ? '•••••••• (сохранён — оставьте пустым)' : 'Пароль из письма оператора'} />
+                  <Input type="password" name="pbx-sip-secret" autoComplete="new-password" data-lpignore="true" data-1p-ignore value={s.sip_password} onChange={(e) => set({ sip_password: e.target.value })} placeholder={hasPass ? '•••••••• (сохранён — оставьте пустым)' : 'Пароль из письма оператора'} />
                 </Field>
                 <Field label="Сервер">
                   <Select value={s.sip_server} onChange={(e) => set({ sip_server: e.target.value })} options={[['almpbx.tele2.kz', 'Алматы — almpbx.tele2.kz'], ['astpbx.tele2.kz', 'Астана — astpbx.tele2.kz']]} />
