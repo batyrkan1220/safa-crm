@@ -214,6 +214,16 @@ export function PlatformView() {
               <div className="grid gap-4 xl:grid-cols-3">
                 <Card title="Сервер и хранилище">
                   <div className="space-y-4 text-sm">
+                    <button
+                      onClick={async () => {
+                        const r = await fetch('/api/tg/setup', { method: 'POST' });
+                        const j = await r.json().catch(() => ({}));
+                        toast(j.ok ? `Telegram-бот @${j.bot} настроен: вебхук и кнопка «uCRM» установлены` : j.error || 'Ошибка', !j.ok);
+                      }}
+                      className="w-full rounded-lg border border-amo-border px-3 py-2 text-left hover:border-amo-blue"
+                    >
+                      ✈️ Настроить Telegram-бот (Mini App)
+                    </button>
                     {disk && (
                       <div>
                         <div className="flex justify-between"><span>Диск сервера</span><b className="tabular-nums">{fileSize(disk.total - disk.free)} из {fileSize(disk.total)}</b></div>

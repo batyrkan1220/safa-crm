@@ -223,6 +223,8 @@ export function ProfilePage() {
             </div>
           </Section>
 
+          <TelegramSection />
+
           <Section title="Сеансы" desc="Если вошли на чужом компьютере — выйдите везде">
             <div className="flex flex-wrap gap-2">
               <button onClick={() => signOut(false)} className="rounded-lg border border-amo-border px-4 py-2 text-sm hover:border-amo-blue">Выйти</button>
@@ -245,5 +247,47 @@ export function ProfilePage() {
       )}
       {toastNode}
     </div>
+  );
+}
+
+/** Telegram Mini App (@ucrmkz_bot): uCRM телефонда — сделкалар, бір тапта қоңырау, тапсырмалар */
+function TelegramSection() {
+  const [linked, setLinked] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { toast, toastNode } = useToast();
+  useEffect(() => {
+    sb().auth.getUser().then(({ data }: { data: any }) => {
+      if (!data.user) return;
+      sb().from('profiles').select('telegram_id').eq('id', data.user.id).maybeSingle().then(({ data: p }: { data: any }) => setLinked(!!p?.telegram_id));
+    });
+  }, []);
+  async function connect() {
+    setBusy(true);
+    const r = await fetch('/api/tg/link', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!j.ok) return toast(j.error || 'Ошибка', true);
+    window.open(j.url, '_blank');
+  }
+  async function disconnect() {
+    await fetch('/api/tg/link', { method: 'DELETE' });
+    setLinked(false);
+  }
+  return (
+    <Section title="Telegram" desc="uCRM в телефоне: сделки, звонок клиенту в один тап, задачи и примечания — прямо в Telegram">
+      {toastNode}
+      {linked ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="text-emerald-600">✓ Telegram подключён</span>
+          <a href="https://t.me/ucrmkz_bot" target="_blank" rel="noreferrer" className="rounded-lg bg-amo-blue px-4 py-2 font-semibold text-white">Открыть @ucrmkz_bot</a>
+          <button onClick={disconnect} className="text-amo-muted hover:text-red-500">Отключить</button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <button onClick={connect} disabled={busy} className="rounded-lg bg-[#229ED9] px-4 py-2 font-semibold text-white hover:opacity-90 disabled:opacity-60">{busy ? 'Готовим ссылку…' : '✈️ Подключить Telegram'}</button>
+          <span className="text-xs text-amo-muted">Откроется бот — нажмите «Старт», и аккаунт привяжется автоматически (ссылка действует 15 минут)</span>
+        </div>
+      )}
+    </Section>
   );
 }
