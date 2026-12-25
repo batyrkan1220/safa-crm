@@ -48,6 +48,22 @@ export function CommunicationsSettings() {
   const [tpl, setTpl] = useState<any>(null);
   const base = typeof window !== 'undefined' ? window.location.origin : '';
   const [qrFor, setQrFor] = useState<number | null>(null);
+  // Серіктес режимі: WhatsApp нөмірін бір батырмамен (кілтсіз) қосу
+  const [gaPartner, setGaPartner] = useState(false);
+  const [gaCreating, setGaCreating] = useState(false);
+  useEffect(() => { fetch('/api/admin/greenapi').then((r) => r.json()).then((j) => setGaPartner(!!j.partner)).catch(() => {}); }, []);
+  async function gaAutoConnect() {
+    setGaCreating(true);
+    try {
+      const r = await fetch('/api/admin/greenapi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'create', name: 'WhatsApp' }) });
+      const j = await r.json().catch(() => ({ error: 'Нет ответа сервера' }));
+      if (!j.ok) return toast(j.error || 'Ошибка', true);
+      await load();
+      setQrFor(j.channel_id);
+    } finally {
+      setGaCreating(false);
+    }
+  }
 
   const load = useCallback(async () => {
     const supabase = sb();
@@ -97,6 +113,14 @@ export function CommunicationsSettings() {
   }
   async function delChannel(id: number) {
     if (!(await amoConfirm('Отключить канал?'))) return;
+    const c = channels.find((x) => x.id === id);
+    if (c?.kind === 'green_api' && (c.config as any)?.managed) {
+      const r = await fetch('/api/admin/greenapi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: id, action: 'delete' }) });
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok) return toast(j.error || 'Не удалось отключить', true);
+      setCh(null);
+      return load();
+    }
     await ok(sb().from('channels').delete().eq('id', id));
     setCh(null);
     load();
@@ -117,7 +141,10 @@ export function CommunicationsSettings() {
       <AdminOnly>
         <Tabs tabs={[['channels', 'Каналы'], ['templates', 'Шаблоны ответов'], ['bots', 'Список ботов']]} value={tab} onChange={setTab} />
         {tab === 'channels' && (
-          <Card title="Подключенные каналы" actions={<Button variant="primary" onClick={() => setCh({ kind: 'wazzup', name: 'Wazzup', config: {}, is_active: true })}>+ Подключить</Button>}>
+          <Card title="Подключенные каналы" actions={<div className="flex gap-2">
+            {gaPartner && <Button variant="primary" disabled={gaCreating} onClick={gaAutoConnect}>{gaCreating ? 'Создаём…' : '+ WhatsApp по QR-коду'}</Button>}
+            <Button variant={gaPartner ? 'ghost' : 'primary'} onClick={() => setCh({ kind: 'wazzup', name: 'Wazzup', config: {}, is_active: true })}>+ Подключить</Button>
+          </div>}>
             <p className="mb-3 text-sm text-amo-muted">Все входящие сообщения сохраняются в Supabase (беседы, сообщения, файлы) и создают сделку в выбранной воронке («Неразобранное» или первый этап).</p>
             {channels.map((c) => (
               <div key={c.id} className="flex items-center justify-between border-b py-3">

@@ -2,7 +2,17 @@
 import { randomBytes } from 'crypto';
 import { json, requireAdmin } from '@/lib/server/auth';
 import { tdb } from '@/lib/server/tenant';
-import { gaPhoneOfInstance, gaQr, gaSetup, gaState } from '@/lib/server/greenapi';
+import { gaPartnerCreate, gaPartnerDelete, gaPartnerEnabled, gaPhoneOfInstance, gaQr, gaSetup, gaState } from '@/lib/server/greenapi';
+
+/** Бір компанияға автоматты жасалатын WhatsApp нөмірлер шегі */
+const MAX_AUTO = Number(process.env.GREEN_API_MAX_PER_TENANT || 3);
+
+/** Серіктес режимі қосулы ма (UI «Подключить WhatsApp по QR» батырмасын көрсету үшін) */
+export async function GET() {
+  const me = await requireAdmin();
+  if (!me) return json({ error: 'Только для администратора' }, 403);
+  return json({ partner: gaPartnerEnabled() });
+}
 
 /**
  * Green API арнасын басқару (тек әкімші):
@@ -13,12 +23,41 @@ import { gaPhoneOfInstance, gaQr, gaSetup, gaState } from '@/lib/server/greenapi
 export async function POST(req: Request) {
   const me = await requireAdmin();
   if (!me) return json({ error: 'Только для администратора' }, 403);
-  const { channel_id, action = 'connect' } = await req.json().catch(() => ({}));
-  if (!channel_id) return json({ error: 'Не указан канал' }, 400);
+  const { channel_id, action = 'connect', name } = await req.json().catch(() => ({}));
   const admin = tdb(me.tenant_id);
+
+  // Автоматты: инстансты серіктес аккаунтынан жасаймыз — клиент Green API-ге кірмейді, кілт енгізбейді
+  if (action === 'create') {
+    if (!gaPartnerEnabled()) return json({ ok: false, error: 'Автоподключение недоступно — обратитесь к администратору uCRM' }, 400);
+    const { data: existing } = await admin.from('channels').select('id, config').eq('kind', 'green_api');
+    if ((existing ?? []).filter((c: any) => c.config?.managed).length >= MAX_AUTO) return json({ ok: false, error: `Лимит WhatsApp-номеров: ${MAX_AUTO}. Обратитесь к администратору uCRM.` }, 400);
+    const secret = randomBytes(24).toString('hex');
+    const { data: row, error } = await admin.from('channels').insert({ kind: 'green_api', name: String(name || 'WhatsApp').slice(0, 80), is_active: true, config: { secret, managed: true, state: 'starting' } }).select('id').single();
+    if (error || !row) return json({ ok: false, error: error?.message ?? 'Не удалось создать канал' }, 500);
+    try {
+      const origin = process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
+      const { data: t } = await admin.from('tenants').select('slug').eq('id', me.tenant_id).maybeSingle();
+      const inst = await gaPartnerCreate(`ucrm-${t?.slug ?? me.tenant_id}-${row.id}`, `${origin}/api/webhooks/greenapi/${row.id}?s=${secret}`, secret);
+      await admin.from('channels').update({ config: { ...inst, secret, managed: true, state: 'starting', connected_at: new Date().toISOString() } }).eq('id', row.id);
+      return json({ ok: true, channel_id: row.id });
+    } catch (e: any) {
+      await admin.from('channels').delete().eq('id', row.id);
+      return json({ ok: false, error: e.message }, 502);
+    }
+  }
+
+  if (!channel_id) return json({ error: 'Не указан канал' }, 400);
   const { data: ch } = await admin.from('channels').select('*').eq('id', channel_id).eq('kind', 'green_api').maybeSingle();
   if (!ch) return json({ error: 'Канал не найден' }, 404);
   const cfg = ch.config ?? {};
+  // Каналды өшіру: автоматты жасалған инстанс серіктес аккаунтынан да жойылады (төлем тоқтайды)
+  if (action === 'delete') {
+    if (cfg.managed && cfg.id_instance) {
+      try { await gaPartnerDelete(cfg.id_instance); } catch (e: any) { return json({ ok: false, error: e.message }, 502); }
+    }
+    await admin.from('channels').delete().eq('id', ch.id);
+    return json({ ok: true });
+  }
   try {
     if (action === 'qr') {
       const q = await gaQr(cfg);

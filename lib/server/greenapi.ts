@@ -90,6 +90,56 @@ export async function gaPhoneOfInstance(cfg: GaConfig): Promise<string | null> {
   }
 }
 
+/* ── Серіктес (Partner) API: инстансты CRM-нің өзі жасайды/жояды, төлем — серіктес аккаунтынан ── */
+const PARTNER_URL = () => (process.env.GREEN_API_PARTNER_URL || 'https://api.green-api.com').trim().replace(/\/+$/, '');
+export const gaPartnerEnabled = () => !!process.env.GREEN_API_PARTNER_TOKEN?.trim();
+
+async function partnerCall(method: string, body: unknown) {
+  const token = process.env.GREEN_API_PARTNER_TOKEN?.trim();
+  if (!token) throw new Error('Green API: партнёрский токен не настроен на сервере');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const r = await fetch(`${PARTNER_URL()}/partner/${method}/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
+    const j: any = await r.json().catch(() => null);
+    // Қате де HTTP 200 болып келеді: {"code":401,"description":"Unauthorized"}
+    if (!r.ok || (j && typeof j.code === 'number' && j.code >= 400)) throw new Error(`Green API (partner): ${j?.description || j?.message || 'HTTP ' + r.status}`);
+    return j;
+  } catch (e: any) {
+    throw new Error(e?.name === 'AbortError' ? 'Green API (partner): нет ответа' : e.message);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Жаңа инстанс: вебхук пен хабарлама баптаулары бірден беріледі */
+export async function gaPartnerCreate(name: string, webhookUrl: string, token: string) {
+  const j = await partnerCall('createInstance', {
+    name: name.slice(0, 100),
+    webhookUrl,
+    webhookUrlToken: token,
+    incomingWebhook: 'yes',
+    outgoingWebhook: 'yes',
+    outgoingMessageWebhook: 'yes',
+    outgoingAPIMessageWebhook: 'yes',
+    stateWebhook: 'yes',
+    incomingCallWebhook: 'yes',
+    markIncomingMessagesReadedOnReply: 'yes',
+  });
+  if (!j?.idInstance || !j?.apiTokenInstance) throw new Error('Green API (partner): инстанс не создан');
+  return {
+    id_instance: String(j.idInstance),
+    api_token: String(j.apiTokenInstance),
+    api_url: String(j.apiUrl || 'https://api.green-api.com').replace(/\/+$/, ''),
+    media_url: String(j.mediaUrl || j.apiUrl || '').replace(/\/+$/, ''),
+  };
+}
+
+/** Инстансты жою (төлем тоқтайды) */
+export async function gaPartnerDelete(idInstance: string | number) {
+  return partnerCall('deleteInstanceAccount', { idInstance: Number(idInstance) });
+}
+
 /** Вебхук пен хабарламаларды баптау (инстанс қайта жүктеледі, 5 мин ішінде күшіне енеді) */
 export async function gaSetup(cfg: GaConfig, webhookUrl: string, token: string) {
   return gaCall(cfg, 'setSettings', {
