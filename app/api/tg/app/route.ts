@@ -170,6 +170,16 @@ export async function POST(req: Request) {
       const lead = (lc ?? []).map((x: any) => x.leads).find((l: any) => l && !l.deleted_at);
       return json({ ok: true, contact: c, lead: lead ? { id: lead.id, name: lead.name } : null });
     }
+    case 'sip': {
+      // Mini App ішіндегі uCall (WebRTC) үшін менің ішкі нөмірім — сайттағы uCall-мен бірдей
+      const ad = sbAdmin();
+      const { data: ps } = await ad.from('pbx_settings').select('enabled').eq('tenant_id', me.tenant_id).maybeSingle();
+      if (!ps?.enabled) return json({ ok: false, error: 'Телефония не подключена (Настройки → Телефония)' });
+      await ad.from('pbx_extensions').upsert({ tenant_id: me.tenant_id, user_id: me.id }, { onConflict: 'user_id', ignoreDuplicates: true });
+      const { data: ex } = await ad.from('pbx_extensions').select('ext, secret, enabled').eq('user_id', me.id).eq('tenant_id', me.tenant_id).maybeSingle();
+      if (!ex?.ext || !ex.enabled) return json({ ok: false, error: 'Внутренний номер отключён' });
+      return json({ ok: true, ext: ex.ext, secret: ex.secret });
+    }
     case 'phone_call': {
       // uCall (Mini App): телефоннан шалынды — сделкаға (болса) белгі
       const lid = Number(b.lead_id) || 0;

@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useTgPhone } from './TgPhone';
 
 /*
  * uCRM — Telegram Mini App (@ucrmkz_bot).
@@ -36,17 +37,9 @@ const initials = (s?: string) => (String(s ?? '#').replace(/[^\p{L}\p{N} ]/gu, '
 const GRAD = ['from-fuchsia-500 to-pink-500', 'from-orange-400 to-rose-500', 'from-emerald-400 to-teal-500', 'from-sky-400 to-blue-600', 'from-violet-500 to-indigo-600', 'from-amber-400 to-orange-500'];
 const gradOf = (s?: string) => GRAD[[...String(s ?? '')].reduce((a, c) => a + c.charCodeAt(0), 0) % GRAD.length];
 const MSG: Record<string, string> = { whatsapp: '🟢 WhatsApp', telegram: '✈️ Telegram', instagram: '📸 Instagram', web: '💬 Сайт', vk: 'VK', avito: 'Avito' };
-/**
- * Телефонның өз қоңырауы. Telegram WebView tel: сілтемесін блоктайды, сондықтан /tel бетін
- * сыртқы браузерде ашамыз (openLink) — ол бірден қоңырау экранын шақырады.
- */
-const callTel = (phone: string) => {
-  const d = digits(phone);
-  if (d.length < 5) return;
-  const w = W();
-  if (w?.openLink) w.openLink(`${location.origin}/tel?p=${d}`, { try_instant_view: false });
-  else location.href = `tel:+${d}`;
-};
+type Phone = ReturnType<typeof useTgPhone>;
+const PhoneCtx = createContext<Phone | null>(null);
+const usePhone = () => useContext(PhoneCtx)!;
 
 function Avatar({ name, src, size = 44 }: { name?: string; src?: string | null; size?: number }) {
   if (src) return <img src={src} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
@@ -105,8 +98,15 @@ export function TgApp() {
     );
   }
 
+  return <Linked me={me} open={open} setOpen={setOpen} creating={creating} setCreating={setCreating} tab={tab} setTab={setTab} />;
+}
+
+function Linked({ me, open, setOpen, creating, setCreating, tab, setTab }: any) {
+  const phone = useTgPhone(api);
   return (
+    <PhoneCtx.Provider value={phone}>
     <Shell>
+      {phone.call && <CallScreen />}
       {open ? (
         <LeadView id={open.id} focusChat={open.chat} onClose={() => setOpen(null)} />
       ) : creating ? (
@@ -123,6 +123,9 @@ export function TgApp() {
                 <div className="text-xl font-extrabold leading-tight">{tab === 'leads' ? 'Сделки' : tab === 'chats' ? 'Чаты' : 'uCall'}</div>
                 <div className="truncate text-xs text-white/75">{me.company?.name} · {me.me?.name}</div>
               </div>
+              <div className="ml-auto shrink-0">
+                <LineBadge />
+              </div>
             </div>
           </div>
           <div className="-mt-3 rounded-t-3xl bg-[#f3f5ff] pb-28 pt-4">
@@ -137,7 +140,63 @@ export function TgApp() {
         </>
       )}
     </Shell>
+    </PhoneCtx.Provider>
   );
+}
+
+/* ── Қоңырау экраны (uCall) ── */
+function CallScreen() {
+  const p = usePhone();
+  const c = p.call!;
+  const [now, setNow] = useState(0);
+  const [pad, setPad] = useState(false);
+  useEffect(() => { if (c.state !== 'talk') return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [c.state]);
+  useEffect(() => {
+    if (c.name || c.phone.length < 10) return;
+    api('lookup', { phone: c.phone }).then((j) => j.contact && p.setWho(j.contact.name, j.lead?.id ?? null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.phone]);
+  const sec = c.state === 'talk' && c.startedAt ? Math.max(0, Math.floor(((now || Date.now()) - c.startedAt) / 1000)) : 0;
+  const status = c.state === 'talk' ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : c.state === 'ringing' ? 'Входящий звонок…' : c.state === 'calling' ? 'Вызов…' : c.reason || 'Звонок завершён';
+  const btn = 'flex h-16 w-16 items-center justify-center rounded-full text-2xl transition active:scale-90';
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col items-center bg-gradient-to-b from-indigo-700 via-blue-700 to-cyan-600 px-6 text-white" style={{ paddingTop: 'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 40px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 36px)' }}>
+      <div className="text-xs font-semibold uppercase tracking-[0.2em] text-white/60">uCall · {c.dir === 'in' ? 'входящий' : 'исходящий'}</div>
+      <div className="mt-8"><Avatar name={c.name || c.phone} size={104} /></div>
+      <div className="mt-5 max-w-full truncate text-center text-2xl font-extrabold">{c.name || fmtPhone(c.phone)}</div>
+      {c.name && <div className="mt-1 text-sm tabular-nums text-white/70">{fmtPhone(c.phone)}</div>}
+      <div className={`mt-3 rounded-full px-4 py-1 text-sm font-semibold ${c.state === 'ended' && c.reason ? 'bg-rose-500/90' : 'bg-white/15'} ${c.state === 'talk' ? 'tabular-nums' : ''}`}>{status}</div>
+      {c.state === 'talk' && <div className="mt-2 text-[11px] text-white/60">● Запись разговора — сохранится в сделке</div>}
+      <div className="flex-1" />
+      {pad && c.state === 'talk' && (
+        <div className="mb-6 grid w-full max-w-xs grid-cols-3 gap-3">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'].map((k) => (
+            <button key={k} onClick={() => { haptic(); p.dtmf(k); }} className="h-14 rounded-2xl bg-white/15 text-2xl font-semibold active:bg-white/30">{k}</button>
+          ))}
+        </div>
+      )}
+      {c.state === 'ringing' ? (
+        <div className="flex w-full max-w-xs justify-between">
+          <button onClick={() => { haptic('medium'); p.hangup(); }} className={`${btn} bg-rose-500 shadow-xl shadow-rose-900/40`}><span className="rotate-[135deg]">📞</span></button>
+          <button onClick={() => { haptic('medium'); p.answer(); }} className={`${btn} animate-pulse bg-emerald-500 shadow-xl shadow-emerald-900/40`}>📞</button>
+        </div>
+      ) : c.state === 'ended' ? (
+        <div className="h-16" />
+      ) : (
+        <div className="flex w-full max-w-xs items-center justify-between">
+          <button onClick={() => { haptic(); p.mute(); }} className={`${btn} ${c.muted ? 'bg-white text-indigo-700' : 'bg-white/15'}`}>{c.muted ? '🔇' : '🎙️'}</button>
+          <button onClick={() => { haptic('medium'); p.hangup(); }} className="flex h-20 w-20 items-center justify-center rounded-full bg-rose-500 text-3xl shadow-xl shadow-rose-900/40 active:scale-90"><span className="rotate-[135deg]">📞</span></button>
+          <button onClick={() => { haptic(); setPad((v) => !v); }} disabled={c.state !== 'talk'} className={`${btn} ${pad ? 'bg-white text-indigo-700' : 'bg-white/15'} disabled:opacity-30`}>⌗</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LineBadge() {
+  const p = usePhone();
+  const t = p.reg === 'ok' ? ['bg-emerald-400', 'Линия'] : p.reg === 'fail' ? ['bg-rose-400', 'Нет линии'] : ['bg-amber-300 animate-pulse', 'Линия…'];
+  return <span className="flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur"><span className={`h-2 w-2 rounded-full ${t[0]}`} />{t[1]}</span>;
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -261,6 +320,7 @@ function LeadView({ id, focusChat, onClose }: { id: number; focusChat?: boolean;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
+  const phone = usePhone();
   const load = useCallback(async () => setD(await api('lead', { id })), [id]);
   useEffect(() => { load(); }, [load]);
   const hasData = !!d;
@@ -269,7 +329,7 @@ function LeadView({ id, focusChat, onClose }: { id: number; focusChat?: boolean;
   if (!d.ok) return <Center title="Нет доступа" text={d.error || ''} action={<button onClick={onClose} className="mt-6 font-semibold text-indigo-600">Назад</button>} />;
   const users = new Map((d.users ?? []).map((u: any) => [u.id, u.full_name]));
   const stage = d.stages.find((s: any) => s.id === d.lead.stage_id);
-  const call = (phone: string) => { haptic('medium'); api('call_log', { id, phone }); callTel(phone); };
+  const call = (p: string, name?: string) => { haptic('medium'); phone.dial(p, { leadId: id, name: name || d.lead.name }); };
   const wa = (phone: string) => { const u = `https://wa.me/${digits(phone)}`; if (W()?.openLink) W().openLink(u); else window.open(u); };
   const setStage = async (sid: number) => {
     if (sid === d.lead.stage_id) return;
@@ -329,7 +389,7 @@ function LeadView({ id, focusChat, onClose }: { id: number; focusChat?: boolean;
               <div key={p} className="mt-3">
                 <div className="mb-1.5 text-center text-lg font-semibold tabular-nums tracking-wide">{fmtPhone(p)}</div>
                 <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => call(p)} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-500 font-bold text-white shadow-lg shadow-emerald-500/30 active:scale-95">📞 Позвонить</button>
+                  <button onClick={() => call(p, c.name)} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-500 font-bold text-white shadow-lg shadow-emerald-500/30 active:scale-95">📞 uCall</button>
                   <button onClick={() => wa(p)} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#25D366]/15 font-bold text-[#128C4B] active:scale-95">WhatsApp</button>
                 </div>
               </div>
@@ -450,11 +510,13 @@ function UCall({ onOpen }: { onOpen: (id: number) => void }) {
     return () => clearTimeout(t);
   }, [num]);
   const press = (k: string) => { haptic(); setNum((n) => (k === '⌫' ? n.slice(0, -1) : (n + k).slice(0, 16))); };
-  const dial = (phone: string, leadId?: number | null) => {
+  const ph = usePhone();
+  const busy = !!ph.call;
+  useEffect(() => { if (!busy) api('calls').then((j) => setHist(j.calls ?? [])); }, [busy]);
+  const dial = (phone: string, leadId?: number | null, name?: string | null) => {
     if (digits(phone).length < 5) return;
     haptic('medium');
-    api('phone_call', { phone, lead_id: leadId ?? who?.lead?.id ?? null });
-    callTel(phone);
+    ph.dial(phone, { leadId: leadId ?? who?.lead?.id ?? null, name: name ?? who?.contact?.name ?? null });
   };
   return (
     <div className="px-4">
@@ -474,7 +536,8 @@ function UCall({ onOpen }: { onOpen: (id: number) => void }) {
             </button>
           ))}
         </div>
-        <button onClick={() => dial(num)} disabled={digits(num).length < 5} className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-500 text-lg font-bold text-white shadow-lg shadow-emerald-500/30 transition active:scale-[0.98] disabled:opacity-30">
+        <div className="mt-3 text-center text-[11px] text-slate-400">{ph.reg === 'ok' ? 'Звонок через линию компании · запись сохранится в сделке' : ph.reg === 'fail' ? ph.err : 'Подключаем линию…'}</div>
+        <button onClick={() => dial(num)} disabled={digits(num).length < 5 || ph.reg !== 'ok'} className="mt-2 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-500 text-lg font-bold text-white shadow-lg shadow-emerald-500/30 transition active:scale-[0.98] disabled:opacity-30">
           📞 Позвонить
         </button>
       </div>
@@ -491,7 +554,7 @@ function UCall({ onOpen }: { onOpen: (id: number) => void }) {
                   <div className={`truncate font-semibold ${missed ? 'text-rose-500' : ''}`}>{c.name || fmtPhone(c.phone)}</div>
                   <div className="truncate text-xs text-slate-400">{when(c.created_at)}{c.duration_sec ? ` · ${Math.floor(c.duration_sec / 60)}:${String(c.duration_sec % 60).padStart(2, '0')}` : missed ? ' · не отвечен' : ''}</div>
                 </button>
-                <button onClick={() => dial(c.phone, c.lead_id)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-green-500 text-white shadow-md shadow-emerald-500/30 active:scale-95">📞</button>
+                <button onClick={() => dial(c.phone, c.lead_id, c.name)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-green-500 text-white shadow-md shadow-emerald-500/30 active:scale-95">📞</button>
               </div>
             );
           })}
