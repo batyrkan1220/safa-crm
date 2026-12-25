@@ -56,8 +56,8 @@ export async function POST(req: Request) {
       const id = Number(b.id);
       if (!(await canLead(id))) return json({ ok: false, error: 'Нет доступа' }, 403);
       const [{ data: lead }, { data: lc }, { data: notes }] = await Promise.all([
-        db.from('leads').select('id, name, price, stage_id, pipeline_id, responsible_id, created_at').eq('id', id).single(),
-        db.from('lead_contacts').select('is_main, contacts(id, name, phones, emails)').eq('lead_id', id),
+        db.from('leads').select('id, name, price, stage_id, pipeline_id, responsible_id, created_at, custom').eq('id', id).single(),
+        db.from('lead_contacts').select('is_main, contacts(id, name, phones, emails, custom)').eq('lead_id', id),
         db.from('notes').select('id, kind, body, params, created_at, created_by').eq('entity', 'lead').eq('entity_id', id).is('deleted_at', null).order('created_at', { ascending: false }).limit(30),
       ]);
       const { data: stages } = await db.from('stages').select('id, name, color, kind, sort').eq('pipeline_id', lead!.pipeline_id).order('sort');
@@ -65,7 +65,52 @@ export async function POST(req: Request) {
       const uids = [...new Set([lead!.responsible_id, ...(notes ?? []).map((n: any) => n.created_by)].filter(Boolean))];
       const { data: users } = uids.length ? await db.from('profiles').select('id, full_name').in('id', uids) : { data: [] };
       const contacts = (lc ?? []).sort((a: any, c: any) => Number(c.is_main) - Number(a.is_main)).map((r: any) => r.contacts).filter(Boolean);
-      return json({ ok: true, lead, pipeline: pipe?.name, stages: (stages ?? []).filter((s: any) => s.kind !== 'unsorted'), contacts, notes: notes ?? [], users: users ?? [] });
+      // Формалар: сделка мен контакт өрістері (API/статистика/формула/файл өрістерінен басқа)
+      const [{ data: fields }, { data: team }, { data: calls }] = await Promise.all([
+        db.from('custom_fields').select('id, entity, name, code, type, options, sort, is_required').in('entity', ['lead', 'contact']).eq('is_api_only', false).eq('is_stats', false).is('formula', null).neq('type', 'file').order('sort'),
+        db.from('profiles').select('id, full_name').eq('is_active', true).order('full_name'),
+        db.from('calls').select('id, direction, phone, duration_sec, status, recording_url, user_id, created_at').eq('lead_id', id).order('created_at', { ascending: false }).limit(30),
+      ]);
+      const allUsers = [...(users ?? []), ...(team ?? []).filter((t: any) => !(users ?? []).some((u: any) => u.id === t.id))];
+      return json({ ok: true, lead, pipeline: pipe?.name, stages: (stages ?? []).filter((s: any) => s.kind !== 'unsorted'), contacts, notes: notes ?? [], users: allUsers, team: team ?? [], fields: fields ?? [], calls: calls ?? [] });
+    }
+    case 'save_lead': {
+      const id = Number(b.id);
+      const lead = await canLead(id);
+      if (!lead) return json({ ok: false, error: 'Нет доступа' }, 403);
+      const { data: cur } = await db.from('leads').select('custom').eq('id', id).single();
+      const patch: Record<string, unknown> = { updated_by: me.id };
+      if (typeof b.name === 'string' && b.name.trim()) patch.name = b.name.trim().slice(0, 300);
+      if (b.price !== undefined) patch.price = Math.max(0, Number(String(b.price).replace(/[^\d.]/g, '')) || 0);
+      if (b.responsible_id && (all || b.responsible_id === me.id)) patch.responsible_id = String(b.responsible_id);
+      if (b.custom && typeof b.custom === 'object') patch.custom = { ...((cur as any)?.custom ?? {}), ...b.custom };
+      const { error } = await db.from('leads').update(patch).eq('id', id);
+      return json(error ? { ok: false, error: error.message } : { ok: true });
+    }
+    case 'save_contact': {
+      const lid = Number(b.lead_id), cid = Number(b.id);
+      if (!(await canLead(lid))) return json({ ok: false, error: 'Нет доступа' }, 403);
+      const { data: link } = await db.from('lead_contacts').select('contact_id').eq('lead_id', lid).eq('contact_id', cid).maybeSingle();
+      if (!link) return json({ ok: false, error: 'Контакт не найден' }, 404);
+      const { data: cur } = await db.from('contacts').select('custom').eq('id', cid).single();
+      const patch: Record<string, unknown> = {};
+      if (typeof b.name === 'string') patch.name = b.name.trim().slice(0, 300) || null;
+      if (Array.isArray(b.phones)) patch.phones = [...new Set(b.phones.map((x: string) => normalizePhone(String(x))).filter(Boolean))];
+      if (Array.isArray(b.emails)) patch.emails = [...new Set(b.emails.map((x: string) => String(x).trim().toLowerCase()).filter((x: string) => x.includes('@')))];
+      if (b.custom && typeof b.custom === 'object') patch.custom = { ...((cur as any)?.custom ?? {}), ...b.custom };
+      const { error } = await db.from('contacts').update(patch).eq('id', cid);
+      return json(error ? { ok: false, error: error.message } : { ok: true });
+    }
+    case 'contacts': {
+      // uCall «Контакты»: аты немесе телефоны бойынша
+      const q = String(b.q ?? '').trim();
+      const d = q.replace(/\D/g, '');
+      const byPhone = d.length >= 3 && d.length === q.replace(/[\s+()-]/g, '').length;
+      let qq = db.from('contacts').select('id, name, phones').is('deleted_at', null).not('phones', 'eq', '{}').order('updated_at', { ascending: false }).limit(byPhone ? 1000 : 40);
+      if (q && !byPhone) qq = qq.ilike('name', `%${q}%`);
+      const { data, error } = await qq;
+      const list = byPhone ? (data ?? []).filter((c: any) => (c.phones ?? []).some((p: string) => p.includes(d))).slice(0, 40) : data ?? [];
+      return json(error ? { ok: false, error: error.message, contacts: [] } : { ok: true, contacts: list });
     }
     case 'note': {
       const id = Number(b.id);
@@ -138,6 +183,10 @@ export async function POST(req: Request) {
       const { data: pipe } = await db.from('pipelines').select('id').eq('is_archive', false).order('is_main', { ascending: false }).order('sort').limit(1).maybeSingle();
       const { lead } = await findOrCreateLead(db, { contactId: contact.id, pipelineId: pipe?.id ?? null, name: lname, price: Number(b.price) || 0, responsibleId: me.id, forceNew: true, sourceKind: 'manual' });
       if (!lead) return json({ ok: false, error: 'Не удалось создать сделку' }, 500);
+      if (Number(b.stage_id)) {
+        const { data: st } = await db.from('stages').select('id, pipeline_id').eq('id', Number(b.stage_id)).maybeSingle();
+        if (st) await db.from('leads').update({ stage_id: st.id, pipeline_id: st.pipeline_id }).eq('id', lead.id);
+      }
       return json({ ok: true, id: lead.id });
     }
     case 'chats': {
