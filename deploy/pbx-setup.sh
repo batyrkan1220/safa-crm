@@ -21,7 +21,11 @@ cat >/etc/asterisk/rtp.conf <<'EOF'
 rtpstart=10002
 rtpend=20000
 icesupport=yes
-stunaddr=stun.l.google.com:19302
+; Docker / ішкі интерфейстер ICE-ке қосылмайды (әйтпесе «Error sending STUN request: Invalid argument» → браузерде дыбыс жоқ)
+ice_blacklist=172.16.0.0/12
+ice_blacklist=10.0.0.0/8
+ice_blacklist=192.168.0.0/16
+ice_blacklist=::/0
 EOF
 
 cat >/etc/asterisk/pjsip.conf <<EOF
