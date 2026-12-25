@@ -67,6 +67,7 @@ auth_rejection_permanent=no
 forbidden_retry_interval=120
 fatal_retry_interval=300
 expiration=300
+line=yes
 endpoint=trunk-${t}
 
 [trunk-${t}-auth]
