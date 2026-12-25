@@ -46,7 +46,7 @@ function render(settings, exts) {
   for (const s of settings) {
     const t = s.tenant_id;
     const num = clean(s.sip_number);
-    // Altel: SIP логині (мыс. хаттағы әріп-цифр логин) болса — тіркелу мен From соның атымен, нөмір тек CallerID
+    // Altel: тіркелу SIP логинімен, ал шығыс қоңыраудың From-ы — нөмір +77… (international11), әйтпесе 403 «Invalid User»
     const login = clean(s.sip_login) || num;
     const srv = clean(s.sip_server) || 'almpbx.tele2.kz';
     if (!login || !s.sip_password) continue;
@@ -86,7 +86,7 @@ disallow=all
 allow=alaw,ulaw
 outbound_auth=trunk-${t}-auth
 aors=trunk-${t}
-from_user=${login}
+from_user=${num ? e164(num) : login}
 from_domain=${srv}
 direct_media=no
 rtp_symmetric=yes
