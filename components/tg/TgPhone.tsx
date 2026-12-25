@@ -21,6 +21,25 @@ const CAUSE: Record<string, string> = {
   'No Answer': 'Нет ответа', 'Request Timeout': 'Нет ответа', 'Connection Error': 'Нет связи с телефонией',
   'User Denied Media Access': 'Нет доступа к микрофону', 'RTP Timeout': 'Пропал звук (сеть)', 'WebRTC Error': 'Ошибка WebRTC',
 };
+/**
+ * Дыбыс шығатын жер: құлақ (earpiece) немесе динамик.
+ * iOS: audioSession «play-and-record» — сөйлесу режимі (құлақ). Android: setSinkId арқылы құрылғы таңдаймыз.
+ * Құрылғы рұқсат бермесе — false (телефон өзі шешеді).
+ */
+async function routeAudio(el: HTMLAudioElement | null, speaker: boolean): Promise<boolean> {
+  try { const as = (navigator as any).audioSession; if (as) as.type = speaker ? 'auto' : 'play-and-record'; } catch { /* */ }
+  const a = el as any;
+  if (!a?.setSinkId) return !!(navigator as any).audioSession;
+  try {
+    const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
+    const re = speaker ? /speaker|динамик|громк/i : /earpiece|receiver|handset|phone|ухо|трубк|телефон/i;
+    const pick = outs.find((d) => re.test(d.label)) ?? (speaker ? null : outs.find((d) => d.deviceId === 'communications'));
+    if (!pick) return false;
+    await a.setSinkId(pick.deviceId);
+    return true;
+  } catch { return false; }
+}
+
 function cleanSdp(sdp: string) {
   const lines = sdp.split('\r\n');
   const bad = (l: string) => l.startsWith('a=candidate') && (((l.split(' ')[4] ?? '').includes(':')) || (l.split(' ')[4] ?? '').endsWith('.local'));
@@ -32,6 +51,10 @@ export function useTgPhone(api: (a: string, b?: Record<string, unknown>) => Prom
   const [reg, setReg] = useState<Reg>('off');
   const [err, setErr] = useState('');
   const [call, setCall] = useState<TgCall | null>(null);
+  // Әдепкі — телефон құлағы; баптау uCall-да сақталады
+  const [speaker, setSpeakerRaw] = useState<boolean>(() => { try { return localStorage.getItem('tg.speaker') === '1'; } catch { return false; } });
+  const spkRef = useRef(speaker);
+  const [routeOk, setRouteOk] = useState<boolean | null>(null);
   const ua = useRef<any>(null);
   const sess = useRef<any>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -88,7 +111,7 @@ export function useTgPhone(api: (a: string, b?: Record<string, unknown>) => Prom
   const attach = useCallback((s: any, c: TgCall) => {
     sess.current = s;
     setCall(c);
-    const onTrack = (ev: RTCTrackEvent) => { if (audio.current) { audio.current.srcObject = ev.streams[0]; audio.current.play().catch(() => {}); } };
+    const onTrack = (ev: RTCTrackEvent) => { if (audio.current) { audio.current.srcObject = ev.streams[0]; routeAudio(audio.current, spkRef.current).then(setRouteOk); audio.current.play().catch(() => {}); } };
     if (s.connection) s.connection.addEventListener('track', onTrack);
     s.on('peerconnection', (e: any) => e.peerconnection.addEventListener('track', onTrack));
     s.on('sdp', (e: any) => { if (e.originator === 'local' && typeof e.sdp === 'string') e.sdp = cleanSdp(e.sdp); });
@@ -105,6 +128,7 @@ export function useTgPhone(api: (a: string, b?: Record<string, unknown>) => Prom
       if (pc && audio.current && !audio.current.srcObject) {
         const tr = pc.getReceivers().map((r) => r.track).filter((t): t is MediaStreamTrack => !!t && t.kind === 'audio');
         if (tr.length) { audio.current.srcObject = new MediaStream(tr); audio.current.play().catch(() => {}); }
+        routeAudio(audio.current, spkRef.current).then(setRouteOk);
       }
       setCall((x) => (x ? { ...x, state: 'talk', startedAt: Date.now() } : x));
     });
@@ -156,5 +180,12 @@ export function useTgPhone(api: (a: string, b?: Record<string, unknown>) => Prom
   };
   const dtmf = (k: string) => { try { sess.current?.sendDTMF(k); } catch { /* */ } };
   const setWho = (name: string | null, leadId: number | null) => setCall((x) => (x ? { ...x, name: x.name ?? name, leadId: x.leadId ?? leadId } : x));
-  return { reg, err, call, dial, answer, hangup, mute, dtmf, setWho };
+  /** Құлақ ⇄ динамик: қоңырау кезінде де, баптау ретінде де */
+  const setSpeaker = useCallback((v: boolean) => {
+    spkRef.current = v;
+    setSpeakerRaw(v);
+    try { localStorage.setItem('tg.speaker', v ? '1' : '0'); } catch { /* */ }
+    if (sess.current && audio.current) routeAudio(audio.current, v).then(setRouteOk);
+  }, []);
+  return { reg, err, call, dial, answer, hangup, mute, dtmf, setWho, speaker, setSpeaker, routeOk };
 }

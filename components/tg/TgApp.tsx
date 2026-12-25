@@ -392,6 +392,14 @@ function CallTab({ onOpen }: { onOpen: (id: number) => void }) {
         </div>
       </div>
       <div className="px-4"><Segmented dark value={view} onChange={setView} items={[['pad', 'Клавиши'], ['recent', 'Недавние'], ['contacts', 'Контакты']]} /></div>
+      <div className="mt-2.5 flex items-center justify-between px-5 text-[12.5px] text-white/60">
+        <span>Звук разговора</span>
+        <div className="flex rounded-full bg-white/[0.08] p-0.5">
+          {([[false, 'У уха'], [true, 'Динамик']] as const).map(([v, l]) => (
+            <button key={l} onClick={() => { haptic('select'); ph.setSpeaker(v); }} className={`rounded-full px-3 py-1 font-semibold transition ${ph.speaker === v ? 'bg-white text-[#0F172A]' : 'text-white/60'}`}>{l}</button>
+          ))}
+        </div>
+      </div>
       {view === 'pad' && <Dialer onDial={dial} onOpen={onOpen} ready={ph.reg === 'ok'} />}
       {view === 'recent' && <Recent onDial={dial} onOpen={onOpen} busy={!!ph.call} />}
       {view === 'contacts' && <Contacts onDial={dial} />}
@@ -578,9 +586,13 @@ function CallScreen() {
           ))}
         </div>
       ) : c.state === 'calling' || c.state === 'talk' ? (
-        <div className="mb-9 grid w-full max-w-[300px] grid-cols-2 justify-items-center">
-          <Round on={c.muted} label={c.muted ? 'Микрофон выкл.' : 'Микрофон'} onClick={p.mute} d={ICO.mic} />
-          <Round on={pad} label="Клавиши" onClick={() => setPad(true)} disabled={c.state !== 'talk'} d={ICO.grid} />
+        <div className="mb-9 w-full max-w-[300px]">
+          <div className="grid grid-cols-3 justify-items-center">
+            <Round on={c.muted} label={c.muted ? 'Микр. выкл.' : 'Микрофон'} onClick={p.mute} d={ICO.mic} />
+            <Round on={pad} label="Клавиши" onClick={() => setPad(true)} disabled={c.state !== 'talk'} d={ICO.grid} />
+            <Round on={p.speaker} label={p.speaker ? 'Динамик' : 'У уха'} onClick={() => p.setSpeaker(!p.speaker)} d={ICO.speaker} />
+          </div>
+          {p.routeOk === false && <div className="mt-3 text-center text-[11px] text-white/45">Этот телефон сам выбирает, куда выводить звук</div>}
         </div>
       ) : null}
       {c.state === 'ringing' ? (
