@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTgPhone } from './TgPhone';
 import { normalizePhone } from '@/lib/format';
+import { BrandMark } from '@/components/Brand';
 
 /*
  * uCRM — Telegram Mini App (@ucrmkz_bot). Мобильді қосымша сияқты: Сделки · Чаты · uCall.
@@ -39,13 +40,13 @@ const when = (s?: string) => {
 const fullWhen = (s: string) => new Date(s).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const dur = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const initials = (s?: string) => (String(s ?? '#').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '#');
-const GRAD = ['from-rose-400 to-pink-500', 'from-orange-400 to-amber-500', 'from-emerald-400 to-teal-500', 'from-sky-400 to-blue-500', 'from-violet-400 to-indigo-500', 'from-cyan-400 to-sky-600'];
+const GRAD = ['bg-[#2563EB]', 'bg-[#0EA5E9]', 'bg-[#16A34A]', 'bg-[#F59E0B]', 'bg-[#E11D48]', 'bg-[#475569]'];
 const gradOf = (s?: string) => GRAD[[...String(s ?? '')].reduce((a, c) => a + c.charCodeAt(0), 0) % GRAD.length];
 const MSG: Record<string, [string, string]> = { whatsapp: ['WhatsApp', '#25D366'], telegram: ['Telegram', '#2AABEE'], instagram: ['Instagram', '#E1306C'], web: ['Сайт', '#6366f1'], vk: ['VK', '#0077FF'], avito: ['Avito', '#00AAFF'] };
 const SAFE_TOP = 'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))';
-const NAVY = '#172a63';
+const NAVY = '#0F172A';
 const BLUE = '#2563eb';
-const GREEN = '#34c759';
+const GREEN = '#16A34A';
 
 type Phone = ReturnType<typeof useTgPhone>;
 const PhoneCtx = createContext<Phone | null>(null);
@@ -78,7 +79,7 @@ const ICO = {
 
 function Avatar({ name, src, size = 44 }: { name?: string; src?: string | null; size?: number }) {
   if (src) return <img src={src} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
-  return <span className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-semibold text-white ${gradOf(name)}`} style={{ width: size, height: size, fontSize: size * 0.38 }}>{initials(name)}</span>;
+  return <span className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-white ${gradOf(name)}`} style={{ width: size, height: size, fontSize: size * 0.38 }}>{initials(name)}</span>;
 }
 
 /* ── Түбір ── */
@@ -96,8 +97,8 @@ export function TgApp() {
         w.expand();
         try { if (w.isVersionAtLeast?.('8.0') && !w.isFullscreen) w.requestFullscreen(); } catch { /* ескі клиент */ }
         w.disableVerticalSwipes?.();
-        w.setHeaderColor?.('#f2f3f7');
-        w.setBackgroundColor?.('#f2f3f7');
+        w.setHeaderColor?.('#F4F5F7');
+        w.setBackgroundColor?.('#F4F5F7');
         w.setBottomBarColor?.('#ffffff');
       }
       setMe(await api('me'));
@@ -113,7 +114,7 @@ export function TgApp() {
         <Center
           title="Подключите uCRM"
           text={'1. Откройте uCRM на компьютере\n2. Профиль → «Подключить Telegram»\n3. Отсканируйте QR-код и вернитесь сюда'}
-          action={<button onClick={() => location.reload()} className="mt-7 h-12 rounded-2xl px-7 font-semibold text-white shadow-lg shadow-blue-900/20 active:scale-95" style={{ background: NAVY }}>Я подключил — обновить</button>}
+          action={<button onClick={() => location.reload()} className="mt-7 h-12 rounded-2xl px-7 font-semibold text-white shadow-lg shadow-blue-600/20 active:scale-95" style={{ background: NAVY }}>Я подключил — обновить</button>}
         />
       </Shell>
     );
@@ -140,7 +141,7 @@ function Main({ me }: { me: any }) {
     if (top) { bb.show(); bb.onClick(pop); } else bb.hide();
     return () => bb.offClick?.(pop);
   }, [top, pop]);
-  useEffect(() => { W()?.setHeaderColor?.(!top && tab === 'call' ? NAVY : '#f2f3f7'); }, [top, tab]);
+  useEffect(() => { W()?.setHeaderColor?.(!top && tab === 'call' ? NAVY : '#F4F5F7'); }, [top, tab]);
 
   return (
     <PhoneCtx.Provider value={phone}>
@@ -161,7 +162,7 @@ function Main({ me }: { me: any }) {
 }
 
 function Shell({ children, dark }: { children: React.ReactNode; dark?: boolean }) {
-  return <div className={`min-h-[100dvh] select-none overscroll-none text-[15px] antialiased [-webkit-tap-highlight-color:transparent] ${dark ? 'bg-[#172a63] text-white' : 'bg-[#f2f3f7] text-slate-900'}`} style={{ paddingTop: SAFE_TOP }}>{children}</div>;
+  return <div className={`min-h-[100dvh] select-none overscroll-none text-[15px] antialiased [-webkit-tap-highlight-color:transparent] ${dark ? 'bg-[#0F172A] text-white' : 'bg-[#F4F5F7] text-slate-900'}`} style={{ paddingTop: SAFE_TOP }}>{children}</div>;
 }
 function Splash() {
   return (
@@ -172,7 +173,7 @@ function Splash() {
   );
 }
 function Logo({ size = 40 }: { size?: number }) {
-  return <span className="flex items-center justify-center rounded-[30%] font-black text-white shadow-lg shadow-blue-900/25" style={{ width: size, height: size, fontSize: size * 0.5, background: `linear-gradient(135deg, ${NAVY}, ${BLUE})` }}>u</span>;
+  return <BrandMark size={size} className="drop-shadow-[0_4px_12px_rgba(37,99,235,0.3)]" />;
 }
 function Center({ title, text, action }: { title: string; text: string; action?: React.ReactNode }) {
   return (
@@ -188,7 +189,7 @@ function Center({ title, text, action }: { title: string; text: string; action?:
 /* Навигация жолағы (iOS сияқты) */
 function NavBar({ title, onBack, right, sub }: { title: string; onBack?: () => void; right?: React.ReactNode; sub?: string }) {
   return (
-    <div className="sticky top-0 z-30 flex h-12 items-center gap-1 border-b border-slate-200/70 bg-[#f2f3f7]/85 px-1.5 backdrop-blur-xl">
+    <div className="sticky top-0 z-30 flex h-12 items-center gap-1 border-b border-[#E5E7EB] bg-[#F4F5F7]/90 px-1.5 backdrop-blur-xl">
       <div className="flex min-w-[84px]">{onBack && <button onClick={onBack} className="flex h-10 items-center pr-2 text-[16px] font-medium active:opacity-50" style={{ color: BLUE }}><Svg d={ICO.back} className="h-7 w-7" />Назад</button>}</div>
       <div className="min-w-0 flex-1 text-center">
         <div className="truncate text-[16px] font-semibold">{title}</div>
@@ -211,12 +212,12 @@ function TabBar({ tab, setTab, dark }: { tab: string; setTab: (t: 'leads' | 'cha
   const p = usePhone();
   const items: ['leads' | 'chats' | 'call', string, string, boolean?][] = [['leads', 'Сделки', ICO.deals], ['chats', 'Чаты', ICO.chat], ['call', 'uCall', ICO.phone, true]];
   return (
-    <div className={`fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t backdrop-blur-xl ${dark ? 'border-white/10 bg-[#0c1838]/90' : 'border-slate-200/80 bg-white/90'}`} style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}>
+    <div className={`fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t backdrop-blur-xl ${dark ? 'border-white/10 bg-[#0F172A]/95' : 'border-slate-200/80 bg-white/90'}`} style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}>
       {items.map(([k, l, d, fill]) => (
         <button key={k} onClick={() => { haptic('select'); setTab(k); }} className={`relative flex flex-col items-center gap-0.5 pb-0.5 pt-2 text-[10.5px] font-medium ${tab === k ? (dark ? 'text-white' : 'text-[#2563eb]') : dark ? 'text-white/45' : 'text-slate-400'}`}>
           <Svg d={d} fill={fill} className="h-[26px] w-[26px]" />
           {l}
-          {k === 'call' && <span className={`absolute right-[calc(50%-18px)] top-1.5 h-2 w-2 rounded-full ring-2 ${dark ? 'ring-[#0c1838]' : 'ring-white'} ${p.reg === 'ok' ? 'bg-emerald-500' : p.reg === 'fail' ? 'bg-rose-500' : 'bg-amber-400'}`} />}
+          {k === 'call' && <span className={`absolute right-[calc(50%-18px)] top-1.5 h-2 w-2 rounded-full ring-2 ${dark ? 'ring-[#0F172A]' : 'ring-white'} ${p.reg === 'ok' ? 'bg-emerald-500' : p.reg === 'fail' ? 'bg-rose-500' : 'bg-amber-400'}`} />}
         </button>
       ))}
     </div>
@@ -225,7 +226,7 @@ function TabBar({ tab, setTab, dark }: { tab: string; setTab: (t: 'leads' | 'cha
 
 function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
-    <div className="flex h-10 items-center gap-2 rounded-xl bg-slate-200/70 px-3 text-slate-500">
+    <div className="flex h-10 items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-3 text-slate-500">
       <Svg d={ICO.search} className="h-[18px] w-[18px]" />
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-[16px] text-slate-900 outline-none placeholder:text-slate-500" />
       {value && <button onClick={() => onChange('')} className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-400 text-white"><Svg d={ICO.close} className="h-3 w-3" /></button>}
@@ -236,13 +237,13 @@ function Segmented<T extends string>({ value, onChange, items, dark }: { value: 
   return (
     <div className={`grid rounded-[10px] p-0.5 ${dark ? 'bg-white/10' : 'bg-slate-200/80'}`} style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>
       {items.map(([k, l]) => (
-        <button key={k} onClick={() => { haptic('select'); onChange(k); }} className={`truncate rounded-[8px] px-1 py-1.5 text-[13px] font-semibold transition ${value === k ? (dark ? 'bg-white text-[#172a63] shadow' : 'bg-white text-slate-900 shadow-sm') : dark ? 'text-white/70' : 'text-slate-500'}`}>{l}</button>
+        <button key={k} onClick={() => { haptic('select'); onChange(k); }} className={`truncate rounded-[8px] px-1 py-1.5 text-[13px] font-semibold transition ${value === k ? (dark ? 'bg-white text-[#0F172A] shadow' : 'bg-white text-slate-900 shadow-sm') : dark ? 'text-white/70' : 'text-slate-500'}`}>{l}</button>
       ))}
     </div>
   );
 }
 function Skeleton({ n = 6 }: { n?: number }) {
-  return <div className="space-y-px overflow-hidden rounded-2xl bg-white">{Array.from({ length: n }, (_, i) => <div key={i} className="flex items-center gap-3 p-3.5"><div className="h-11 w-11 animate-pulse rounded-full bg-slate-100" /><div className="flex-1 space-y-2"><div className="h-3.5 w-2/3 animate-pulse rounded bg-slate-100" /><div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" /></div></div>)}</div>;
+  return <div className="space-y-px overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">{Array.from({ length: n }, (_, i) => <div key={i} className="flex items-center gap-3 p-3.5"><div className="h-11 w-11 animate-pulse rounded-full bg-slate-100" /><div className="flex-1 space-y-2"><div className="h-3.5 w-2/3 animate-pulse rounded bg-slate-100" /><div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" /></div></div>)}</div>;
 }
 function Empty({ icon, text, sub }: { icon: string; text: string; sub?: string }) {
   return (
@@ -261,7 +262,7 @@ function useToast() {
 }
 function Chip({ on, label, color, onClick }: { on: boolean; label: string; color?: string; onClick: () => void }) {
   return (
-    <button onClick={() => { haptic('select'); onClick(); }} className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition ${on ? 'bg-[#172a63] text-white' : 'bg-white text-slate-600 shadow-[0_0_0_1px_rgba(15,23,42,0.06)]'}`}>
+    <button onClick={() => { haptic('select'); onClick(); }} className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition ${on ? 'bg-[#0F172A] text-white' : 'border border-[#E5E7EB] bg-white text-slate-600'}`}>
       {color && <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />}{label}
     </button>
   );
@@ -285,9 +286,9 @@ function LeadsTab({ me, onOpen, onNew }: { me: any; onOpen: (id: number) => void
   const total = (data?.leads ?? []).reduce((a, l) => a + (Number(l.price) || 0), 0);
   return (
     <div className="anim-fade pb-28">
-      <LargeTitle title="Сделки" right={<button onClick={() => { haptic('medium'); onNew(); }} className="flex h-9 w-9 items-center justify-center rounded-full text-white shadow-md shadow-blue-900/25 active:scale-90" style={{ background: BLUE }}><Svg d={ICO.plus} className="h-5 w-5" /></button>} />
+      <LargeTitle title="Сделки" right={<button onClick={() => { haptic('medium'); onNew(); }} className="flex h-9 w-9 items-center justify-center rounded-full text-white shadow-md shadow-blue-600/20 active:scale-90" style={{ background: BLUE }}><Svg d={ICO.plus} className="h-5 w-5" /></button>} />
       <div className="px-4 pt-1 text-[13px] text-slate-500">{me.company?.name}{data ? ` · ${data.leads.length} сделок${total ? ` · ${money(total)}` : ''}` : ''}</div>
-      <div className="sticky top-0 z-10 space-y-2 bg-[#f2f3f7]/90 px-4 pb-2 pt-2 backdrop-blur-xl">
+      <div className="sticky top-0 z-10 space-y-2 bg-[#F4F5F7]/90 px-4 pb-2 pt-2 backdrop-blur-xl">
         <SearchBox value={q} onChange={setQ} placeholder="Поиск по имени или телефону" />
         {boss && <Segmented value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} items={[['mine', 'Мои сделки'], ['all', 'Все сделки']]} />}
         {chips.length > 0 && (
@@ -299,7 +300,7 @@ function LeadsTab({ me, onOpen, onNew }: { me: any; onOpen: (id: number) => void
       </div>
       <div className="px-4 pt-1">
         {!data ? <Skeleton /> : data.leads.length === 0 ? <Empty icon={ICO.deals} text="Сделок нет" sub="Нажмите «+», чтобы создать" /> : (
-          <div className="overflow-hidden rounded-2xl bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
             {data.leads.map((l, i) => {
               const s: any = st.get(l.stage_id);
               return (
@@ -338,10 +339,10 @@ function ChatsTab({ onOpen }: { onOpen: (leadId: number) => void }) {
   return (
     <div className="anim-fade pb-28">
       <LargeTitle title="Чаты" />
-      <div className="sticky top-0 z-10 bg-[#f2f3f7]/90 px-4 pb-2 pt-2 backdrop-blur-xl"><SearchBox value={q} onChange={setQ} placeholder="Поиск по чатам" /></div>
+      <div className="sticky top-0 z-10 bg-[#F4F5F7]/90 px-4 pb-2 pt-2 backdrop-blur-xl"><SearchBox value={q} onChange={setQ} placeholder="Поиск по чатам" /></div>
       <div className="px-4 pt-1">
         {!d ? <Skeleton /> : list.length === 0 ? <Empty icon={ICO.chat} text="Чатов нет" sub="Здесь появятся переписки с клиентами" /> : (
-          <div className="overflow-hidden rounded-2xl bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
             {list.map((c: any, i: number) => {
               const m = MSG[c.messenger];
               return (
@@ -379,7 +380,7 @@ function CallTab({ onOpen }: { onOpen: (id: number) => void }) {
     ph.dial(digits(phone).length >= 10 ? normalizePhone(phone) : digits(phone), { leadId: leadId ?? null, name: name ?? null });
   };
   return (
-    <div className="anim-fade flex flex-col bg-gradient-to-b from-[#172a63] to-[#0c1838] pb-[76px] text-white" style={{ minHeight: `calc(100dvh - ${SAFE_TOP})` }}>
+    <div className="anim-fade flex flex-col bg-[#0F172A] pb-[76px] text-white" style={{ minHeight: `calc(100dvh - ${SAFE_TOP})` }}>
       <div className="flex items-center gap-2.5 px-4 pb-3 pt-3">
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10"><Svg d={ICO.phone} fill className="h-5 w-5" /></span>
         <div className="min-w-0">
@@ -438,7 +439,7 @@ function Dialer({ onDial, onOpen, ready }: { onDial: Dial; onOpen: (id: number) 
         </button>
         <div className="flex h-8 items-center">
           {who?.contact ? (
-            <button onClick={() => who.lead && onOpen(who.lead.id)} className="flex max-w-[300px] items-center gap-1.5 truncate rounded-full bg-white/10 px-3 py-1 text-[13px] font-medium text-sky-200 active:bg-white/20">
+            <button onClick={() => who.lead && onOpen(who.lead.id)} className="flex max-w-[300px] items-center gap-1.5 truncate rounded-full bg-white/10 px-3 py-1 text-[13px] font-medium text-[#93C5FD] active:bg-white/20">
               <Svg d={ICO.user} className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{who.contact.name}{who.lead ? ` · ${who.lead.name}` : ''}</span>
             </button>
           ) : digits(num).length >= 10 ? <span className="text-[12px] text-white/40">Нет в CRM · звонок на {fmtPhone(num)}</span> : null}
@@ -446,14 +447,14 @@ function Dialer({ onDial, onOpen, ready }: { onDial: Dial; onOpen: (id: number) 
       </div>
       <div className="mx-auto grid w-full max-w-[320px] grid-cols-3 justify-items-center gap-y-[14px] pb-3">
         {KEYS.map(([k, sub]) => (
-          <Key key={k} k={k} cls="flex h-[76px] w-[76px] flex-col items-center justify-center rounded-full bg-white/[0.12] transition-colors active:bg-white/35">
+          <Key key={k} k={k} cls="flex h-[76px] w-[76px] flex-col items-center justify-center rounded-full bg-white/[0.08] ring-1 ring-white/[0.06] transition-colors active:bg-white/25">
             <span className="text-[34px] font-light leading-none">{k}</span>
             {sub && <span className="mt-0.5 text-[10px] font-semibold tracking-[0.18em] text-white/50">{sub}</span>}
           </Key>
         ))}
         <span />
         <button onClick={() => onDial(num, who?.lead?.id, who?.contact?.name)} disabled={digits(num).length < 5 || !ready}
-          className="flex h-[76px] w-[76px] items-center justify-center rounded-full shadow-lg shadow-emerald-500/30 transition active:scale-90 disabled:opacity-35" style={{ background: GREEN }}>
+          className="flex h-[76px] w-[76px] items-center justify-center rounded-full shadow-lg shadow-none transition active:scale-90 disabled:opacity-35" style={{ background: GREEN }}>
           <Svg d={ICO.phone} fill className="h-9 w-9" />
         </button>
         <Key k="del" cls={`flex h-[76px] w-[76px] items-center justify-center text-white/70 transition active:opacity-40 ${num ? '' : 'invisible'}`}>
@@ -472,12 +473,12 @@ function Recent({ onDial, onOpen, busy }: { onDial: Dial; onOpen: (id: number) =
   return (
     <div className="px-4 pt-3">
       <div className="mb-3 flex gap-2">
-        {(['all', 'missed'] as const).map((k) => <button key={k} onClick={() => { haptic('select'); setF(k); }} className={`rounded-full px-3.5 py-1 text-[13px] font-semibold ${f === k ? 'bg-white text-[#172a63]' : 'bg-white/10 text-white/70'}`}>{k === 'all' ? 'Все' : 'Пропущенные'}</button>)}
+        {(['all', 'missed'] as const).map((k) => <button key={k} onClick={() => { haptic('select'); setF(k); }} className={`rounded-full px-3.5 py-1 text-[13px] font-semibold ${f === k ? 'bg-white text-[#0F172A]' : 'bg-white/10 text-white/70'}`}>{k === 'all' ? 'Все' : 'Пропущенные'}</button>)}
       </div>
       {hist === null ? <div className="space-y-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-14 animate-pulse rounded-2xl bg-white/5" />)}</div> : list.length === 0 ? (
         <div className="py-16 text-center text-white/50"><Svg d={ICO.clock} className="mx-auto mb-2 h-10 w-10" />Звонков нет</div>
       ) : (
-        <div className="overflow-hidden rounded-2xl bg-white/[0.07]">
+        <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.04]">
           {list.map((c, i) => {
             const missed = c.status !== 'answered';
             return (
@@ -509,7 +510,7 @@ function Contacts({ onDial }: { onDial: Dial }) {
       </div>
       <div className="mt-3">
         {list === null ? <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-2xl bg-white/5" />)}</div> : list.length === 0 ? <div className="py-16 text-center text-white/50">Не найдено</div> : (
-          <div className="overflow-hidden rounded-2xl bg-white/[0.07]">
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.04]">
             {list.map((c, i) => (
               <div key={c.id} className={`flex items-center gap-3 px-3.5 py-2.5 ${i ? 'border-t border-white/5' : ''}`}>
                 <Avatar name={c.name} size={38} />
@@ -531,7 +532,7 @@ function Contacts({ onDial }: { onDial: Dial }) {
 function Round({ on, label, d, onClick, disabled }: { on?: boolean; label: string; d: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button onClick={() => { haptic(); onClick(); }} disabled={disabled} className="flex flex-col items-center gap-1.5 disabled:opacity-30">
-      <span className={`flex h-[72px] w-[72px] items-center justify-center rounded-full transition active:scale-90 ${on ? 'bg-white text-[#172a63]' : 'bg-white/15 text-white'}`}><Svg d={d} className="h-7 w-7" /></span>
+      <span className={`flex h-[72px] w-[72px] items-center justify-center rounded-full transition active:scale-90 ${on ? 'bg-white text-[#0F172A]' : 'bg-white/15 text-white'}`}><Svg d={d} className="h-7 w-7" /></span>
       <span className="text-[12px] text-white/80">{label}</span>
     </button>
   );
@@ -550,9 +551,9 @@ function CallScreen() {
   }, [c.phone]);
   const sec = c.state === 'talk' && c.startedAt ? Math.max(0, Math.floor(((now || Date.now()) - c.startedAt) / 1000)) : 0;
   const status = c.state === 'talk' ? dur(sec) : c.state === 'ringing' ? 'Входящий звонок' : c.state === 'calling' ? 'Вызов…' : c.reason || 'Звонок завершён';
-  const Hang = () => <button onClick={() => { haptic('medium'); p.hangup(); }} className="flex h-[76px] w-[76px] items-center justify-center rounded-full bg-[#ff3b30] shadow-xl shadow-rose-950/40 active:scale-90"><Svg d={ICO.phone} fill className="h-9 w-9 rotate-[135deg]" /></button>;
+  const Hang = () => <button onClick={() => { haptic('medium'); p.hangup(); }} className="flex h-[76px] w-[76px] items-center justify-center rounded-full bg-[#DC2626] shadow-xl shadow-rose-950/40 active:scale-90"><Svg d={ICO.phone} fill className="h-9 w-9 rotate-[135deg]" /></button>;
   return (
-    <div className="anim-up fixed inset-0 z-50 flex flex-col items-center bg-gradient-to-b from-[#1e3a8a] via-[#172a63] to-[#0a1430] px-6 text-white" style={{ paddingTop: `calc(${SAFE_TOP} + 32px)`, paddingBottom: 'calc(env(safe-area-inset-bottom) + 32px)' }}>
+    <div className="anim-up fixed inset-0 z-50 flex flex-col items-center bg-[#0F172A] px-6 text-white" style={{ paddingTop: `calc(${SAFE_TOP} + 32px)`, paddingBottom: 'calc(env(safe-area-inset-bottom) + 32px)' }}>
       <div className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.2em] text-white/55"><Svg d={ICO.phone} fill className="h-3.5 w-3.5" />uCall · {c.dir === 'in' ? 'входящий' : 'исходящий'}</div>
       {pad && c.state === 'talk' ? (
         <div className="mt-6 text-center">
@@ -646,7 +647,7 @@ function LeadScreen({ id, initialTab, me, onBack }: { id: number; initialTab?: '
       </div>
       {/* Этап: прогресс + чиптер */}
       <div className="mt-5 px-4">
-        <div className="mb-1.5 flex items-center justify-between px-1 text-[12px] font-medium uppercase tracking-wide text-slate-400"><span>Этап сделки</span>{stage && <span className="font-semibold normal-case tracking-normal text-[#172a63]">{stage.name}</span>}</div>
+        <div className="mb-1.5 flex items-center justify-between px-1 text-[12px] font-medium uppercase tracking-wide text-slate-400"><span>Этап сделки</span>{stage && <span className="font-semibold normal-case tracking-normal text-[#0F172A]">{stage.name}</span>}</div>
         <div className="flex gap-1">
           {d.stages.map((s: any, i: number) => <button key={s.id} onClick={() => setStage(s.id)} className="h-2.5 flex-1 rounded-full transition" style={{ background: i <= idx ? stage?.color || s.color : '#e2e8f0' }} />)}
         </div>
@@ -654,7 +655,7 @@ function LeadScreen({ id, initialTab, me, onBack }: { id: number; initialTab?: '
           {d.stages.map((s: any) => <Chip key={s.id} on={s.id === d.lead.stage_id} color={s.color} onClick={() => setStage(s.id)} label={s.name} />)}
         </div>
       </div>
-      <div className="sticky top-12 z-20 mt-3 bg-[#f2f3f7]/90 px-4 py-2 backdrop-blur-xl">
+      <div className="sticky top-12 z-20 mt-3 bg-[#F4F5F7]/90 px-4 py-2 backdrop-blur-xl">
         <Segmented value={tab} onChange={setTab} items={[['form', 'Карточка'], ['chat', 'Чат'], ['events', evCount ? `События ${evCount}` : 'События']]} />
       </div>
       <div className="px-4 pt-2">
@@ -667,7 +668,7 @@ function LeadScreen({ id, initialTab, me, onBack }: { id: number; initialTab?: '
 }
 function Action({ label, onClick, color, d, fill, disabled }: { label: string; onClick: () => void; color: string; d: string; fill?: boolean; disabled?: boolean }) {
   return (
-    <button onClick={() => { haptic(); onClick(); }} disabled={disabled} className="flex flex-col items-center gap-1 rounded-2xl bg-white py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] active:bg-slate-100 disabled:opacity-35">
+    <button onClick={() => { haptic(); onClick(); }} disabled={disabled} className="flex flex-col items-center gap-1 rounded-2xl border border-[#E5E7EB] bg-white py-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] active:bg-slate-100 disabled:opacity-35">
       <span className="flex h-9 w-9 items-center justify-center rounded-full text-white" style={{ background: color }}><Svg d={d} fill={fill} className="h-[18px] w-[18px]" /></span>
       <span className="text-[11.5px] font-semibold" style={{ color }}>{label}</span>
     </button>
@@ -679,7 +680,7 @@ function Group({ title, children }: { title?: string; children: React.ReactNode 
   return (
     <div className="mb-5">
       {title && <div className="mb-1.5 px-4 text-[12.5px] font-medium uppercase tracking-wide text-slate-400">{title}</div>}
-      <div className="overflow-hidden rounded-2xl bg-white">{children}</div>
+      <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">{children}</div>
     </div>
   );
 }
@@ -697,7 +698,7 @@ function FieldInput({ f, value, onChange }: { f: any; value: any; onChange: (v: 
   const opts: string[] = (Array.isArray(f.options) ? f.options : []).map((o: any) => (typeof o === 'string' ? o : o?.value ?? o?.name ?? o?.label ?? '')).filter(Boolean);
   switch (f.type) {
     case 'checkbox':
-      return <button type="button" onClick={() => { haptic('select'); onChange(!value); }} className={`relative ml-auto block h-[31px] w-[51px] rounded-full transition ${value ? 'bg-[#34c759]' : 'bg-slate-200'}`}><span className={`absolute top-0.5 h-[27px] w-[27px] rounded-full bg-white shadow transition-all ${value ? 'left-[22px]' : 'left-0.5'}`} /></button>;
+      return <button type="button" onClick={() => { haptic('select'); onChange(!value); }} className={`relative ml-auto block h-[31px] w-[51px] rounded-full transition ${value ? 'bg-[#16A34A]' : 'bg-slate-200'}`}><span className={`absolute top-0.5 h-[27px] w-[27px] rounded-full bg-white shadow transition-all ${value ? 'left-[22px]' : 'left-0.5'}`} /></button>;
     case 'select':
     case 'radiobutton':
       return (
@@ -800,7 +801,7 @@ function LeadForm({ d, me, onSaved, onCall, onWa }: { d: any; me: any; onSaved: 
       {dirty && (
         <div className="anim-up fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-slate-200 bg-white/95 px-4 pt-2.5 backdrop-blur-xl" style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}>
           <button onClick={() => setF(init)} className="h-12 rounded-xl bg-slate-100 px-5 font-semibold text-slate-600 active:bg-slate-200">Отмена</button>
-          <button onClick={save} disabled={busy} className="h-12 flex-1 rounded-xl font-semibold text-white shadow-lg shadow-blue-900/20 active:opacity-80 disabled:opacity-50" style={{ background: BLUE }}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>
+          <button onClick={save} disabled={busy} className="h-12 flex-1 rounded-xl font-semibold text-white shadow-lg shadow-blue-600/20 active:opacity-80 disabled:opacity-50" style={{ background: BLUE }}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>
         </div>
       )}
     </div>
@@ -824,7 +825,7 @@ function Events({ d, leadId, users, onAdded }: { d: any; leadId: number; users: 
   }
   return (
     <div className="pb-10 pt-2">
-      <div className="mb-4 flex items-end gap-2 rounded-2xl bg-white p-2">
+      <div className="mb-4 flex items-end gap-2 rounded-2xl border border-[#E5E7EB] bg-white p-2">
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={Math.min(5, Math.max(1, note.split('\n').length))} placeholder="Добавить примечание…" className="min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[16px] outline-none placeholder:text-slate-400" />
         <button disabled={busy || !note.trim()} onClick={add} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-30" style={{ background: BLUE }}><Svg d={ICO.check} className="h-5 w-5" /></button>
       </div>
@@ -832,8 +833,8 @@ function Events({ d, leadId, users, onAdded }: { d: any; leadId: number; users: 
         <div className="relative space-y-3 pl-7 before:absolute before:bottom-3 before:left-[10px] before:top-3 before:w-0.5 before:bg-slate-200">
           {items.map((it: any) => it.type === 'call' ? (
             <div key={it.k} className="relative">
-              <span className={`absolute -left-7 top-3 flex h-[22px] w-[22px] items-center justify-center rounded-full text-white ring-4 ring-[#f2f3f7] ${it.c.status === 'answered' ? 'bg-[#34c759]' : 'bg-rose-500'}`}><Svg d={ICO.phone} fill className="h-3 w-3" /></span>
-              <div className="rounded-2xl bg-white p-3">
+              <span className={`absolute -left-7 top-3 flex h-[22px] w-[22px] items-center justify-center rounded-full text-white ring-4 ring-[#F4F5F7] ${it.c.status === 'answered' ? 'bg-[#16A34A]' : 'bg-rose-500'}`}><Svg d={ICO.phone} fill className="h-3 w-3" /></span>
+              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3">
                 <div className="flex items-center justify-between gap-2 text-[14.5px]">
                   <span className="font-semibold">{it.c.direction === 'in' ? 'Входящий' : 'Исходящий'} звонок{it.c.status !== 'answered' ? <span className="font-normal text-rose-500"> · без ответа</span> : ''}</span>
                   <span className="shrink-0 text-[12px] text-slate-400">{fullWhen(it.at)}</span>
@@ -844,8 +845,8 @@ function Events({ d, leadId, users, onAdded }: { d: any; leadId: number; users: 
             </div>
           ) : (
             <div key={it.k} className="relative">
-              <span className="absolute -left-7 top-3 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-400 text-white ring-4 ring-[#f2f3f7]"><Svg d={ICO.note} className="h-3 w-3" /></span>
-              <div className="rounded-2xl bg-white p-3">
+              <span className="absolute -left-7 top-3 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-400 text-white ring-4 ring-[#F4F5F7]"><Svg d={ICO.note} className="h-3 w-3" /></span>
+              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3">
                 <div className="whitespace-pre-wrap break-words text-[15px] leading-snug">{it.n.body || (String(it.n.kind).startsWith('call') ? '📞 Звонок' : '—')}</div>
                 <div className="mt-1.5 text-[12px] text-slate-400">{String(users.get(it.n.created_by) ?? 'Система')} · {fullWhen(it.at)}</div>
               </div>
@@ -951,7 +952,7 @@ function NewLead({ onBack, onDone }: { onBack: () => void; onDone: (id: number) 
             ))}
           </Group>
         )}
-        <button onClick={save} disabled={!ok || busy} className="h-[52px] w-full rounded-2xl text-[16px] font-semibold text-white shadow-lg shadow-blue-900/20 active:opacity-80 disabled:opacity-40" style={{ background: BLUE }}>{busy ? 'Создаём…' : 'Создать сделку'}</button>
+        <button onClick={save} disabled={!ok || busy} className="h-[52px] w-full rounded-2xl text-[16px] font-semibold text-white shadow-lg shadow-blue-600/20 active:opacity-80 disabled:opacity-40" style={{ background: BLUE }}>{busy ? 'Создаём…' : 'Создать сделку'}</button>
         <div className="mt-2 text-center text-[12px] text-slate-400">Достаточно имени или телефона</div>
       </div>
     </div>
