@@ -1,8 +1,13 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-/* ── Telegram WebApp көмекшілері ── */
+/*
+ * uCRM — Telegram Mini App (@ucrmkz_bot).
+ * Толық экран, жарқын дизайн. Тек керегі: Сделки · Чаты · uCall (телефоннан қоңырау).
+ */
+
+/* ── Telegram көмекшілері ── */
 const W = () => (typeof window !== 'undefined' ? (window as any).Telegram?.WebApp : null);
 const haptic = (t: 'light' | 'medium' | 'success' | 'error' = 'light') => {
   const h = W()?.HapticFeedback;
@@ -13,33 +18,36 @@ async function api(action: string, body: Record<string, unknown> = {}) {
   const r = await fetch('/api/tg/app', { method: 'POST', headers: { 'content-type': 'application/json', 'x-tg-init': W()?.initData ?? '' }, body: JSON.stringify({ action, ...body }) });
   return r.json().catch(() => ({ ok: false, error: 'Нет связи' }));
 }
+const digits = (p: string) => String(p ?? '').replace(/\D/g, '');
 const fmtPhone = (p: string) => {
-  const d = String(p).replace(/\D/g, '');
+  const d = digits(p);
   return d.length === 11 ? `+${d[0]} ${d.slice(1, 4)} ${d.slice(4, 7)} ${d.slice(7, 9)} ${d.slice(9)}` : p;
 };
 const money = (n: number) => (Number(n) ? `${Number(n).toLocaleString('ru-RU')} ₸` : '');
-const ago = (s: string) => {
-  const d = new Date(s); const diff = (Date.now() - d.getTime()) / 6e4;
-  if (diff < 60) return `${Math.max(1, Math.round(diff))} мин`;
-  if (diff < 1440) return `${Math.round(diff / 60)} ч`;
+const when = (s?: string) => {
+  if (!s) return '';
+  const d = new Date(s), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'вчера';
   return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
 };
+const initials = (s?: string) => (String(s ?? '#').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '#');
+const GRAD = ['from-fuchsia-500 to-pink-500', 'from-orange-400 to-rose-500', 'from-emerald-400 to-teal-500', 'from-sky-400 to-blue-600', 'from-violet-500 to-indigo-600', 'from-amber-400 to-orange-500'];
+const gradOf = (s?: string) => GRAD[[...String(s ?? '')].reduce((a, c) => a + c.charCodeAt(0), 0) % GRAD.length];
+const MSG: Record<string, string> = { whatsapp: '🟢 WhatsApp', telegram: '✈️ Telegram', instagram: '📸 Instagram', web: '💬 Сайт', vk: 'VK', avito: 'Avito' };
+const callTel = (phone: string) => { location.href = `tel:+${digits(phone)}`; };
 
-const C = {
-  bg: 'var(--tg-theme-bg-color, #ffffff)',
-  bg2: 'var(--tg-theme-secondary-bg-color, #f1f4f9)',
-  text: 'var(--tg-theme-text-color, #0f172a)',
-  hint: 'var(--tg-theme-hint-color, #64748b)',
-  link: 'var(--tg-theme-link-color, #2563eb)',
-  btn: 'var(--tg-theme-button-color, #2563eb)',
-  btnText: 'var(--tg-theme-button-text-color, #ffffff)',
-};
+function Avatar({ name, src, size = 44 }: { name?: string; src?: string | null; size?: number }) {
+  if (src) return <img src={src} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
+  return <span className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-bold text-white ${gradOf(name)}`} style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials(name)}</span>;
+}
 
 export function TgApp() {
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState<any>(null);
-  const [tab, setTab] = useState<'home' | 'leads' | 'tasks'>('home');
-  const [open, setOpen] = useState<number | null>(null);
+  const [tab, setTab] = useState<'leads' | 'chats' | 'call'>('leads');
+  const [open, setOpen] = useState<{ id: number; chat?: boolean } | null>(null);
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -48,17 +56,23 @@ export function TgApp() {
       const w = W();
       if (!w && ++n < 40) return;
       clearInterval(t);
-      if (w) { w.ready(); w.expand(); w.setHeaderColor?.('secondary_bg_color'); w.disableVerticalSwipes?.(); }
+      if (w) {
+        w.ready();
+        w.expand();
+        try { if (w.isVersionAtLeast?.('8.0') && !w.isFullscreen) w.requestFullscreen(); } catch { /* ескі клиент */ }
+        w.disableVerticalSwipes?.();
+        w.setHeaderColor?.('#4f46e5');
+        w.setBackgroundColor?.('#f3f5ff');
+        w.setBottomBarColor?.('#ffffff');
+      }
       setMe(await api('me'));
-      // Терең сілтеме: /tg?lead=123 немесе startapp=lead_123 — сделканы бірден ашамыз
       const sp = new URLSearchParams(location.search).get('lead') ?? String(w?.initDataUnsafe?.start_param ?? '').replace(/^lead_/, '');
-      if (/^\d+$/.test(sp)) setOpen(Number(sp));
+      if (/^\d+$/.test(sp)) setOpen({ id: Number(sp) });
       setReady(true);
     }, 100);
     return () => clearInterval(t);
   }, []);
 
-  // Telegram «Назад» батырмасы — сделкадан тізімге
   useEffect(() => {
     const bb = W()?.BackButton;
     if (!bb) return;
@@ -67,97 +81,153 @@ export function TgApp() {
     return () => bb.offClick?.(back);
   }, [open, creating]);
 
-  if (!ready) return <Screen><div style={{ color: C.hint }} className="p-10 text-center">Загрузка…</div></Screen>;
-  if (!W()?.initData) return <Screen><Center title="Откройте в Telegram" text="Это приложение работает внутри Telegram-бота @ucrmkz_bot." /></Screen>;
+  if (!ready) return <Shell><Splash /></Shell>;
+  if (!W()?.initData) return <Shell><Center title="Откройте в Telegram" text="Приложение работает внутри бота @ucrmkz_bot" /></Shell>;
   if (!me?.linked) {
     return (
-      <Screen>
+      <Shell>
         <Center
           title="Подключите uCRM"
-          text={'1. Откройте uCRM в браузере\n2. Профиль → «Подключить Telegram»\n3. Нажмите ссылку — и вернитесь сюда'}
-          action={<button onClick={() => location.reload()} className="mt-4 rounded-xl px-5 py-3 font-semibold" style={{ background: C.btn, color: C.btnText }}>Я подключил — обновить</button>}
+          text={'1. Откройте uCRM на компьютере\n2. Профиль → «Подключить Telegram (QR-код)»\n3. Отсканируйте QR и вернитесь сюда'}
+          action={<button onClick={() => location.reload()} className="mt-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-500 px-6 py-3.5 font-semibold text-white shadow-lg shadow-indigo-500/30">Я подключил — обновить</button>}
         />
-      </Screen>
+      </Shell>
     );
   }
 
   return (
-    <Screen>
+    <Shell>
       {open ? (
-        <LeadView id={open} onClose={() => setOpen(null)} />
+        <LeadView id={open.id} focusChat={open.chat} onClose={() => setOpen(null)} />
       ) : creating ? (
-        <NewLead onDone={(id) => { setCreating(false); if (id) setOpen(id); }} />
+        <NewLead onDone={(id) => { setCreating(false); if (id) setOpen({ id }); }} />
       ) : (
         <>
-          <div className="sticky top-0 z-10 px-4 pb-2 pt-3" style={{ background: C.bg2 }}>
-            <div className="flex items-baseline justify-between gap-2">
-              <div className="text-lg font-bold">{tab === 'home' ? 'uCRM' : tab === 'leads' ? 'Сделки' : 'Задачи'}</div>
-              <div className="truncate text-xs" style={{ color: C.hint }}>{me.company?.name} · {me.me?.name}</div>
+          {/* Шапка — жарқын градиент */}
+          <div className="relative overflow-hidden bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 px-5 pb-6 pt-3 text-white">
+            <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10" />
+            <div className="absolute -bottom-16 -left-6 h-40 w-40 rounded-full bg-fuchsia-400/20" />
+            <div className="relative flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 text-xl font-black backdrop-blur">u</span>
+              <div className="min-w-0">
+                <div className="text-xl font-extrabold leading-tight">{tab === 'leads' ? 'Сделки' : tab === 'chats' ? 'Чаты' : 'uCall'}</div>
+                <div className="truncate text-xs text-white/75">{me.company?.name} · {me.me?.name}</div>
+              </div>
             </div>
           </div>
-          <div className="pb-20">
-            {tab === 'home' && <Home onTab={setTab} onNew={() => setCreating(true)} onOpen={setOpen} />}
-            {tab === 'leads' && <LeadList role={me.me?.role} onOpen={setOpen} />}
-            {tab === 'tasks' && <TaskList onOpen={setOpen} />}
+          <div className="-mt-3 rounded-t-3xl bg-[#f3f5ff] pb-28 pt-4">
+            {tab === 'leads' && <LeadList role={me.me?.role} onOpen={(id) => setOpen({ id })} />}
+            {tab === 'chats' && <ChatList onOpen={(id) => setOpen({ id, chat: true })} />}
+            {tab === 'call' && <UCall onOpen={(id) => setOpen({ id })} />}
           </div>
-          {/* Төменгі мәзір */}
-          <div className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t px-1 pb-[max(env(safe-area-inset-bottom),6px)] pt-1.5" style={{ background: C.bg, borderColor: 'rgba(127,127,127,.15)' }}>
-            {([['home', '🏠', 'Главная'], ['leads', '💼', 'Сделки'], ['tasks', '✅', 'Задачи']] as const).map(([k, i, l]) => (
-              <button key={k} onClick={() => { haptic(); setTab(k); }} className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium" style={{ color: tab === k ? C.link : C.hint }}>
-                <span className="text-lg leading-none">{i}</span>{l}
-              </button>
-            ))}
-            <button onClick={() => { haptic('medium'); setCreating(true); }} className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium" style={{ color: C.link }}>
-              <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full text-base leading-none" style={{ background: C.btn, color: C.btnText }}>+</span>Сделка
-            </button>
-          </div>
+          {tab === 'leads' && (
+            <button onClick={() => { haptic('medium'); setCreating(true); }} className="fixed right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-indigo-600 text-3xl font-light text-white shadow-xl shadow-indigo-500/40 active:scale-95" style={{ bottom: 'calc(84px + env(safe-area-inset-bottom))' }}>+</button>
+          )}
+          <BottomNav tab={tab} setTab={setTab} />
         </>
       )}
-    </Screen>
+    </Shell>
   );
 }
 
-function Screen({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen pb-10 text-[15px]" style={{ background: C.bg2, color: C.text }}>{children}</div>;
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className="min-h-screen bg-[#f3f5ff] text-[15px] text-slate-900 antialiased"
+      style={{ paddingTop: 'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))' }}
+    >
+      {children}
+    </div>
+  );
+}
+function Splash() {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3">
+      <span className="flex h-16 w-16 animate-pulse items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-600 to-cyan-500 text-3xl font-black text-white shadow-xl shadow-indigo-500/30">u</span>
+      <div className="text-sm text-slate-400">uCRM</div>
+    </div>
+  );
 }
 function Center({ title, text, action }: { title: string; text: string; action?: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center p-8 text-center">
-      <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-2xl font-black text-white" style={{ background: 'linear-gradient(135deg,#3b82f6,#1d4ed8)' }}>u</div>
-      <div className="text-xl font-bold">{title}</div>
-      <div className="mt-2 whitespace-pre-line text-sm" style={{ color: C.hint }}>{text}</div>
+      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-600 to-cyan-500 text-3xl font-black text-white shadow-xl shadow-indigo-500/30">u</span>
+      <div className="text-2xl font-extrabold">{title}</div>
+      <div className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-500">{text}</div>
       {action}
     </div>
   );
 }
 
-function LeadList({ role, onOpen, compact }: { role?: string; onOpen: (id: number) => void; compact?: boolean }) {
+function BottomNav({ tab, setTab }: { tab: string; setTab: (t: 'leads' | 'chats' | 'call') => void }) {
+  const items = [
+    ['leads', 'Сделки', <svg key="l" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="7" width="18" height="13" rx="3" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>],
+    ['chats', 'Чаты', <svg key="c" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z" /></svg>],
+    ['call', 'uCall', <svg key="u" viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>],
+  ] as const;
+  return (
+    <div className="fixed inset-x-3 z-20 grid grid-cols-3 rounded-3xl bg-white/95 p-1.5 shadow-[0_10px_40px_-10px_rgba(79,70,229,0.35)] backdrop-blur" style={{ bottom: 'calc(10px + env(safe-area-inset-bottom))' }}>
+      {items.map(([k, l, icon]) => (
+        <button key={k} onClick={() => { haptic(); setTab(k); }} className={`flex flex-col items-center gap-0.5 rounded-2xl py-2 text-[11px] font-semibold transition ${tab === k ? 'bg-gradient-to-br from-indigo-600 to-blue-500 text-white shadow-md shadow-indigo-500/30' : 'text-slate-400'}`}>
+          {icon}{l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ── Сделки ── */
+function LeadList({ role, onOpen }: { role?: string; onOpen: (id: number) => void }) {
   const [q, setQ] = useState('');
   const [mine, setMine] = useState(true);
+  const [stageF, setStageF] = useState<number | null>(null);
+  const [chips, setChips] = useState<any[]>([]);
   const [data, setData] = useState<{ leads: any[]; stages: any[] } | null>(null);
-  const load = useCallback(async () => { const j = await api('leads', { q, mine }); setData({ leads: j.leads ?? [], stages: j.stages ?? [] }); }, [q, mine]);
+  const load = useCallback(async () => {
+    const j = await api('leads', { q, mine, stage_id: stageF });
+    setData({ leads: j.leads ?? [], stages: j.stages ?? [] });
+    if (j.chips?.length) setChips(j.chips);
+  }, [q, mine, stageF]);
   useEffect(() => { const t = setTimeout(load, q ? 350 : 0); return () => clearTimeout(t); }, [load, q]);
   const st = useMemo(() => new Map((data?.stages ?? []).map((s: any) => [s.id, s])), [data]);
   const boss = role === 'admin' || role === 'rop';
   return (
-    <div className="px-3">
-      {!compact && <div className="mb-2 flex gap-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Название или телефон" className="h-11 min-w-0 flex-1 rounded-xl px-3 outline-none" style={{ background: C.bg, color: C.text }} />
-        {boss && <button onClick={() => setMine((m) => !m)} className="rounded-xl px-3 text-sm font-medium" style={{ background: C.bg, color: mine ? C.link : C.hint }}>{mine ? 'Мои' : 'Все'}</button>}
-      </div>}
-      {!data ? <div className="p-6 text-center text-sm" style={{ color: C.hint }}>Загрузка…</div> : data.leads.length === 0 ? <div className="p-6 text-center text-sm" style={{ color: C.hint }}>Ничего не найдено</div> : (
-        <div className="space-y-2">
-          {(compact ? data.leads.slice(0, 8) : data.leads).map((l) => {
+    <div className="px-4">
+      <div className="mb-3 flex gap-2">
+        <div className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl bg-white px-4 shadow-sm">
+          <svg viewBox="0 0 24 24" className="h-5 w-5 text-indigo-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Имя или телефон" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-400" />
+        </div>
+        {boss && (
+          <button onClick={() => { haptic(); setMine((m) => !m); }} className={`rounded-2xl px-4 text-sm font-semibold shadow-sm ${mine ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500'}`}>{mine ? 'Мои' : 'Все'}</button>
+        )}
+      </div>
+      {chips.length > 0 && (
+        <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+          <button onClick={() => { haptic(); setStageF(null); }} className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold ${stageF === null ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30' : 'bg-white text-slate-500 shadow-sm'}`}>Все</button>
+          {chips.map((c: any) => (
+            <button key={c.id} onClick={() => { haptic(); setStageF(stageF === c.id ? null : c.id); }} className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-sm ${stageF === c.id ? 'text-slate-900 ring-2 ring-indigo-500' : 'bg-white text-slate-600'}`} style={stageF === c.id ? { background: c.color } : undefined}>
+              <span className="mr-1.5 inline-block h-2 w-2 rounded-full align-middle" style={{ background: c.color }} />{c.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {!data ? <Skeleton /> : data.leads.length === 0 ? <Empty text="Сделок не найдено" /> : (
+        <div className="space-y-2.5">
+          {data.leads.map((l) => {
             const s: any = st.get(l.stage_id);
             return (
-              <button key={l.id} onClick={() => { haptic(); onOpen(l.id); }} className="block w-full rounded-2xl p-3 text-left active:opacity-70" style={{ background: C.bg }}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 font-semibold leading-snug">{l.name || `Сделка #${l.id}`}</div>
-                  <div className="shrink-0 text-xs" style={{ color: C.hint }}>{ago(l.updated_at)}</div>
-                </div>
-                <div className="mt-1.5 flex items-center gap-2 text-xs">
-                  {s && <span className="rounded-full px-2 py-0.5 font-medium" style={{ background: s.color, color: '#0f172a' }}>{s.name}</span>}
-                  {money(l.price) && <span style={{ color: C.hint }}>{money(l.price)}</span>}
+              <button key={l.id} onClick={() => { haptic(); onOpen(l.id); }} className="flex w-full items-center gap-3 rounded-2xl bg-white p-3.5 text-left shadow-sm transition active:scale-[0.98]">
+                <Avatar name={l.name} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="truncate font-semibold">{l.name || `Сделка #${l.id}`}</div>
+                    <div className="shrink-0 text-xs text-slate-400">{when(l.updated_at)}</div>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 text-xs">
+                    {s && <span className="truncate rounded-full px-2 py-0.5 font-semibold text-slate-800" style={{ background: s.color }}>{s.name}</span>}
+                    {money(l.price) && <span className="shrink-0 font-semibold text-emerald-600">{money(l.price)}</span>}
+                  </div>
                 </div>
               </button>
             );
@@ -168,22 +238,29 @@ function LeadList({ role, onOpen, compact }: { role?: string; onOpen: (id: numbe
   );
 }
 
-function LeadView({ id, onClose }: { id: number; onClose: () => void }) {
+function Skeleton() {
+  return <div className="space-y-2.5">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-[72px] animate-pulse rounded-2xl bg-white/70" />)}</div>;
+}
+function Empty({ text }: { text: string }) {
+  return <div className="rounded-2xl bg-white p-10 text-center text-sm text-slate-400 shadow-sm">{text}</div>;
+}
+
+/* ── Сделка ── */
+function LeadView({ id, focusChat, onClose }: { id: number; focusChat?: boolean; onClose: () => void }) {
   const [d, setD] = useState<any>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const chatRef = useRef<HTMLDivElement>(null);
   const load = useCallback(async () => setD(await api('lead', { id })), [id]);
   useEffect(() => { load(); }, [load]);
-  if (!d) return <div className="p-10 text-center" style={{ color: C.hint }}>Загрузка…</div>;
-  if (!d.ok) return <Center title="Нет доступа" text={d.error || ''} action={<button onClick={onClose} className="mt-4 font-semibold" style={{ color: C.link }}>Назад</button>} />;
+  const hasData = !!d;
+  useEffect(() => { if (hasData && focusChat) setTimeout(() => chatRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400); }, [hasData, focusChat]);
+  if (!d) return <div className="p-4"><Skeleton /></div>;
+  if (!d.ok) return <Center title="Нет доступа" text={d.error || ''} action={<button onClick={onClose} className="mt-6 font-semibold text-indigo-600">Назад</button>} />;
   const users = new Map((d.users ?? []).map((u: any) => [u.id, u.full_name]));
   const stage = d.stages.find((s: any) => s.id === d.lead.stage_id);
-  const call = (phone: string) => {
-    haptic('medium');
-    api('call_log', { id, phone });
-    location.href = `tel:+${String(phone).replace(/\D/g, '')}`;
-  };
-  const wa = (phone: string) => W()?.openLink?.(`https://wa.me/${String(phone).replace(/\D/g, '')}`) ?? window.open(`https://wa.me/${String(phone).replace(/\D/g, '')}`);
+  const call = (phone: string) => { haptic('medium'); api('call_log', { id, phone }); callTel(phone); };
+  const wa = (phone: string) => { const u = `https://wa.me/${digits(phone)}`; if (W()?.openLink) W().openLink(u); else window.open(u); };
   const setStage = async (sid: number) => {
     if (sid === d.lead.stage_id) return;
     haptic();
@@ -199,116 +276,230 @@ function LeadView({ id, onClose }: { id: number; onClose: () => void }) {
     if (j.ok) { haptic('success'); setNote(''); load(); } else haptic('error');
   };
   return (
-    <div className="px-3 pt-3">
-      <div className="rounded-2xl p-4" style={{ background: C.bg }}>
-        <div className="text-xs" style={{ color: C.hint }}>{d.pipeline} · #{d.lead.id}</div>
-        <div className="mt-0.5 text-lg font-bold leading-snug">{d.lead.name || `Сделка #${d.lead.id}`}</div>
-        <div className="mt-1 text-sm" style={{ color: C.hint }}>{money(d.lead.price) || 'Без бюджета'} · {String(users.get(d.lead.responsible_id) ?? '—')}</div>
-        {stage && <div className="mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ background: stage.color, color: '#0f172a' }}>{stage.name}</div>}
+    <div className="pb-10">
+      {/* Сделка басы */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 px-5 pb-8 pt-4 text-white">
+        <div className="absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10" />
+        <div className="relative text-xs text-white/70">{d.pipeline} · #{d.lead.id}</div>
+        <div className="relative mt-1 text-2xl font-extrabold leading-tight">{d.lead.name || `Сделка #${d.lead.id}`}</div>
+        <div className="relative mt-2 flex flex-wrap items-center gap-2 text-sm">
+          {stage && <span className="rounded-full px-2.5 py-0.5 text-xs font-bold text-slate-800" style={{ background: stage.color }}>{stage.name}</span>}
+          {money(d.lead.price) && <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">{money(d.lead.price)}</span>}
+          <span className="text-xs text-white/75">👤 {String(users.get(d.lead.responsible_id) ?? '—')}</span>
+        </div>
       </div>
 
-      {/* Контактілер — бір тапта қоңырау */}
-      {d.contacts.map((c: any) => (
-        <div key={c.id} className="mt-2 rounded-2xl p-4" style={{ background: C.bg }}>
-          <div className="font-semibold">{c.name || 'Контакт'}</div>
-          {(c.phones ?? []).length === 0 && <div className="mt-1 text-sm" style={{ color: C.hint }}>Нет телефона</div>}
-          {(c.phones ?? []).map((p: string) => (
-            <div key={p} className="mt-2 flex items-center gap-2">
-              <div className="min-w-0 flex-1 tabular-nums">{fmtPhone(p)}</div>
-              <button onClick={() => wa(p)} className="h-10 rounded-xl px-3 text-sm font-semibold text-white" style={{ background: '#22c55e' }}>WhatsApp</button>
-              <button onClick={() => call(p)} className="flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold" style={{ background: C.btn, color: C.btnText }}>📞 Позвонить</button>
-            </div>
-          ))}
+      {/* Этаптар — бір тапта ауыстыру (көлденең айналады) */}
+      <div className="sticky z-10 -mt-4 bg-transparent px-4" style={{ top: 'calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))' }}>
+        <div className="flex gap-2 overflow-x-auto rounded-2xl bg-white/95 p-2 shadow-md backdrop-blur [scrollbar-width:none]">
+          {d.stages.map((s: any) => {
+            const on = s.id === d.lead.stage_id;
+            return (
+              <button key={s.id} onClick={() => setStage(s.id)} className={`shrink-0 rounded-xl px-3 py-2 text-[13px] font-semibold transition active:scale-95 ${on ? 'text-slate-900 shadow ring-2 ring-indigo-500' : 'bg-slate-100 text-slate-500'}`} style={on ? { background: s.color } : undefined}>
+                {on ? '✓ ' : ''}{s.name}
+              </button>
+            );
+          })}
         </div>
+      </div>
+
+      <div className="mt-3 space-y-3 px-4">
+        {focusChat && <div ref={chatRef}><ChatBox leadId={id} /></div>}
+        {/* Контакт — бір тапта қоңырау */}
+        {d.contacts.map((c: any) => (
+          <div key={c.id} className="rounded-3xl bg-white p-4 shadow-sm">
+            <div className="flex items-center gap-3">
+              <Avatar name={c.name} size={48} />
+              <div className="min-w-0">
+                <div className="truncate text-base font-bold">{c.name || 'Контакт'}</div>
+                <div className="text-xs text-slate-400">{(c.phones ?? []).length ? `${(c.phones ?? []).length} номер(а)` : 'Нет телефона'}</div>
+              </div>
+            </div>
+            {(c.phones ?? []).map((p: string) => (
+              <div key={p} className="mt-3">
+                <div className="mb-1.5 text-center text-lg font-semibold tabular-nums tracking-wide">{fmtPhone(p)}</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={() => call(p)} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-500 font-bold text-white shadow-lg shadow-emerald-500/30 active:scale-95">📞 Позвонить</button>
+                  <button onClick={() => wa(p)} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#25D366]/15 font-bold text-[#128C4B] active:scale-95">WhatsApp</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+
+        {/* Чат */}
+        {!focusChat && <div ref={chatRef}><ChatBox leadId={id} /></div>}
+
+        {/* Примечания */}
+        <div className="rounded-3xl bg-white p-4 shadow-sm">
+          <div className="mb-2.5 text-xs font-bold uppercase tracking-wider text-indigo-500">Примечания</div>
+          <div className="flex gap-2">
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={1} placeholder="О чём договорились…" className="min-w-0 flex-1 resize-none rounded-2xl bg-slate-100 px-3.5 py-3 outline-none placeholder:text-slate-400" />
+            <button disabled={busy || !note.trim()} onClick={addNote} className="shrink-0 rounded-2xl bg-indigo-600 px-4 font-bold text-white disabled:opacity-30">{busy ? '…' : '✓'}</button>
+          </div>
+          <div className="mt-3 space-y-2">
+            {d.notes.length === 0 && <div className="py-2 text-center text-xs text-slate-400">Пока пусто</div>}
+            {d.notes.map((n: any) => (
+              <div key={n.id} className="rounded-2xl bg-slate-50 p-3 text-sm">
+                <div className="whitespace-pre-wrap break-words">{n.body || (String(n.kind).startsWith('call') ? '📞 Звонок' : '—')}</div>
+                <div className="mt-1 text-[11px] text-slate-400">{String(users.get(n.created_by) ?? '')} · {new Date(n.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Сделка чаты — оқу және жауап */
+function ChatBox({ leadId }: { leadId: number }) {
+  const [d, setD] = useState<any>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  const load = useCallback(async () => setD(await api('chat', { id: leadId })), [leadId]);
+  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  const count = d?.messages?.length ?? 0;
+  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [count]);
+  if (!d) return null;
+  if (!d.conversation) return null;
+  async function send() {
+    if (!text.trim()) return;
+    setBusy(true);
+    const j = await api('send', { conversation_id: d.conversation.id, text });
+    setBusy(false);
+    if (j.ok) { haptic('success'); setText(''); load(); } else { haptic('error'); W()?.showAlert?.(j.error || 'Не отправлено'); }
+  }
+  return (
+    <div className="rounded-3xl bg-white p-4 shadow-sm">
+      <div className="mb-2.5 flex items-center justify-between">
+        <span className="text-xs font-bold uppercase tracking-wider text-indigo-500">Чат</span>
+        <span className="text-xs font-semibold text-slate-500">{MSG[d.conversation.messenger] ?? d.conversation.messenger ?? ''} {d.conversation.channel_label ? `· ${d.conversation.channel_label}` : ''}</span>
+      </div>
+      <div className="max-h-[55vh] space-y-1.5 overflow-y-auto rounded-2xl bg-gradient-to-b from-indigo-50/60 to-sky-50/60 p-2.5">
+        {d.messages.length === 0 && <div className="py-4 text-center text-xs text-slate-400">Сообщений нет</div>}
+        {d.messages.map((m: any) => (
+          <div key={m.id} className={m.direction === 'out' ? 'flex justify-end' : 'flex'}>
+            <div className={`max-w-[82%] rounded-2xl px-3 py-2 text-sm shadow-sm ${m.direction === 'out' ? 'rounded-br-md bg-gradient-to-br from-indigo-600 to-blue-500 text-white' : 'rounded-bl-md bg-white'}`}>
+              {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
+              {m.attachments?.map((a: any, i: number) => <div key={i} className="mt-0.5 text-xs underline opacity-90" onClick={() => a.url && W()?.openLink?.(a.url)}>📎 {a.name || 'файл'}</div>)}
+              <div className={`mt-0.5 text-right text-[10px] ${m.direction === 'out' ? 'text-white/70' : 'text-slate-400'}`}>{when(m.created_at)}</div>
+            </div>
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      <div className="mt-2.5 flex gap-2">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="Сообщение клиенту…" className="min-w-0 flex-1 resize-none rounded-2xl bg-slate-100 px-3.5 py-3 outline-none placeholder:text-slate-400" />
+        <button disabled={busy || !text.trim()} onClick={send} className="flex w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-500 text-white shadow-md shadow-indigo-500/30 disabled:opacity-30">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z" /></svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ── Чаттар ── */
+function ChatList({ onOpen }: { onOpen: (leadId: number) => void }) {
+  const [d, setD] = useState<any>(null);
+  const load = useCallback(async () => setD(await api('chats')), []);
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
+  if (!d) return <div className="px-4"><Skeleton /></div>;
+  if (!d.chats?.length) return <div className="px-4"><Empty text="Чатов пока нет" /></div>;
+  return (
+    <div className="space-y-2 px-4">
+      {d.chats.map((c: any) => (
+        <button key={c.id} onClick={() => { haptic(); onOpen(c.lead_id); }} className="flex w-full items-center gap-3 rounded-2xl bg-white p-3.5 text-left shadow-sm active:scale-[0.98]">
+          <Avatar name={c.name} src={c.avatar} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="truncate font-semibold">{c.name || 'Клиент'}</div>
+              <div className="shrink-0 text-xs text-slate-400">{when(c.at)}</div>
+            </div>
+            <div className="truncate text-[13px] text-slate-500">{c.last ? `${c.last.dir === 'out' ? 'Вы: ' : ''}${c.last.text}` : c.lead_name}</div>
+            <div className="mt-0.5 text-[11px] font-medium text-indigo-500">{MSG[c.messenger] ?? c.messenger ?? ''}</div>
+          </div>
+        </button>
       ))}
+    </div>
+  );
+}
 
-      <ChatBox leadId={id} />
-
-      {/* Этап */}
-      <div className="mt-2 rounded-2xl p-4" style={{ background: C.bg }}>
-        <div className="mb-2 text-xs font-semibold uppercase tracking-wide" style={{ color: C.hint }}>Этап</div>
-        <div className="flex flex-wrap gap-1.5">
-          {d.stages.map((s: any) => (
-            <button key={s.id} onClick={() => setStage(s.id)} className="rounded-full px-3 py-1.5 text-sm font-medium transition" style={s.id === d.lead.stage_id ? { background: s.color, color: '#0f172a', boxShadow: '0 0 0 2px ' + 'var(--tg-theme-button-color,#2563eb)' } : { background: C.bg2, color: C.text }}>
-              {s.name}
+/* ── uCall: телефоннан қоңырау + тарих ── */
+const KEYS: [string, string][] = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['+', ''], ['0', ''], ['⌫', '']];
+function UCall({ onOpen }: { onOpen: (id: number) => void }) {
+  const [num, setNum] = useState('');
+  const [who, setWho] = useState<any>(null);
+  const [hist, setHist] = useState<any[] | null>(null);
+  useEffect(() => { api('calls').then((j) => setHist(j.calls ?? [])); }, []);
+  useEffect(() => {
+    setWho(null);
+    if (digits(num).length < 10) return;
+    const t = setTimeout(() => api('lookup', { phone: num }).then((j) => setWho(j.contact ? j : null)), 300);
+    return () => clearTimeout(t);
+  }, [num]);
+  const press = (k: string) => { haptic(); setNum((n) => (k === '⌫' ? n.slice(0, -1) : (n + k).slice(0, 16))); };
+  const dial = (phone: string, leadId?: number | null) => {
+    if (digits(phone).length < 5) return;
+    haptic('medium');
+    api('phone_call', { phone, lead_id: leadId ?? who?.lead?.id ?? null });
+    callTel(phone);
+  };
+  return (
+    <div className="px-4">
+      <div className="rounded-3xl bg-white p-4 shadow-sm">
+        <div className="flex h-14 items-center justify-center text-3xl font-bold tabular-nums tracking-wide text-slate-900">
+          {num ? fmtPhone(num) : <span className="text-lg font-medium text-slate-300">Введите номер</span>}
+        </div>
+        <div className="flex h-6 items-center justify-center text-sm">
+          {who?.contact && (
+            <button onClick={() => who.lead && onOpen(who.lead.id)} className="truncate font-semibold text-indigo-600">👤 {who.contact.name}{who.lead ? ` · ${who.lead.name}` : ''}</button>
+          )}
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-2.5">
+          {KEYS.map(([k, sub]) => (
+            <button key={k} onClick={() => press(k)} className={`flex h-[60px] flex-col items-center justify-center rounded-2xl text-2xl font-semibold transition active:scale-95 ${k === '⌫' ? 'bg-rose-50 text-rose-500' : 'bg-gradient-to-b from-slate-50 to-indigo-50/60 text-slate-800'}`}>
+              {k}{sub && <span className="text-[9px] font-bold tracking-widest text-slate-400">{sub}</span>}
             </button>
           ))}
         </div>
+        <button onClick={() => dial(num)} disabled={digits(num).length < 5} className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-500 text-lg font-bold text-white shadow-lg shadow-emerald-500/30 transition active:scale-[0.98] disabled:opacity-30">
+          📞 Позвонить
+        </button>
       </div>
 
-      {/* Примечание */}
-      <div className="mt-2 rounded-2xl p-4" style={{ background: C.bg }}>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Примечание: о чём договорились…" className="w-full resize-none rounded-xl p-3 outline-none" style={{ background: C.bg2, color: C.text }} />
-        <button disabled={busy || !note.trim()} onClick={addNote} className="mt-2 w-full rounded-xl py-3 font-semibold disabled:opacity-40" style={{ background: C.btn, color: C.btnText }}>{busy ? 'Сохраняем…' : 'Добавить примечание'}</button>
-        <div className="mt-3 space-y-2">
-          {d.notes.map((n: any) => (
-            <div key={n.id} className="rounded-xl p-3 text-sm" style={{ background: C.bg2 }}>
-              <div className="whitespace-pre-wrap break-words">{n.body || (n.kind === 'call_out' || n.kind === 'call_in' ? '📞 Звонок' : '—')}</div>
-              <div className="mt-1 text-xs" style={{ color: C.hint }}>{String(users.get(n.created_by) ?? '')} · {new Date(n.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
-            </div>
-          ))}
+      <div className="mb-2 mt-5 px-1 text-xs font-bold uppercase tracking-wider text-indigo-500">Последние звонки</div>
+      {hist === null ? <Skeleton /> : hist.length === 0 ? <Empty text="Звонков пока нет" /> : (
+        <div className="space-y-2">
+          {hist.map((c) => {
+            const missed = c.status !== 'answered';
+            return (
+              <div key={c.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm">
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg ${missed ? 'bg-rose-100 text-rose-500' : c.direction === 'in' ? 'bg-emerald-100 text-emerald-600' : 'bg-indigo-100 text-indigo-600'}`}>{c.direction === 'in' ? '↙' : '↗'}</span>
+                <button onClick={() => c.lead_id && onOpen(c.lead_id)} className="min-w-0 flex-1 text-left">
+                  <div className={`truncate font-semibold ${missed ? 'text-rose-500' : ''}`}>{c.name || fmtPhone(c.phone)}</div>
+                  <div className="truncate text-xs text-slate-400">{when(c.created_at)}{c.duration_sec ? ` · ${Math.floor(c.duration_sec / 60)}:${String(c.duration_sec % 60).padStart(2, '0')}` : missed ? ' · не отвечен' : ''}</div>
+                </button>
+                <button onClick={() => dial(c.phone, c.lead_id)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-green-500 text-white shadow-md shadow-emerald-500/30 active:scale-95">📞</button>
+              </div>
+            );
+          })}
         </div>
-      </div>
+      )}
     </div>
   );
 }
 
-function TaskList({ onOpen }: { onOpen: (id: number) => void }) {
-  const [d, setD] = useState<any>(null);
-  const load = useCallback(async () => setD(await api('tasks')), []);
-  useEffect(() => { load(); }, [load]);
-  if (!d) return <div className="p-6 text-center text-sm" style={{ color: C.hint }}>Загрузка…</div>;
-  const names = new Map((d.leads ?? []).map((l: any) => [l.id, l.name]));
-  if (!d.tasks?.length) return <div className="p-10 text-center" style={{ color: C.hint }}>🎉 Задач на сегодня нет</div>;
-  return (
-    <div className="space-y-2 px-3">
-      {d.tasks.map((t: any) => {
-        const late = new Date(t.due_at).getTime() < Date.now();
-        return (
-          <div key={t.id} className="rounded-2xl p-3" style={{ background: C.bg }}>
-            <div className="text-xs font-medium" style={{ color: late ? '#ef4444' : C.hint }}>{late ? 'Просрочена · ' : ''}{new Date(t.due_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
-            <div className="mt-0.5">{t.text || 'Задача'}</div>
-            {t.entity === 'lead' && <button onClick={() => onOpen(t.entity_id)} className="mt-1 text-sm" style={{ color: C.link }}>💼 {String(names.get(t.entity_id) ?? `Сделка #${t.entity_id}`)}</button>}
-            <button onClick={async () => { haptic('success'); await api('task_done', { id: t.id }); load(); }} className="mt-2 w-full rounded-xl py-2.5 text-sm font-semibold" style={{ background: C.bg2, color: C.link }}>✓ Выполнено</button>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function Home({ onTab, onNew, onOpen }: { onTab: (t: 'leads' | 'tasks') => void; onNew: () => void; onOpen: (id: number) => void }) {
-  const [d, setD] = useState<any>(null);
-  useEffect(() => { api('home').then(setD); }, []);
-  const card = (label: string, val: any, color: string, onClick: () => void) => (
-    <button onClick={() => { haptic(); onClick(); }} className="rounded-2xl p-4 text-left active:opacity-70" style={{ background: C.bg }}>
-      <div className="text-2xl font-bold tabular-nums" style={{ color }}>{d ? val : '…'}</div>
-      <div className="mt-0.5 text-xs" style={{ color: C.hint }}>{label}</div>
-    </button>
-  );
-  return (
-    <div className="px-3">
-      <div className="grid grid-cols-2 gap-2">
-        {card('Мои сделки в работе', d?.leads, C.text as string, () => onTab('leads'))}
-        {card('Новые за сутки', d?.fresh, '#2563eb', () => onTab('leads'))}
-        {card('Задачи на сегодня', d?.tasks, '#16a34a', () => onTab('tasks'))}
-        {card('Просрочено', d?.overdue, d?.overdue ? '#ef4444' : (C.hint as string), () => onTab('tasks'))}
-      </div>
-      <button onClick={() => { haptic('medium'); onNew(); }} className="mt-3 w-full rounded-2xl py-3.5 text-base font-semibold" style={{ background: C.btn, color: C.btnText }}>+ Новая сделка</button>
-      <div className="mt-4 mb-2 px-1 text-xs font-semibold uppercase tracking-wide" style={{ color: C.hint }}>Последние сделки</div>
-      <LeadList compact onOpen={onOpen} />
-    </div>
-  );
-}
-
+/* ── Жаңа сделка ── */
 function NewLead({ onDone }: { onDone: (id?: number) => void }) {
   const [f, setF] = useState({ contact: '', phone: '', name: '', price: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const field = (k: keyof typeof f, label: string, type = 'text', mode?: 'tel' | 'numeric') => (
+  const field = (k: keyof typeof f, label: string, mode?: 'tel' | 'numeric') => (
     <label className="block">
-      <div className="mb-1 text-xs" style={{ color: C.hint }}>{label}</div>
-      <input type={type} inputMode={mode} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} className="h-11 w-full rounded-xl px-3 outline-none" style={{ background: C.bg2, color: C.text }} />
+      <div className="mb-1.5 text-xs font-semibold text-slate-500">{label}</div>
+      <input inputMode={mode} type={mode === 'tel' ? 'tel' : 'text'} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} className="h-12 w-full rounded-2xl bg-slate-100 px-4 outline-none focus:bg-indigo-50 focus:ring-2 focus:ring-indigo-400" />
     </label>
   );
   async function save() {
@@ -320,56 +511,21 @@ function NewLead({ onDone }: { onDone: (id?: number) => void }) {
     onDone(j.id);
   }
   return (
-    <div className="px-3 pt-3">
-      <div className="space-y-3 rounded-2xl p-4" style={{ background: C.bg }}>
-        <div className="text-lg font-bold">Новая сделка</div>
-        {field('contact', 'Имя клиента')}
-        {field('phone', 'Телефон', 'tel', 'tel')}
-        {field('name', 'Название сделки (необязательно)')}
-        {field('price', 'Бюджет, ₸', 'text', 'numeric')}
-        {err && <div className="text-sm text-red-500">{err}</div>}
-        <button disabled={busy || (!f.phone.trim() && !f.contact.trim())} onClick={save} className="w-full rounded-xl py-3 font-semibold disabled:opacity-40" style={{ background: C.btn, color: C.btnText }}>{busy ? 'Создаём…' : 'Создать'}</button>
-        <button onClick={() => onDone()} className="w-full py-2 text-sm" style={{ color: C.hint }}>Отмена</button>
+    <div>
+      <div className="bg-gradient-to-br from-fuchsia-500 via-indigo-600 to-blue-500 px-5 pb-8 pt-4 text-white">
+        <div className="text-2xl font-extrabold">Новая сделка</div>
+        <div className="text-sm text-white/75">Достаточно телефона или имени клиента</div>
       </div>
-    </div>
-  );
-}
-
-/** Сделканың чаты (WhatsApp / Telegram / т.б.) — оқу және жауап жазу */
-function ChatBox({ leadId }: { leadId: number }) {
-  const [d, setD] = useState<any>(null);
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => setD(await api('chat', { id: leadId })), [leadId]);
-  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
-  if (!d?.conversation) return null;
-  async function send() {
-    if (!text.trim()) return;
-    setBusy(true);
-    const j = await api('send', { conversation_id: d.conversation.id, text });
-    setBusy(false);
-    if (j.ok) { haptic('success'); setText(''); load(); } else { haptic('error'); W()?.showAlert?.(j.error || 'Не отправлено'); }
-  }
-  return (
-    <div className="mt-2 rounded-2xl p-4" style={{ background: C.bg }}>
-      <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide" style={{ color: C.hint }}>
-        <span>Чат · {d.conversation.messenger || 'мессенджер'}</span>
-        <span className="normal-case">{d.conversation.channel_label}</span>
-      </div>
-      <div className="max-h-[50vh] space-y-1.5 overflow-y-auto">
-        {d.messages.map((m: any) => (
-          <div key={m.id} className={m.direction === 'out' ? 'flex justify-end' : 'flex'}>
-            <div className="max-w-[85%] rounded-2xl px-3 py-2 text-sm" style={m.direction === 'out' ? { background: C.btn, color: C.btnText } : { background: C.bg2 }}>
-              {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
-              {m.attachments?.map((a: any, i: number) => <div key={i} className="mt-0.5 text-xs underline opacity-90" onClick={() => a.url && W()?.openLink?.(a.url)}>📎 {a.name || 'файл'}</div>)}
-              <div className="mt-0.5 text-right text-[10px] opacity-60">{new Date(m.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="mt-2 flex gap-2">
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="Сообщение клиенту…" className="min-w-0 flex-1 resize-none rounded-xl px-3 py-2.5 outline-none" style={{ background: C.bg2, color: C.text }} />
-        <button disabled={busy || !text.trim()} onClick={send} className="shrink-0 rounded-xl px-4 font-semibold disabled:opacity-40" style={{ background: C.btn, color: C.btnText }}>➤</button>
+      <div className="-mt-4 px-4">
+        <div className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
+          {field('contact', 'Имя клиента')}
+          {field('phone', 'Телефон', 'tel')}
+          {field('name', 'Название сделки')}
+          {field('price', 'Бюджет, ₸', 'numeric')}
+          {err && <div className="text-sm font-medium text-rose-500">{err}</div>}
+          <button disabled={busy || (!f.phone.trim() && !f.contact.trim())} onClick={save} className="h-13 w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-500 py-3.5 text-base font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-30">{busy ? 'Создаём…' : 'Создать сделку'}</button>
+          <button onClick={() => onDone()} className="w-full py-2 text-sm font-medium text-slate-400">Отмена</button>
+        </div>
       </div>
     </div>
   );

@@ -32,6 +32,7 @@ export async function POST(req: Request) {
       const q = String(b.q ?? '').trim();
       let qq = db.from('leads').select('id, name, price, stage_id, pipeline_id, responsible_id, updated_at').is('deleted_at', null).order('updated_at', { ascending: false }).limit(60);
       if (!all || b.mine) qq = qq.eq('responsible_id', me.id);
+      if (Number(b.stage_id)) qq = qq.eq('stage_id', Number(b.stage_id));
       if (q) {
         const digits = q.replace(/\D/g, '');
         if (digits.length >= 5) {
@@ -46,7 +47,10 @@ export async function POST(req: Request) {
       const { data: leads } = await qq;
       const stIds = [...new Set((leads ?? []).map((l: any) => l.stage_id))];
       const { data: stages } = stIds.length ? await db.from('stages').select('id, name, color, kind').in('id', stIds) : { data: [] };
-      return json({ ok: true, leads: leads ?? [], stages: stages ?? [] });
+      // Сүзгі чиптері: негізгі воронканың этаптары
+      const { data: pipe } = await db.from('pipelines').select('id').eq('is_archive', false).order('is_main', { ascending: false }).order('sort').limit(1).maybeSingle();
+      const { data: chips } = pipe ? await db.from('stages').select('id, name, color, kind').eq('pipeline_id', pipe.id).neq('kind', 'unsorted').order('sort') : { data: [] };
+      return json({ ok: true, leads: leads ?? [], stages: stages ?? [], chips: chips ?? [] });
     }
     case 'lead': {
       const id = Number(b.id);
@@ -135,6 +139,42 @@ export async function POST(req: Request) {
       const { lead } = await findOrCreateLead(db, { contactId: contact.id, pipelineId: pipe?.id ?? null, name: lname, price: Number(b.price) || 0, responsibleId: me.id, forceNew: true, sourceKind: 'manual' });
       if (!lead) return json({ ok: false, error: 'Не удалось создать сделку' }, 500);
       return json({ ok: true, id: lead.id });
+    }
+    case 'chats': {
+      // Сделкаларға байланған чаттар: менеджер — өз сделкалары, әкімші — бәрі
+      let q = db.from('conversations').select('id, lead_id, contact_id, external_user_name, messenger, channel_label, last_message_at, avatar_url, leads!inner(id, name, responsible_id, deleted_at)').not('lead_id', 'is', null).is('leads.deleted_at', null).order('last_message_at', { ascending: false, nullsFirst: false }).limit(50);
+      if (!all) q = q.eq('leads.responsible_id', me.id);
+      const { data: convs, error } = await q;
+      if (error) return json({ ok: false, error: error.message });
+      const ids = (convs ?? []).map((c: any) => c.id);
+      const last = new Map<number, any>();
+      if (ids.length) {
+        const { data: msgs } = await db.from('messages').select('conversation_id, direction, body, attachments, created_at').in('conversation_id', ids).order('created_at', { ascending: false }).limit(400);
+        for (const m of msgs ?? []) if (!last.has(m.conversation_id)) last.set(m.conversation_id, m);
+      }
+      return json({ ok: true, chats: (convs ?? []).map((c: any) => ({ id: c.id, lead_id: c.lead_id, name: c.external_user_name || c.leads?.name, lead_name: c.leads?.name, messenger: c.messenger, at: c.last_message_at, avatar: c.avatar_url, last: last.get(c.id) ? { dir: last.get(c.id).direction, text: last.get(c.id).body || ((last.get(c.id).attachments ?? []).length ? '📎 Файл' : '') } : null })) });
+    }
+    case 'calls': {
+      const { data: calls } = await db.from('calls').select('id, direction, phone, duration_sec, status, lead_id, contact_id, created_at').eq('user_id', me.id).order('created_at', { ascending: false }).limit(40);
+      const cids = [...new Set((calls ?? []).map((c: any) => c.contact_id).filter(Boolean))];
+      const { data: cs } = cids.length ? await db.from('contacts').select('id, name').in('id', cids) : { data: [] };
+      const nm = new Map((cs ?? []).map((c: any) => [c.id, c.name]));
+      return json({ ok: true, calls: (calls ?? []).map((c: any) => ({ ...c, name: nm.get(c.contact_id) ?? null })) });
+    }
+    case 'lookup': {
+      const d = normalizePhone(String(b.phone ?? ''));
+      if (d.length < 10) return json({ ok: true, contact: null });
+      const { data: c } = await db.from('contacts').select('id, name').contains('phones', [d]).is('deleted_at', null).limit(1).maybeSingle();
+      if (!c) return json({ ok: true, contact: null });
+      const { data: lc } = await db.from('lead_contacts').select('lead_id, leads(id, name, deleted_at)').eq('contact_id', c.id).limit(5);
+      const lead = (lc ?? []).map((x: any) => x.leads).find((l: any) => l && !l.deleted_at);
+      return json({ ok: true, contact: c, lead: lead ? { id: lead.id, name: lead.name } : null });
+    }
+    case 'phone_call': {
+      // uCall (Mini App): телефоннан шалынды — сделкаға (болса) белгі
+      const lid = Number(b.lead_id) || 0;
+      if (lid && (await canLead(lid))) await db.from('notes').insert({ entity: 'lead', entity_id: lid, body: `📱 Звонок с мобильного на ${String(b.phone ?? '').slice(0, 20)}`, created_by: me.id, params: { via: 'telegram', phone: b.phone } });
+      return json({ ok: true });
     }
     default:
       return json({ ok: false, error: 'Неизвестное действие' }, 400);
