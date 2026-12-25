@@ -136,6 +136,7 @@ exten => _+7XXXXXXXXXX,1,NoOp(OUT tenant ${t} \${EXTEN} by \${CALLERID(num)})
  same => n,Set(__CALL_DIR=out)
  same => n,Set(__CALL_PEER=\${EXTEN})
  same => n,Set(__CALL_EXT=\${CALLERID(num)})
+ same => n,Set(__CALL_LEAD=\${PJSIP_HEADER(read,X-CRM-Lead)})
  same => n,Set(CHANNEL(hangup_handler_push)=crm-hangup,s,1)
 ${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
  same => n,Set(TRY=0)

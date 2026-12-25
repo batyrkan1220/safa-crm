@@ -18,9 +18,12 @@ export async function logCall(tid: number, b: any) {
   if (!user_id && b.user_phone) user_id = (await admin.from('profiles').select('id').eq('phone', b.user_phone).maybeSingle()).data?.id ?? null;
 
   let lead_id: number | null = null;
+  // CRM-нің өзінен (сделка карточкасынан) шалынған қоңырау — нақты сол сделка
+  const want = Number(b.lead_id) || 0;
+  if (want) lead_id = (await admin.from('leads').select('id').eq('id', want).is('deleted_at', null).maybeSingle()).data?.id ?? null;
   const { data: links } = await admin.from('lead_contacts').select('lead_id, leads(deleted_at, stage_id, created_at)').eq('contact_id', contact.id);
   const open = (links ?? []).filter((l: any) => l.leads && !l.leads.deleted_at).sort((a: any, z: any) => z.leads.created_at.localeCompare(a.leads.created_at));
-  lead_id = open[0]?.lead_id ?? null;
+  if (!lead_id) lead_id = open[0]?.lead_id ?? null;
   if (!lead_id && b.direction === 'in' && b.create_lead !== false) {
     const { lead } = await findOrCreateLead(admin, { contactId: contact.id, pipelineId: b.pipeline_id ?? null, name: `Звонок от ${phone}`, sourceKind: 'phone', unsortedCategory: 'phone', responsibleId: user_id });
     lead_id = lead?.id ?? null;

@@ -265,6 +265,8 @@ export function Softphone() {
       mediaConstraints: { audio: true, video: false },
       pcConfig: { iceServers: ICE },
       rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: false },
+      // Қоңырау жазбасы осы сделкаға түсуі үшін
+      extraHeaders: req.leadId ? [`X-CRM-Lead: ${req.leadId}`] : [],
     });
     attach(s, { dir: 'out', phone, state: 'calling', who: req.contactId || req.leadId ? { contactId: req.contactId, contactName: req.name, leadId: req.leadId } : undefined });
     if (!req.contactId && !req.leadId) lookup(phone).then((who) => setCall((c) => (c && c.phone === phone ? { ...c, who } : c)));

@@ -75,7 +75,7 @@ exten => s,1,Set(__REC_ID=${SHELL(cat /proc/sys/kernel/random/uuid | tr -d '\n')
 
 [crm-hangup]
 ; Қоңырау біткенде — CRM-ге журнал + жазба
-exten => s,1,System(/usr/local/bin/safa-call-hook "${TENANT}" "${CALL_DIR}" "${CALL_PEER}" "${CDR(billsec)}" "${DIALSTATUS}" "${REC_ID}" "${IF($["${CALL_EXT}" != ""]?${CALL_EXT}:${CUT(CUT(DIALEDPEERNAME,/,2),-,1)})}" "${UNIQUEID}" &)
+exten => s,1,System(/usr/local/bin/safa-call-hook "${TENANT}" "${CALL_DIR}" "${CALL_PEER}" "${CDR(billsec)}" "${DIALSTATUS}" "${REC_ID}" "${IF($["${CALL_EXT}" != ""]?${CALL_EXT}:${CUT(CUT(DIALEDPEERNAME,/,2),-,1)})}" "${UNIQUEID}" "${CALL_LEAD}" &)
  same => n,Return()
 
 #tryinclude extensions_safa.conf
@@ -92,7 +92,7 @@ chown root:asterisk /etc/asterisk/safa-pbx-token; chmod 640 /etc/asterisk/safa-p
 cat >/usr/local/bin/safa-call-hook <<'EOF'
 #!/usr/bin/env bash
 # Asterisk қоңырау біткенде шақырады -> CRM (/api/pbx/call)
-TENANT="$1"; DIR="$2"; PEER="$3"; SEC="${4:-0}"; DSTAT="$5"; REC="$6"; EXT="${7#w}"; UID_="$8"
+TENANT="$1"; DIR="$2"; PEER="$3"; SEC="${4:-0}"; DSTAT="$5"; REC="$6"; EXT="${7#w}"; UID_="$8"; LEAD="${9//[^0-9]/}"
 [ -n "$TENANT" ] || exit 0
 TOKEN="$(cat /etc/asterisk/safa-pbx-token)"
 LOG=/var/log/asterisk/safa-call-hook.log
@@ -106,8 +106,8 @@ else
 fi
 case "$DSTAT" in ANSWER) ST=answered;; BUSY) ST=busy;; NOANSWER|CANCEL) ST=missed;; *) ST=$([ "${SEC:-0}" -gt 0 ] && echo answered || echo missed);; esac
 USER_ID="$(awk -v e="$EXT" '$1==e{print $3; exit}' /etc/asterisk/safa-ext-map 2>/dev/null)"
-BODY="$(jq -n --arg t "$TENANT" --arg d "$DIR" --arg p "$PEER" --arg s "$SEC" --arg st "$ST" --arg u "$URL" --arg usr "$USER_ID" --arg id "pbx-$UID_" \
-  '{tenant_id:($t|tonumber), direction:$d, phone:$p, duration:($s|tonumber? // 0), status:$st, recording_url:(if $u=="" then null else $u end), user_id:(if $usr=="" then null else $usr end), external_id:$id}')"
+BODY="$(jq -n --arg t "$TENANT" --arg d "$DIR" --arg p "$PEER" --arg s "$SEC" --arg st "$ST" --arg u "$URL" --arg usr "$USER_ID" --arg id "pbx-$UID_" --arg lead "$LEAD" \
+  '{tenant_id:($t|tonumber), direction:$d, phone:$p, duration:($s|tonumber? // 0), status:$st, recording_url:(if $u=="" then null else $u end), user_id:(if $usr=="" then null else $usr end), external_id:$id, lead_id:(if $lead=="" then null else ($lead|tonumber) end)}')"
 R="$(curl -sS -m 60 -X POST http://127.0.0.1:3000/api/pbx/call -H "x-pbx-token: $TOKEN" -H 'content-type: application/json' -d "$BODY" 2>&1)"
 echo "$(date '+%F %T') t=$TENANT $DIR $PEER ext=$EXT sec=$SEC st=$ST -> $R" >>"$LOG"
 EOF
