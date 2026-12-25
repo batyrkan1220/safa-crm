@@ -149,7 +149,12 @@ export function Softphone() {
   const [ext, setExt] = useState<string | null>(null);
   const [reg, setReg] = useState<Reg>('off');
   const [call, setCall] = useState<Call | null>(null);
-  const [open, setOpen] = useState(false);
+  // Панель әдепкіде ашық тұрады (набор бірден көрінеді); менеджер жапса — есте сақталады
+  const [open, setOpenRaw] = useState(true);
+  const setOpen = useCallback((v: boolean | ((o: boolean) => boolean)) => {
+    setOpenRaw((o) => { const n = typeof v === 'function' ? v(o) : v; try { localStorage.setItem('ucall.open', n ? '1' : '0'); } catch { /* */ } return n; });
+  }, []);
+  useEffect(() => { try { if (localStorage.getItem('ucall.open') === '0') setOpenRaw(false); } catch { /* */ } }, []);
   const [num, setNum] = useState('');
   const [pad, setPad] = useState(false);
   const [xfer, setXfer] = useState('');
@@ -289,7 +294,7 @@ export function Softphone() {
     });
     attach(s, { dir: 'out', phone, state: 'calling', who: req.contactId || req.leadId ? { contactId: req.contactId, contactName: req.name, leadId: req.leadId } : undefined });
     if (!req.contactId && !req.leadId) lookup(phone).then((who) => setCall((c) => (c && c.phone === phone ? { ...c, who } : c)));
-  }, [attach]);
+  }, [attach, setOpen]);
 
   const dialBinotel = useCallback(async (req: CallRequest) => {
     const phone = normalizePhone(req.phone) || req.phone.replace(/\D/g, '');
@@ -326,11 +331,61 @@ export function Softphone() {
   const [cres, setCres] = useState<any[]>([]);
   const [match, setMatch] = useState<Who | null>(null);
   const [wrap, setWrap] = useState<{ phone: string; leadId?: number | null; contactId?: number | null; name?: string | null; dur: number; dir: 'in' | 'out' } | null>(null);
+
+  /* ── Орны: менеджер батырманы да, панельдің шапкасын да сүйреп жылжыта алады; орны сақталады ── */
+  const BTN = 48, PW = 340, GAP = 10;
+  const [vp, setVp] = useState({ w: 1280, h: 800 });
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const upd = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    upd();
+    let saved: { x: number; y: number } | null = null;
+    try { saved = JSON.parse(localStorage.getItem('ucall.pos') || 'null'); } catch { /* */ }
+    setPos(saved && typeof saved.x === 'number' ? saved : { x: 78, y: window.innerHeight - 16 - BTN });
+    window.addEventListener('resize', upd);
+    return () => window.removeEventListener('resize', upd);
+  }, []);
+  const clampPos = useCallback((p: { x: number; y: number }) => ({
+    x: Math.min(Math.max(8, p.x), Math.max(8, vp.w - BTN - 8)),
+    y: Math.min(Math.max(8, p.y), Math.max(8, vp.h - BTN - 8)),
+  }), [vp]);
+  const bp = clampPos(pos ?? { x: 78, y: vp.h - 16 - BTN });
+  const drag = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const startDrag = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    drag.current = { sx: e.clientX, sy: e.clientY, ox: bp.x, oy: bp.y, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const moveDrag = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.moved && Math.hypot(dx, dy) < 4) return;
+    d.moved = true;
+    setPos(clampPos({ x: d.ox + dx, y: d.oy + dy }));
+  };
+  /** true қайтарса — бұл сүйреу болды (клик емес) */
+  const endDrag = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d?.moved) { setPos((p) => { if (p) { try { localStorage.setItem('ucall.pos', JSON.stringify(p)); } catch { /* */ } } return p; }); return true; }
+    return false;
+  };
+  const resetPos = () => { const p = { x: 78, y: vp.h - 16 - BTN }; setPos(p); try { localStorage.removeItem('ucall.pos'); } catch { /* */ } };
+  // Панель батырманың үстінде не астында, сол/оң жағына қарай — экранның қай жағында тұрғанына байланысты
+  const above = bp.y + BTN / 2 > vp.h / 2;
+  const panelLeft = Math.min(Math.max(8, bp.x), Math.max(8, vp.w - PW - 8));
+  const panelStyle: React.CSSProperties = above
+    ? { left: panelLeft, bottom: vp.h - bp.y + GAP, maxHeight: bp.y - GAP - 8 }
+    : { left: panelLeft, top: bp.y + BTN + GAP, maxHeight: vp.h - (bp.y + BTN + GAP) - 8 };
+  const miniRight = bp.x + BTN / 2 < vp.w / 2; // шағын панель батырманың оң жағында
+  const miniStyle: React.CSSProperties = miniRight ? { left: bp.x + BTN + 8, top: bp.y + 4 } : { right: vp.w - bp.x + 8, top: bp.y + 4 };
   const [wrapText, setWrapText] = useState('');
 
   // Тарих: менің соңғы қоңырауларым
   useEffect(() => {
-    if (!open || tab !== 'history') return;
+    // «Набор» қойындысында да керек — соңғы нөмірді қайта теру үшін
+    if (!open || tab === 'contacts') return;
     let stop = false;
     (async () => {
       const { data: u } = await sb().auth.getUser();
@@ -435,9 +490,12 @@ export function Softphone() {
       <audio ref={audio} autoPlay hidden />
       {/* Қалқымалы батырма */}
       <button
-        onClick={() => setOpen((o) => !o)}
-        title={`uCall · ${regText} · вн. ${ext}`}
-        className={clsx('fixed bottom-4 left-[78px] z-[70] flex h-12 w-12 items-center justify-center rounded-full text-white shadow-[0_8px_24px_-6px_rgba(37,99,235,0.55)] transition hover:scale-105',
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={() => { if (!endDrag()) setOpen((o) => !o); }}
+        style={{ left: bp.x, top: bp.y, touchAction: 'none' }}
+        title={`uCall · ${regText} · вн. ${ext}\nПеретащите, чтобы переместить`}
+        className={clsx('fixed z-[70] flex h-12 w-12 cursor-grab select-none items-center justify-center rounded-full text-white shadow-[0_8px_24px_-6px_rgba(37,99,235,0.55)] transition-transform hover:scale-105 active:cursor-grabbing',
           ringing ? 'animate-bounce bg-emerald-500 shadow-emerald-500/50' : call ? 'bg-emerald-600' : 'bg-gradient-to-br from-[#3b82f6] to-[#1d4ed8]')}
       >
         {ringing && <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/60" />}
@@ -446,17 +504,44 @@ export function Softphone() {
         {call?.state === 'talk' && <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600 px-1.5 text-[10px] font-semibold tabular-nums shadow">{dur}</span>}
       </button>
 
+      {!open && call && call.state !== 'ended' && (
+        <div style={miniStyle} className="modal-pop fixed z-[70] flex items-center gap-2 rounded-full border border-amo-border bg-amo-panel py-1 pl-3 pr-1 text-sm text-amo-text shadow-xl">
+          <button onClick={() => setOpen(true)} className="max-w-[170px] truncate text-left font-medium hover:text-amo-link" title="Развернуть">
+            {title}
+            <span className={clsx('ml-2 text-xs tabular-nums', call.state === 'talk' ? 'text-emerald-600' : 'text-amo-muted')}>{call.state === 'talk' ? dur : ringing ? 'входящий' : 'вызов…'}</span>
+          </button>
+          {ringing && <button onClick={answer} title="Принять" className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white hover:bg-emerald-600">✓</button>}
+          {call.state === 'talk' && (
+            <button onClick={mute} title={call.muted ? 'Включить микрофон' : 'Выключить микрофон'} className={clsx('flex h-8 w-8 items-center justify-center rounded-full', call.muted ? 'bg-amo-blue text-white' : 'bg-amo-text/[0.07] hover:bg-amo-text/[0.12]')}>
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />{call.muted && <path d="M4 4l16 16" />}</svg>
+            </button>
+          )}
+          <button onClick={hangup} title="Завершить" className="flex h-8 w-8 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600">
+            <svg viewBox="0 0 24 24" className="h-4 w-4 rotate-[135deg]" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>
+          </button>
+        </div>
+      )}
+
       {open && (
-        <div className="modal-pop fixed bottom-[76px] left-[78px] z-[70] flex max-h-[calc(100vh-96px)] w-[340px] flex-col overflow-hidden rounded-2xl border border-amo-border bg-amo-panel text-sm text-amo-text shadow-[0_24px_60px_-12px_rgba(15,23,42,0.45)]">
-          {/* Шапка */}
-          <div className="flex items-center gap-2 bg-gradient-to-r from-[#1d4ed8] to-[#3b82f6] px-4 py-3 text-white">
+        <div style={panelStyle} onKeyDown={(e) => { if (e.key === 'Escape' && !call) setOpen(false); }} className="modal-pop fixed z-[70] flex w-[340px] flex-col overflow-hidden rounded-2xl border border-amo-border bg-amo-panel text-sm text-amo-text shadow-[0_24px_60px_-12px_rgba(15,23,42,0.45)]">
+          {/* Шапка — сүйреп жылжытуға болады, екі рет басса — бастапқы орнына */}
+          <div
+            onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('button')) startDrag(e); }}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('button')) resetPos(); }}
+            style={{ touchAction: 'none' }}
+            title="Перетащите, чтобы переместить · двойной клик — вернуть на место"
+            className="flex cursor-grab select-none items-center gap-2 bg-gradient-to-r from-[#1d4ed8] to-[#3b82f6] px-4 py-3 text-white active:cursor-grabbing"
+          >
+            <span className="text-white/50" aria-hidden>⋮⋮</span>
             <span className="font-bold tracking-tight">uCall</span>
             <span className="text-xs text-white/70">вн. {ext}</span>
             <div className="flex-1" />
             <button onClick={toggleDnd} disabled={reg !== 'ok'} title="Переключить статус" className="flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11.5px] font-medium hover:bg-white/25 disabled:opacity-60">
               <span className={clsx('h-2 w-2 rounded-full', dot)} />{regText}
             </button>
-            <button onClick={() => setOpen(false)} className="ml-1 text-xl leading-none text-white/80 hover:text-white">×</button>
+            <button onClick={() => setOpen(false)} title="Свернуть (Esc)" className="ml-1 flex h-6 w-6 items-center justify-center rounded-md text-lg leading-none text-white/80 hover:bg-white/15 hover:text-white">–</button>
           </div>
 
           {call ? (
@@ -548,7 +633,7 @@ export function Softphone() {
                   <div className="flex items-center gap-1">
                     <input
                       value={num}
-                      onChange={(e) => setNum(e.target.value)}
+                      onChange={(e) => setNum(e.target.value.replace(/[^\d+*#]/g, ''))}
                       onKeyDown={(e) => { if (e.key === 'Enter' && num && online) dial({ phone: num }); }}
                       placeholder="Введите номер"
                       className="min-w-0 flex-1 bg-transparent py-1 text-center text-[24px] font-light tabular-nums tracking-wide outline-none placeholder:text-[17px] placeholder:text-amo-muted/60"
@@ -557,7 +642,8 @@ export function Softphone() {
                     {num && <button onClick={() => setNum((n) => n.slice(0, -1))} title="Стереть" className="rounded-lg px-2 py-1 text-lg text-amo-muted hover:bg-amo-text/[0.06]">⌫</button>}
                   </div>
                   <div className="h-5 text-center text-xs">
-                    {match?.contactName && <span className="font-medium text-amo-link">👤 {match.contactName}{match.leadName ? ` · ${match.leadName}` : ''}</span>}
+                    {match?.contactName ? <span className="font-medium text-amo-link">👤 {match.contactName}{match.leadName ? ` · ${match.leadName}` : ''}</span>
+                      : !num && history?.[0]?.phone ? <button onClick={() => setNum(history[0].phone)} className="text-amo-muted hover:text-amo-link">↻ Последний: {history[0].contacts?.name || phoneFmt(history[0].phone) || history[0].phone}</button> : null}
                   </div>
                   <div className="mt-2 grid grid-cols-3 gap-2.5 px-3">
                     {keys.map(([k, sub]) => (
