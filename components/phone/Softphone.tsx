@@ -339,16 +339,16 @@ export function Softphone() {
   /* ── Орны: виджетті шапкасынан сүйреп жылжытуға болады; орны сақталады (сол жақ + төменнен қашықтық) ── */
   const W = 300;
   const [vp, setVp] = useState({ w: 1280, h: 800 });
-  const [pos, setPos] = useState<{ x: number; b: number }>({ x: 86, b: 16 });
+  const [pos, setPos] = useState<{ x: number; b: number }>({ x: -1, b: 16 }); // x < 0 — әдепкі: оң жақ төменгі бұрыш
   useEffect(() => {
     const upd = () => setVp({ w: window.innerWidth, h: window.innerHeight });
     upd();
-    try { const s = JSON.parse(localStorage.getItem('ucall.pos2') || 'null'); if (s && typeof s.x === 'number' && typeof s.b === 'number') setPos(s); } catch { /* */ }
+    try { const s = JSON.parse(localStorage.getItem('ucall.pos3') || 'null'); if (s && typeof s.x === 'number' && typeof s.b === 'number') setPos(s); } catch { /* */ }
     window.addEventListener('resize', upd);
     return () => window.removeEventListener('resize', upd);
   }, []);
   const clampPos = useCallback((p: { x: number; b: number }) => ({
-    x: Math.min(Math.max(8, p.x), Math.max(8, vp.w - W - 8)),
+    x: p.x < 0 ? Math.max(8, vp.w - W - 24) : Math.min(Math.max(8, p.x), Math.max(8, vp.w - W - 8)),
     b: Math.min(Math.max(8, p.b), Math.max(8, vp.h - 56)),
   }), [vp]);
   const bp = clampPos(pos);
@@ -369,9 +369,9 @@ export function Softphone() {
   const endDrag = () => {
     const d = drag.current;
     drag.current = null;
-    if (d?.moved) setPos((p) => { try { localStorage.setItem('ucall.pos2', JSON.stringify(p)); } catch { /* */ } return p; });
+    if (d?.moved) setPos((p) => { try { localStorage.setItem('ucall.pos3', JSON.stringify(p)); } catch { /* */ } return p; });
   };
-  const resetPos = () => { setPos({ x: 86, b: 16 }); try { localStorage.removeItem('ucall.pos2'); } catch { /* */ } };
+  const resetPos = () => { setPos({ x: -1, b: 16 }); try { localStorage.removeItem('ucall.pos3'); } catch { /* */ } };
   // Идл кезінде пернетақта көрінеді ме (менеджер таңдауы сақталады)
   /* ── Микрофон рұқсаты: жоқ болса uCall-да ескерту + «Разрешить» ── */
   const [mic, setMic] = useState<'ok' | 'prompt' | 'denied' | 'none'>('ok');
