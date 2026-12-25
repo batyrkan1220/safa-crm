@@ -363,6 +363,8 @@ async function tick() {
       try { chownSync(p, 0, Number(execFileSync('id', ['-g', 'asterisk'], { encoding: 'utf8' }).trim())); } catch { /* */ }
     }
     ast('module reload res_pjsip.so');
+    // Тіркелу (server_uri/client_uri) өзгерсе — res_pjsip reload оны қолданбайды, тіркелу модулін де қайта жүктейміз
+    ast('module reload res_pjsip_outbound_registration.so');
     ast('dialplan reload');
     lastHash = hash;
     log(`config applied: ${settings.length} trunk(s), ${exts.length} extension(s), sipuni lines: ${sp.trunks.length}`);
