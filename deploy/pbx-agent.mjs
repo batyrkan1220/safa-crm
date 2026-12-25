@@ -79,7 +79,7 @@ password=${cleanPass(s.sip_password)}
 [trunk-${t}]
 type=aor
 contact=sip:${srv}
-qualify_frequency=60
+qualify_frequency=${dom === 'pbx.tele2.kz' ? 0 : 60}
 
 [trunk-${t}]
 type=endpoint
@@ -138,10 +138,10 @@ exten => _+7XXXXXXXXXX,1,NoOp(OUT tenant ${t} \${EXTEN} by \${CALLERID(num)})
  same => n,Set(CHANNEL(hangup_handler_push)=crm-hangup,s,1)
 ${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
  same => n,Set(TRY=0)
- ; Altel: кейбір түйіндері «403 Invalid User» қайтарады — басқа түйінге түсу үшін 5 ретке дейін қайталаймыз
+ ; Altel: кейбір түйіндері «403 Invalid User» қайтарады — 2 ретке дейін қайталаймыз
  same => n(dial),Set(TRY=$[\${TRY}+1])
  same => n,Dial(PJSIP/\${EXTEN}@trunk-${t},90,T)
- same => n,GotoIf($[$["\${DIALSTATUS}"="CHANUNAVAIL" | "\${DIALSTATUS}"="CONGESTION"] & \${TRY} < 6]?retry)
+ same => n,GotoIf($[$["\${DIALSTATUS}"="CHANUNAVAIL" | "\${DIALSTATUS}"="CONGESTION"] & \${TRY} < 3]?retry)
  same => n,Hangup()
  same => n(retry),Wait(0.3)
  same => n,Goto(dial)
