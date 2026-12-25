@@ -50,7 +50,7 @@ local_net=192.168.0.0/16
 [transport-ws]
 type=transport
 protocol=ws
-bind=127.0.0.1:8088
+bind=0.0.0.0:8088
 external_media_address=$PUBLIC_IP
 
 #tryinclude pjsip_trunks.conf
