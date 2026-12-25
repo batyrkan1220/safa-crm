@@ -87,6 +87,22 @@ function useTones() {
   return useMemo(() => ({ ringback, busy, stop }), [ringback, busy, stop]);
 }
 
+/**
+ * Браузердің ICE кандидаттарынан Asterisk жете алмайтындарын алып тастаймыз:
+ * IPv6 (сервер тек IPv4 → «Error sending STUN request: Invalid argument») және mDNS «*.local».
+ * Қалғаны (STUN арқылы алынған көпшілік IPv4) — дыбыс сол арқылы жүреді. Ештеңе қалмаса — бастапқысын қайтарамыз.
+ */
+function cleanSdp(sdp: string): string {
+  const lines = sdp.split('\r\n');
+  const bad = (l: string) => {
+    if (!l.startsWith('a=candidate')) return false;
+    const addr = l.split(' ')[4] ?? '';
+    return addr.includes(':') || addr.endsWith('.local');
+  };
+  const kept = lines.filter((l) => !bad(l));
+  return kept.some((l) => l.startsWith('a=candidate')) ? kept.join('\r\n') : sdp;
+}
+
 /** SIP себептері → түсінікті мәтін */
 const CAUSE: Record<string, string> = {
   Busy: 'Абонент занят',
@@ -198,14 +214,25 @@ export function Softphone() {
     const onTrack = (ev: RTCTrackEvent) => { if (audio.current) { audio.current.srcObject = ev.streams[0]; audio.current.play().catch(() => {}); } };
     if (s.connection) s.connection.addEventListener('track', onTrack);
     s.on('peerconnection', (e: any) => e.peerconnection.addEventListener('track', onTrack));
+    // Біздің SDP-ден жетпейтін кандидаттарды алып тастаймыз (шығыс оффер де, кіріс жауап та)
+    s.on('sdp', (e: any) => { if (e.originator === 'local' && typeof e.sdp === 'string') e.sdp = cleanSdp(e.sdp); });
+    // Қауіпсіздік: track оқиғасы өтіп кетсе де — байланыс орнағанда қабылдағыштардан дыбысты қосамыз
+    const bindReceivers = () => {
+      const pc: RTCPeerConnection | undefined = s.connection;
+      const el = audio.current;
+      if (!pc || !el || el.srcObject) return;
+      const tracks = pc.getReceivers().map((r) => r.track).filter((t): t is MediaStreamTrack => !!t && t.kind === 'audio');
+      if (tracks.length) { el.srcObject = new MediaStream(tracks); el.play().catch(() => {}); }
+    };
     if (c.dir === 'out') tones.ringback();
     s.on('progress', (e: any) => {
       // 183 + SDP = оператор өз дыбысын береді (гудок/хабарлама) — біздің гудокты өшіреміз
       if (c.dir === 'out' && e?.response?.body) { early.current = true; tones.stop(); }
       setCall((x) => (x ? { ...x, state: x.dir === 'in' ? 'ringing' : 'calling' } : x));
     });
-    s.on('confirmed', () => { ring.stop(); tones.stop(); setCall((x) => (x ? { ...x, state: 'talk', startedAt: Date.now() } : x)); });
+    s.on('confirmed', () => { bindReceivers(); ring.stop(); tones.stop(); setCall((x) => (x ? { ...x, state: 'talk', startedAt: Date.now() } : x)); });
     const end = (e: any) => {
+      if (audio.current) audio.current.srcObject = null;
       ring.stop();
       tones.stop();
       sess.current = null;
