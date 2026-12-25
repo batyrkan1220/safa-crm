@@ -216,6 +216,12 @@ export function Softphone() {
     s.on('peerconnection', (e: any) => e.peerconnection.addEventListener('track', onTrack));
     // Біздің SDP-ден жетпейтін кандидаттарды алып тастаймыз (шығыс оффер де, кіріс жауап та)
     s.on('sdp', (e: any) => { if (e.originator === 'local' && typeof e.sdp === 'string') e.sdp = cleanSdp(e.sdp); });
+    // ICE жинау ұзаққа созылмасын: көпшілік (srflx) кандидат табылса — бірден жібереміз, әйтпесе 2 с кейін
+    let iceTimer: ReturnType<typeof setTimeout> | null = null;
+    s.on('icecandidate', (e: any) => {
+      if (e?.candidate?.type === 'srflx') { if (iceTimer) clearTimeout(iceTimer); e.ready(); return; }
+      if (!iceTimer) iceTimer = setTimeout(() => { try { e.ready(); } catch { /* */ } }, 2000);
+    });
     // Қауіпсіздік: track оқиғасы өтіп кетсе де — байланыс орнағанда қабылдағыштардан дыбысты қосамыз
     const bindReceivers = () => {
       const pc: RTCPeerConnection | undefined = s.connection;
