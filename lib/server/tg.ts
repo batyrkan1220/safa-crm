@@ -59,3 +59,22 @@ export async function tgProfile(req: Request) {
   const { data } = await sbAdmin().from('profiles').select('id, full_name, role, tenant_id, is_active, email').eq('telegram_id', u.id).maybeSingle();
   return { tg: u, profile: data && data.is_active && data.tenant_id ? data : null };
 }
+
+/** Қызметкерге Telegram хабарлама (байланған болса), «Открыть» батырмасы Mini App-та сделканы ашады. Қатесі еленбейді. */
+export async function tgNotify(userId: string | null | undefined, text: string, leadId?: number | null) {
+  try {
+    if (!userId) return;
+    await tgLoad();
+    if (!tgToken()) return;
+    const { data } = await sbAdmin().from('profiles').select('telegram_id').eq('id', userId).maybeSingle();
+    const chat = (data as any)?.telegram_id;
+    if (!chat) return;
+    const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://ucrm.kz').replace(/\/$/, '');
+    await tgApi('sendMessage', {
+      chat_id: chat,
+      text: text.slice(0, 3500),
+      disable_web_page_preview: true,
+      ...(leadId ? { reply_markup: { inline_keyboard: [[{ text: '📂 Открыть сделку', web_app: { url: `${base}/tg?lead=${leadId}` } }]] } } : {}),
+    });
+  } catch { /* хабарлама жіберілмесе — CRM жұмысына әсер етпейді */ }
+}

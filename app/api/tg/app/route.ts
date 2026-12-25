@@ -3,6 +3,9 @@ import { json } from '@/lib/server/auth';
 import { tdb } from '@/lib/server/tenant';
 import { tgBotName, tgProfile } from '@/lib/server/tg';
 import { sbAdmin } from '@/lib/supabase/admin';
+import { sendToConversation } from '@/lib/server/channels';
+import { findOrCreateContact, findOrCreateLead } from '@/lib/server/inbound';
+import { normalizePhone } from '@/lib/format';
 
 /**
  * Telegram Mini App API. Әр сұраныста заголовок x-tg-init (Telegram initData) тексеріледі,
@@ -93,6 +96,45 @@ export async function POST(req: Request) {
     case 'task_done': {
       const { error } = await db.from('tasks').update({ is_completed: true, completed_at: new Date().toISOString(), result: String(b.result ?? '').slice(0, 1000) || null }).eq('id', Number(b.id)).eq('responsible_id', me.id);
       return json(error ? { ok: false, error: error.message } : { ok: true });
+    }
+    case 'home': {
+      const end = new Date(); end.setHours(23, 59, 59, 999);
+      const { data: open } = await db.from('stages').select('id').in('kind', ['open', 'unsorted']);
+      const openIds = (open ?? []).map((x: any) => x.id);
+      const [l, t, o, n] = await Promise.all([
+        db.from('leads').select('id', { count: 'exact', head: true }).eq('responsible_id', me.id).is('deleted_at', null).in('stage_id', openIds.length ? openIds : [0]),
+        db.from('tasks').select('id', { count: 'exact', head: true }).eq('responsible_id', me.id).eq('is_completed', false).lte('due_at', end.toISOString()),
+        db.from('tasks').select('id', { count: 'exact', head: true }).eq('responsible_id', me.id).eq('is_completed', false).lt('due_at', new Date().toISOString()),
+        db.from('leads').select('id', { count: 'exact', head: true }).eq('responsible_id', me.id).is('deleted_at', null).gte('created_at', new Date(Date.now() - 864e5).toISOString()),
+      ]);
+      return json({ ok: true, leads: l.count ?? 0, tasks: t.count ?? 0, overdue: o.count ?? 0, fresh: n.count ?? 0 });
+    }
+    case 'chat': {
+      const id = Number(b.id);
+      if (!(await canLead(id))) return json({ ok: false, error: 'Нет доступа' }, 403);
+      const { data: convs } = await db.from('conversations').select('id, messenger, channel_label, last_message_at').eq('lead_id', id).order('last_message_at', { ascending: false, nullsFirst: false }).limit(3);
+      const conv = (convs ?? [])[0];
+      if (!conv) return json({ ok: true, conversation: null, messages: [] });
+      const { data: msgs } = await db.from('messages').select('id, direction, body, attachments, created_at, status').eq('conversation_id', conv.id).order('created_at', { ascending: false }).limit(40);
+      return json({ ok: true, conversation: conv, messages: (msgs ?? []).reverse().map((m: any) => ({ ...m, attachments: (m.attachments ?? []).map((a: any) => ({ name: a?.name, url: a?.url })) })) });
+    }
+    case 'send': {
+      const text = String(b.text ?? '').trim();
+      const { data: conv } = await db.from('conversations').select('id, lead_id').eq('id', Number(b.conversation_id)).maybeSingle();
+      if (!text || !conv?.lead_id || !(await canLead(conv.lead_id))) return json({ ok: false, error: 'Нет доступа' }, 403);
+      const r: any = await sendToConversation(conv.id, text.slice(0, 4000), { id: me.id, name: me.full_name });
+      return json(r?.ok === false ? { ok: false, error: r.error } : { ok: true });
+    }
+    case 'create_lead': {
+      const phone = normalizePhone(String(b.phone ?? ''));
+      const cname = String(b.contact ?? '').trim();
+      const lname = String(b.name ?? '').trim() || (cname ? `Сделка с ${cname}` : phone ? `Сделка +${phone}` : 'Новая сделка');
+      if (!phone && !cname) return json({ ok: false, error: 'Укажите телефон или имя клиента' }, 400);
+      const contact = await findOrCreateContact(db, { name: cname || undefined, phone: phone || undefined });
+      const { data: pipe } = await db.from('pipelines').select('id').eq('is_archive', false).order('is_main', { ascending: false }).order('sort').limit(1).maybeSingle();
+      const { lead } = await findOrCreateLead(db, { contactId: contact.id, pipelineId: pipe?.id ?? null, name: lname, price: Number(b.price) || 0, responsibleId: me.id, forceNew: true, sourceKind: 'manual' });
+      if (!lead) return json({ ok: false, error: 'Не удалось создать сделку' }, 500);
+      return json({ ok: true, id: lead.id });
     }
     default:
       return json({ ok: false, error: 'Неизвестное действие' }, 400);

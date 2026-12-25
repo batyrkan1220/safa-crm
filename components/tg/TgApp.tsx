@@ -38,8 +38,9 @@ const C = {
 export function TgApp() {
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState<any>(null);
-  const [tab, setTab] = useState<'leads' | 'tasks'>('leads');
+  const [tab, setTab] = useState<'home' | 'leads' | 'tasks'>('home');
   const [open, setOpen] = useState<number | null>(null);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     let n = 0;
@@ -47,8 +48,11 @@ export function TgApp() {
       const w = W();
       if (!w && ++n < 40) return;
       clearInterval(t);
-      if (w) { w.ready(); w.expand(); w.setHeaderColor?.('secondary_bg_color'); }
+      if (w) { w.ready(); w.expand(); w.setHeaderColor?.('secondary_bg_color'); w.disableVerticalSwipes?.(); }
       setMe(await api('me'));
+      // Терең сілтеме: /tg?lead=123 немесе startapp=lead_123 — сделканы бірден ашамыз
+      const sp = new URLSearchParams(location.search).get('lead') ?? String(w?.initDataUnsafe?.start_param ?? '').replace(/^lead_/, '');
+      if (/^\d+$/.test(sp)) setOpen(Number(sp));
       setReady(true);
     }, 100);
     return () => clearInterval(t);
@@ -58,10 +62,10 @@ export function TgApp() {
   useEffect(() => {
     const bb = W()?.BackButton;
     if (!bb) return;
-    const back = () => setOpen(null);
-    if (open) { bb.show(); bb.onClick(back); } else bb.hide();
+    const back = () => { if (open) setOpen(null); else setCreating(false); };
+    if (open || creating) { bb.show(); bb.onClick(back); } else bb.hide();
     return () => bb.offClick?.(back);
-  }, [open]);
+  }, [open, creating]);
 
   if (!ready) return <Screen><div style={{ color: C.hint }} className="p-10 text-center">Загрузка…</div></Screen>;
   if (!W()?.initData) return <Screen><Center title="Откройте в Telegram" text="Это приложение работает внутри Telegram-бота @ucrmkz_bot." /></Screen>;
@@ -81,22 +85,32 @@ export function TgApp() {
     <Screen>
       {open ? (
         <LeadView id={open} onClose={() => setOpen(null)} />
+      ) : creating ? (
+        <NewLead onDone={(id) => { setCreating(false); if (id) setOpen(id); }} />
       ) : (
         <>
           <div className="sticky top-0 z-10 px-4 pb-2 pt-3" style={{ background: C.bg2 }}>
-            <div className="flex items-baseline justify-between">
-              <div className="text-lg font-bold">uCRM</div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="text-lg font-bold">{tab === 'home' ? 'uCRM' : tab === 'leads' ? 'Сделки' : 'Задачи'}</div>
               <div className="truncate text-xs" style={{ color: C.hint }}>{me.company?.name} · {me.me?.name}</div>
             </div>
-            <div className="mt-2 grid grid-cols-2 rounded-xl p-1" style={{ background: C.bg }}>
-              {(['leads', 'tasks'] as const).map((k) => (
-                <button key={k} onClick={() => { haptic(); setTab(k); }} className="rounded-lg py-2 text-sm font-semibold transition" style={tab === k ? { background: C.btn, color: C.btnText } : { color: C.hint }}>
-                  {k === 'leads' ? 'Сделки' : 'Задачи на сегодня'}
-                </button>
-              ))}
-            </div>
           </div>
-          {tab === 'leads' ? <LeadList role={me.me?.role} onOpen={setOpen} /> : <TaskList onOpen={setOpen} />}
+          <div className="pb-20">
+            {tab === 'home' && <Home onTab={setTab} onNew={() => setCreating(true)} onOpen={setOpen} />}
+            {tab === 'leads' && <LeadList role={me.me?.role} onOpen={setOpen} />}
+            {tab === 'tasks' && <TaskList onOpen={setOpen} />}
+          </div>
+          {/* Төменгі мәзір */}
+          <div className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t px-1 pb-[max(env(safe-area-inset-bottom),6px)] pt-1.5" style={{ background: C.bg, borderColor: 'rgba(127,127,127,.15)' }}>
+            {([['home', '🏠', 'Главная'], ['leads', '💼', 'Сделки'], ['tasks', '✅', 'Задачи']] as const).map(([k, i, l]) => (
+              <button key={k} onClick={() => { haptic(); setTab(k); }} className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium" style={{ color: tab === k ? C.link : C.hint }}>
+                <span className="text-lg leading-none">{i}</span>{l}
+              </button>
+            ))}
+            <button onClick={() => { haptic('medium'); setCreating(true); }} className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium" style={{ color: C.link }}>
+              <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full text-base leading-none" style={{ background: C.btn, color: C.btnText }}>+</span>Сделка
+            </button>
+          </div>
         </>
       )}
     </Screen>
@@ -117,7 +131,7 @@ function Center({ title, text, action }: { title: string; text: string; action?:
   );
 }
 
-function LeadList({ role, onOpen }: { role?: string; onOpen: (id: number) => void }) {
+function LeadList({ role, onOpen, compact }: { role?: string; onOpen: (id: number) => void; compact?: boolean }) {
   const [q, setQ] = useState('');
   const [mine, setMine] = useState(true);
   const [data, setData] = useState<{ leads: any[]; stages: any[] } | null>(null);
@@ -127,13 +141,13 @@ function LeadList({ role, onOpen }: { role?: string; onOpen: (id: number) => voi
   const boss = role === 'admin' || role === 'rop';
   return (
     <div className="px-3">
-      <div className="mb-2 flex gap-2">
+      {!compact && <div className="mb-2 flex gap-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Название или телефон" className="h-11 min-w-0 flex-1 rounded-xl px-3 outline-none" style={{ background: C.bg, color: C.text }} />
         {boss && <button onClick={() => setMine((m) => !m)} className="rounded-xl px-3 text-sm font-medium" style={{ background: C.bg, color: mine ? C.link : C.hint }}>{mine ? 'Мои' : 'Все'}</button>}
-      </div>
+      </div>}
       {!data ? <div className="p-6 text-center text-sm" style={{ color: C.hint }}>Загрузка…</div> : data.leads.length === 0 ? <div className="p-6 text-center text-sm" style={{ color: C.hint }}>Ничего не найдено</div> : (
         <div className="space-y-2">
-          {data.leads.map((l) => {
+          {(compact ? data.leads.slice(0, 8) : data.leads).map((l) => {
             const s: any = st.get(l.stage_id);
             return (
               <button key={l.id} onClick={() => { haptic(); onOpen(l.id); }} className="block w-full rounded-2xl p-3 text-left active:opacity-70" style={{ background: C.bg }}>
@@ -208,6 +222,8 @@ function LeadView({ id, onClose }: { id: number; onClose: () => void }) {
         </div>
       ))}
 
+      <ChatBox leadId={id} />
+
       {/* Этап */}
       <div className="mt-2 rounded-2xl p-4" style={{ background: C.bg }}>
         <div className="mb-2 text-xs font-semibold uppercase tracking-wide" style={{ color: C.hint }}>Этап</div>
@@ -257,6 +273,104 @@ function TaskList({ onOpen }: { onOpen: (id: number) => void }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function Home({ onTab, onNew, onOpen }: { onTab: (t: 'leads' | 'tasks') => void; onNew: () => void; onOpen: (id: number) => void }) {
+  const [d, setD] = useState<any>(null);
+  useEffect(() => { api('home').then(setD); }, []);
+  const card = (label: string, val: any, color: string, onClick: () => void) => (
+    <button onClick={() => { haptic(); onClick(); }} className="rounded-2xl p-4 text-left active:opacity-70" style={{ background: C.bg }}>
+      <div className="text-2xl font-bold tabular-nums" style={{ color }}>{d ? val : '…'}</div>
+      <div className="mt-0.5 text-xs" style={{ color: C.hint }}>{label}</div>
+    </button>
+  );
+  return (
+    <div className="px-3">
+      <div className="grid grid-cols-2 gap-2">
+        {card('Мои сделки в работе', d?.leads, C.text as string, () => onTab('leads'))}
+        {card('Новые за сутки', d?.fresh, '#2563eb', () => onTab('leads'))}
+        {card('Задачи на сегодня', d?.tasks, '#16a34a', () => onTab('tasks'))}
+        {card('Просрочено', d?.overdue, d?.overdue ? '#ef4444' : (C.hint as string), () => onTab('tasks'))}
+      </div>
+      <button onClick={() => { haptic('medium'); onNew(); }} className="mt-3 w-full rounded-2xl py-3.5 text-base font-semibold" style={{ background: C.btn, color: C.btnText }}>+ Новая сделка</button>
+      <div className="mt-4 mb-2 px-1 text-xs font-semibold uppercase tracking-wide" style={{ color: C.hint }}>Последние сделки</div>
+      <LeadList compact onOpen={onOpen} />
+    </div>
+  );
+}
+
+function NewLead({ onDone }: { onDone: (id?: number) => void }) {
+  const [f, setF] = useState({ contact: '', phone: '', name: '', price: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const field = (k: keyof typeof f, label: string, type = 'text', mode?: 'tel' | 'numeric') => (
+    <label className="block">
+      <div className="mb-1 text-xs" style={{ color: C.hint }}>{label}</div>
+      <input type={type} inputMode={mode} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} className="h-11 w-full rounded-xl px-3 outline-none" style={{ background: C.bg2, color: C.text }} />
+    </label>
+  );
+  async function save() {
+    setBusy(true); setErr('');
+    const j = await api('create_lead', f);
+    setBusy(false);
+    if (!j.ok) { haptic('error'); return setErr(j.error || 'Ошибка'); }
+    haptic('success');
+    onDone(j.id);
+  }
+  return (
+    <div className="px-3 pt-3">
+      <div className="space-y-3 rounded-2xl p-4" style={{ background: C.bg }}>
+        <div className="text-lg font-bold">Новая сделка</div>
+        {field('contact', 'Имя клиента')}
+        {field('phone', 'Телефон', 'tel', 'tel')}
+        {field('name', 'Название сделки (необязательно)')}
+        {field('price', 'Бюджет, ₸', 'text', 'numeric')}
+        {err && <div className="text-sm text-red-500">{err}</div>}
+        <button disabled={busy || (!f.phone.trim() && !f.contact.trim())} onClick={save} className="w-full rounded-xl py-3 font-semibold disabled:opacity-40" style={{ background: C.btn, color: C.btnText }}>{busy ? 'Создаём…' : 'Создать'}</button>
+        <button onClick={() => onDone()} className="w-full py-2 text-sm" style={{ color: C.hint }}>Отмена</button>
+      </div>
+    </div>
+  );
+}
+
+/** Сделканың чаты (WhatsApp / Telegram / т.б.) — оқу және жауап жазу */
+function ChatBox({ leadId }: { leadId: number }) {
+  const [d, setD] = useState<any>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => setD(await api('chat', { id: leadId })), [leadId]);
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
+  if (!d?.conversation) return null;
+  async function send() {
+    if (!text.trim()) return;
+    setBusy(true);
+    const j = await api('send', { conversation_id: d.conversation.id, text });
+    setBusy(false);
+    if (j.ok) { haptic('success'); setText(''); load(); } else { haptic('error'); W()?.showAlert?.(j.error || 'Не отправлено'); }
+  }
+  return (
+    <div className="mt-2 rounded-2xl p-4" style={{ background: C.bg }}>
+      <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide" style={{ color: C.hint }}>
+        <span>Чат · {d.conversation.messenger || 'мессенджер'}</span>
+        <span className="normal-case">{d.conversation.channel_label}</span>
+      </div>
+      <div className="max-h-[50vh] space-y-1.5 overflow-y-auto">
+        {d.messages.map((m: any) => (
+          <div key={m.id} className={m.direction === 'out' ? 'flex justify-end' : 'flex'}>
+            <div className="max-w-[85%] rounded-2xl px-3 py-2 text-sm" style={m.direction === 'out' ? { background: C.btn, color: C.btnText } : { background: C.bg2 }}>
+              {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
+              {m.attachments?.map((a: any, i: number) => <div key={i} className="mt-0.5 text-xs underline opacity-90" onClick={() => a.url && W()?.openLink?.(a.url)}>📎 {a.name || 'файл'}</div>)}
+              <div className="mt-0.5 text-right text-[10px] opacity-60">{new Date(m.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-2">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="Сообщение клиенту…" className="min-w-0 flex-1 resize-none rounded-xl px-3 py-2.5 outline-none" style={{ background: C.bg2, color: C.text }} />
+        <button disabled={busy || !text.trim()} onClick={send} className="shrink-0 rounded-xl px-4 font-semibold disabled:opacity-40" style={{ background: C.btn, color: C.btnText }}>➤</button>
+      </div>
     </div>
   );
 }

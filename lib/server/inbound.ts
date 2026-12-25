@@ -169,6 +169,8 @@ export async function findOrCreateLead(admin: Db, opts: {
   if (lead) await admin.from('lead_contacts').insert({ lead_id: lead.id, contact_id: opts.contactId, is_main: true });
   if (lead && responsible) {
     await admin.from('notifications').insert({ user_id: responsible, title: 'Новая заявка', body: opts.name, link: `/leads/${lead.id}` });
+    // Telegram (@ucrmkz_bot) — менеджерге бірден, «Открыть сделку» батырмасымен
+    import('./tg').then(({ tgNotify }) => tgNotify(responsible, `🆕 Новая заявка\n${opts.name}`, lead.id)).catch(() => {});
   }
   return { lead, created: true };
 }
