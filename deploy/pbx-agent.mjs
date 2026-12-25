@@ -49,6 +49,7 @@ function render(settings, exts) {
     // Altel: тіркелу SIP логинімен, ал шығыс қоңыраудың From-ы — нөмір +77… (international11), әйтпесе 403 «Invalid User»
     const login = clean(s.sip_login) || num;
     const srv = clean(s.sip_server) || 'almpbx.tele2.kz';
+    // Altel/Tele2: тіркелуді ~1–2 мин қана ұстайды → 60 с сайын жаңартамыз (әйтпесе INVITE «403 Invalid User»).
     // Altel/Tele2: пайдаланушы домені — pbx.tele2.kz (almpbx/astpbx тек прокси). Басқа доменмен тіркелсе — 200 OK, бірақ шығыс INVITE «403 Invalid User»
     const dom = /tele2\.kz$/.test(srv) ? 'pbx.tele2.kz' : srv;
     if (!login || !s.sip_password) continue;
@@ -66,7 +67,7 @@ max_retries=100000
 auth_rejection_permanent=no
 forbidden_retry_interval=120
 fatal_retry_interval=300
-expiration=300
+expiration=${dom === 'pbx.tele2.kz' ? 60 : 300}
 line=yes
 endpoint=trunk-${t}
 
