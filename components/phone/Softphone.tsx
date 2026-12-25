@@ -268,6 +268,7 @@ export function Softphone() {
       ring.stop();
       tones.stop();
       sess.current = null;
+      if (e?.cause === 'User Denied Media Access') setMic('denied');
       const cause = e?.cause && e.cause !== 'Terminated' && e.cause !== 'Canceled' && e.cause !== 'Bye' ? String(e.cause) : undefined;
       const code = e?.message?.status_code;
       // 403 — абонент емес, оператор қабылдамады (мыс. Altel «Invalid User»)
@@ -372,6 +373,33 @@ export function Softphone() {
   };
   const resetPos = () => { setPos({ x: 78, b: 16 }); try { localStorage.removeItem('ucall.pos2'); } catch { /* */ } };
   // Идл кезінде пернетақта көрінеді ме (менеджер таңдауы сақталады)
+  /* ── Микрофон рұқсаты: жоқ болса uCall-да ескерту + «Разрешить» ── */
+  const [mic, setMic] = useState<'ok' | 'prompt' | 'denied' | 'none'>('ok');
+  const checkMic = useCallback(async () => {
+    try {
+      const devs = await navigator.mediaDevices?.enumerateDevices?.();
+      if (devs && !devs.some((d) => d.kind === 'audioinput')) { setMic('none'); return; }
+      const st = await (navigator.permissions as any)?.query?.({ name: 'microphone' });
+      if (st) {
+        setMic(st.state === 'granted' ? 'ok' : st.state === 'denied' ? 'denied' : 'prompt');
+        st.onchange = () => setMic(st.state === 'granted' ? 'ok' : st.state === 'denied' ? 'denied' : 'prompt');
+      }
+    } catch { /* Safari/ескі браузер — қоңырау кезінде сұралады */ }
+  }, []);
+  useEffect(() => {
+    checkMic();
+    navigator.mediaDevices?.addEventListener?.('devicechange', checkMic);
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', checkMic);
+  }, [checkMic]);
+  const askMic = async () => {
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+      st.getTracks().forEach((t) => t.stop());
+      setMic('ok');
+    } catch (e: any) {
+      setMic(e?.name === 'NotFoundError' || e?.name === 'OverconstrainedError' ? 'none' : 'denied');
+    }
+  };
   const [kp, setKpRaw] = useState(true);
   useEffect(() => { try { if (localStorage.getItem('ucall.kp') === '0') setKpRaw(false); } catch { /* */ } }, []);
   const setKp = (v: boolean) => { setKpRaw(v); try { localStorage.setItem('ucall.kp', v ? '1' : '0'); } catch { /* */ } };
@@ -522,6 +550,23 @@ export function Softphone() {
           </button>
         </div>
 
+        {open && mic !== 'ok' && (
+          <div className="border-b border-white/10 bg-amber-500/15 px-3 py-2 text-xs text-amber-100">
+            <div className="font-semibold">🎤 {mic === 'none' ? 'Микрофон не найден' : mic === 'denied' ? 'Доступ к микрофону запрещён' : 'Нужен доступ к микрофону'}</div>
+            <div className="mt-0.5 text-amber-100/80">
+              {mic === 'none'
+                ? 'Подключите гарнитуру или микрофон — без него собеседник вас не услышит.'
+                : mic === 'denied'
+                  ? <>Нажмите на значок 🔒 слева от адреса сайта → «Микрофон» → «Разрешить», затем обновите страницу.</>
+                  : 'Без разрешения звонить и принимать звонки нельзя.'}
+            </div>
+            {mic !== 'none' && (
+              <button onClick={mic === 'denied' ? () => window.location.reload() : askMic} className="mt-1.5 rounded-md bg-amber-400 px-2.5 py-1 font-semibold text-slate-900 hover:bg-amber-300">
+                {mic === 'denied' ? 'Я разрешил — обновить' : 'Разрешить микрофон'}
+              </button>
+            )}
+          </div>
+        )}
         {open && (call ? (
           /* ── Қоңырау ── */
           <div className="p-3">
