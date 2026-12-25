@@ -15,6 +15,8 @@ const ENV = Object.fromEntries(
 );
 const SB = ENV.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = ENV.SUPABASE_SERVICE_ROLE_KEY;
+/** Сервердің көпшілік IP-і (WebRTC дыбысы осыған байланады) */
+const PUB_IP = process.env.PBX_PUBLIC_IP || '77.110.80.11';
 const ALTEL_IPS = '217.76.70.8,217.76.70.108,185.57.74.8,185.57.74.108,212.96.77.188,212.96.77.238,212.96.68.158,212.96.68.168';
 const DIR = '/etc/asterisk';
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -188,6 +190,9 @@ aors=w${x}
 callerid="${x}" <${x}>
 webrtc=yes
 dtls_auto_generate_cert=yes
+; WS транспорты 127.0.0.1-де (Caddy прокси) — дыбыс сокеті соған байланбасын, көпшілік IP-ге
+media_address=${PUB_IP}
+bind_rtp_to_media_address=yes
 direct_media=no
 [w${x}]
 type=auth
@@ -325,6 +330,9 @@ aors=w${x}
 callerid="${x}" <${x}>
 webrtc=yes
 dtls_auto_generate_cert=yes
+; WS транспорты 127.0.0.1-де (Caddy прокси) — дыбыс сокеті соған байланбасын, көпшілік IP-ге
+media_address=${PUB_IP}
+bind_rtp_to_media_address=yes
 direct_media=no
 [w${x}]
 type=auth
