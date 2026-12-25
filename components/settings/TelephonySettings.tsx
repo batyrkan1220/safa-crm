@@ -19,13 +19,14 @@ type S = {
   inbound_users: string[];
   inbound_timeout: number;
   record_calls: boolean;
+  wrap_required: boolean;
   status: any;
   provider?: 'own' | 'binotel' | 'sipuni';
   updated_at?: string;
 };
 const EMPTY: S = {
   enabled: false, sip_server: 'almpbx.tele2.kz', sip_number: '', sip_login: '', sip_password: '',
-  inbound_mode: 'all', inbound_users: [], inbound_timeout: 40, record_calls: true, status: {},
+  inbound_mode: 'all', inbound_users: [], inbound_timeout: 40, record_calls: true, wrap_required: false, status: {},
 };
 
 const REG: Record<string, [string, string]> = {
@@ -59,7 +60,7 @@ export function TelephonySettings() {
   const load = useCallback(async () => {
     const supabase = sb();
     const [a, b, c] = await Promise.all([
-      supabase.from('pbx_settings').select('enabled, provider, sip_server, sip_number, sip_login, inbound_mode, inbound_users, inbound_timeout, record_calls, status, updated_at').maybeSingle(),
+      supabase.from('pbx_settings').select('enabled, provider, sip_server, sip_number, sip_login, inbound_mode, inbound_users, inbound_timeout, record_calls, wrap_required, status, updated_at').maybeSingle(),
       supabase.rpc('pbx_has_password'),
       supabase.from('pbx_extensions').select('user_id, ext, enabled').order('ext'),
     ]);
@@ -89,7 +90,7 @@ export function TelephonySettings() {
       p: {
         enabled: s.enabled, sip_server: s.sip_server, sip_number: s.sip_number, sip_login: s.sip_login,
         sip_password: s.sip_password, inbound_mode: s.inbound_mode, inbound_users: s.inbound_users,
-        inbound_timeout: Number(s.inbound_timeout) || 40, record_calls: s.record_calls,
+        inbound_timeout: Number(s.inbound_timeout) || 40, record_calls: s.record_calls, wrap_required: s.wrap_required,
       },
     });
     if (!error) await fetch('/api/admin/binotel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'provider', provider: 'own' }) });
@@ -184,6 +185,13 @@ export function TelephonySettings() {
                 <div className="pt-6">
                   <Toggle checked={s.record_calls} onChange={(v) => set({ record_calls: v })} label="Записывать разговоры" />
                 </div>
+              </div>
+              <div className="mt-3 rounded-lg border border-amo-border p-3">
+                <Toggle checked={s.wrap_required} onChange={(v) => set({ wrap_required: v })} label="Итог звонка обязателен" />
+                <p className="mt-1 text-xs text-amo-muted">
+                  После каждого состоявшегося разговора менеджер обязан коротко написать итог в uCall — он сохранится примечанием в сделке
+                  (или в контакте). Пропущенные и несостоявшиеся звонки итога не требуют.
+                </p>
               </div>
             </div>
           </Card>

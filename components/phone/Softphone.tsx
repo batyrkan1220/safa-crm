@@ -156,6 +156,8 @@ export function Softphone() {
   }, []);
   useEffect(() => { try { if (localStorage.getItem('ucall.open') === '0') setOpenRaw(false); } catch { /* */ } }, []);
   const [num, setNum] = useState('');
+  /** Міндетті қорытынды жазылмай тұр ма (жазылмайынша жаңа қоңырау жоқ) */
+  const wrapBlock = useRef(false);
   const [pad, setPad] = useState(false);
   const [xfer, setXfer] = useState('');
   const [, tick] = useState(0);
@@ -282,6 +284,7 @@ export function Softphone() {
   const dial = useCallback((req: CallRequest) => {
     const u = ua.current;
     if (!u || sess.current) return;
+    if (wrapBlock.current) { setOpen(true); return; }
     const phone = normalizePhone(req.phone) || req.phone.replace(/\D/g, '');
     if (!phone) return;
     setOpen(true);
@@ -373,6 +376,10 @@ export function Softphone() {
   useEffect(() => { try { if (localStorage.getItem('ucall.kp') === '0') setKpRaw(false); } catch { /* */ } }, []);
   const setKp = (v: boolean) => { setKpRaw(v); try { localStorage.setItem('ucall.kp', v ? '1' : '0'); } catch { /* */ } };
   const [wrapText, setWrapText] = useState('');
+  // Компания баптауы: сәтті қоңыраудан кейін қорытынды міндетті
+  const [wrapRequired, setWrapRequired] = useState(false);
+  useEffect(() => { sb().rpc('pbx_call_prefs').then(({ data }: { data: any }) => setWrapRequired(!!(data as any)?.wrap_required)); }, []);
+  useEffect(() => { wrapBlock.current = !!(wrapRequired && wrap && (wrap.leadId || wrap.contactId)); }, [wrapRequired, wrap]);
 
   // Тарих: менің соңғы қоңырауларым
   useEffect(() => {
@@ -418,10 +425,11 @@ export function Softphone() {
     if (call?.state === 'ended' && lastTalk.current?.startedAt) {
       const c = lastTalk.current;
       lastTalk.current = null;
+      setOpen(true);
       setWrap({ phone: c.phone, leadId: call.who?.leadId ?? c.who?.leadId, contactId: call.who?.contactId ?? c.who?.contactId, name: call.who?.contactName ?? c.who?.contactName, dur: Math.floor((Date.now() - c.startedAt!) / 1000), dir: c.dir });
       setWrapText('');
     }
-  }, [call]);
+  }, [call, setOpen]);
 
   async function saveWrap() {
     if (!wrap || !wrapText.trim()) { setWrap(null); return; }
@@ -573,10 +581,10 @@ export function Softphone() {
           /* ── Қорытынды ── */
           <div className="space-y-2 p-3">
             <div className="text-xs text-white/60">Итог звонка · {wrap.name || phoneFmt(normalizePhone(wrap.phone)) || wrap.phone} · {fmtDur(wrap.dur)}</div>
-            <textarea autoFocus rows={2} value={wrapText} onChange={(e) => setWrapText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveWrap(); }} placeholder={wrap.leadId || wrap.contactId ? 'Коротко: о чём договорились (⌘+Enter)' : 'Номер не найден в CRM'} className="w-full resize-none rounded-md bg-white/10 px-2.5 py-1.5 text-sm outline-none placeholder:text-white/40 focus:bg-white/15" />
+            <textarea autoFocus rows={2} value={wrapText} onChange={(e) => setWrapText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveWrap(); }} placeholder={wrap.leadId || wrap.contactId ? (wrapRequired ? 'Обязательно: коротко о чём договорились (⌘+Enter)' : 'Коротко: о чём договорились (⌘+Enter)') : 'Номер не найден в CRM'} className="w-full resize-none rounded-md bg-white/10 px-2.5 py-1.5 text-sm outline-none placeholder:text-white/40 focus:bg-white/15" />
             <div className="flex items-center gap-2">
               <button onClick={saveWrap} disabled={!wrapText.trim() || !(wrap.leadId || wrap.contactId)} className="rounded-md bg-amo-blue px-3 py-1.5 text-xs font-semibold disabled:opacity-40">Сохранить</button>
-              <button onClick={() => setWrap(null)} className="rounded-md px-2 py-1.5 text-xs text-white/60 hover:bg-white/10">Пропустить</button>
+              {!(wrapRequired && (wrap.leadId || wrap.contactId)) && <button onClick={() => setWrap(null)} className="rounded-md px-2 py-1.5 text-xs text-white/60 hover:bg-white/10">Пропустить</button>}
               {!wrap.contactId && <Link href={`/leads/add?phone=${encodeURIComponent(normalizePhone(wrap.phone) || wrap.phone)}`} onClick={() => setWrap(null)} className="ml-auto text-xs text-sky-300 hover:underline">+ Сделка</Link>}
             </div>
           </div>
