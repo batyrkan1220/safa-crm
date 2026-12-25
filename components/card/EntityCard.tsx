@@ -309,6 +309,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
               )}
             </div>
           )}
+          <QuickCall entity={entity} rec={rec} contacts={linked.contacts} />
           <div className="mt-4">
             <Tabs dark tabs={tabs} value={tab} onChange={setTab} />
           </div>
@@ -805,6 +806,47 @@ function ContactInline({ c, avatar, reload, onUnlink, leadId }: { c: Contact; av
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Карточканың жоғарғы жағындағы жылдам қоңырау: негізгі контакт, оның нөмірлері және «Позвонить» (amoCall сияқты) */
+function QuickCall({ entity, rec, contacts }: { entity: Entity; rec: any; contacts: Contact[] }) {
+  const c = entity === 'contact' ? (rec as Contact) : entity === 'lead' ? contacts.find((x) => (x.phones ?? []).length) ?? contacts[0] : null;
+  const phones: string[] = (c?.phones ?? []).filter(Boolean);
+  const [sel, setSel] = useState(0);
+  if (!c || !phones.length) return null;
+  const leadId = entity === 'lead' ? rec.id : null;
+  const p = phones[Math.min(sel, phones.length - 1)];
+  const call = (ph: string) => callPhone({ phone: ph, contactId: c.id, name: c.name, leadId });
+  const ini = (c.name || '#').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '#';
+  return (
+    <div className="mt-4 flex items-center gap-3 rounded-xl bg-white/10 p-2.5 ring-1 ring-white/10">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-amo-blue text-sm font-bold text-white">{ini}</span>
+      <div className="min-w-0 flex-1">
+        {entity === 'lead' ? (
+          <Link href={`/contacts/${c.id}`} className="block truncate text-sm font-semibold text-white hover:underline">{c.name || 'Контакт'}</Link>
+        ) : (
+          <div className="truncate text-sm font-semibold text-white">{c.name || 'Контакт'}</div>
+        )}
+        <div className="flex flex-wrap items-center gap-x-2 text-xs">
+          {phones.slice(0, 3).map((ph, i) => (
+            <button key={ph} type="button" onClick={() => (i === sel ? call(ph) : setSel(i))} title={i === sel ? 'Позвонить' : 'Выбрать номер'} className={i === sel ? 'font-medium tabular-nums text-white' : 'tabular-nums text-white/55 hover:text-white'}>
+              {phoneFmt(ph)}
+            </button>
+          ))}
+          {phones.length > 3 && <span className="text-white/40">+{phones.length - 3}</span>}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => call(p)}
+        title={`Позвонить ${phoneFmt(p)}`}
+        className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-emerald-500 px-4 text-sm font-semibold text-white shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-600 active:scale-95"
+      >
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>
+        Позвонить
+      </button>
     </div>
   );
 }
