@@ -1,5 +1,6 @@
 'use client';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useEffect, useMemo } from 'react';
+import { rememberCompany } from '@/lib/lastCompany';
 import type { Refs } from '@/lib/refs';
 import { extraOn, scopeOf } from '@/lib/rights';
 
@@ -22,6 +23,8 @@ const Ctx = createContext<Full | null>(null);
 
 // Тұрақты объект: әр рендерде жаңа объект жасалмайды (әйтпесе useEffect/useCallback шексіз қайталанады)
 export function RefsProvider({ value, children }: { value: Refs; children: React.ReactNode }) {
+  // Соңғы кірген компания — ucrm.kz басты/кіру бетінде «Войти в …» батырмасы үшін
+  useEffect(() => { if (value.tenant?.slug) rememberCompany(value.tenant.slug, value.tenant.name); }, [value.tenant?.slug, value.tenant?.name]);
   const full = useMemo(() => build(value), [value]);
   return <Ctx.Provider value={full}>{children}</Ctx.Provider>;
 }

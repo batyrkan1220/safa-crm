@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { sb } from '@/lib/supabase/client';
 import { AuthShell, Logo } from '@/components/AuthShell';
+import { RecentCompaniesCard } from '@/components/RecentCompanies';
 
 /** Supabase қателерін түсінікті орысша мәтінге айналдыру */
 function authError(m: string) {
@@ -23,11 +24,13 @@ function LoginForm() {
   const [mode, setMode] = useState<'in' | 'reset'>('in');
   // Субдоменде кірсе — компания атауы көрсетіледі (safa.domain.com → «SAFA»)
   const [company, setCompany] = useState<string | null>(null);
+  const [hostSlug, setHostSlug] = useState<string | null>(null);
   useEffect(() => {
     const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
     const host = window.location.hostname;
     if (root && host.endsWith('.' + root)) {
       const slug = host.slice(0, -root.length - 1);
+      setHostSlug(slug);
       fetch(`/api/tenant?slug=${encodeURIComponent(slug)}`).then((r) => r.json()).then((j) => setCompany(j.name ?? null)).catch(() => null);
     }
   }, []);
@@ -64,6 +67,7 @@ function LoginForm() {
       <div className="mb-8 lg:hidden">
         <Logo />
       </div>
+      {mode === 'in' && <RecentCompaniesCard exclude={hostSlug} title={hostSlug ? 'Вы также входили в' : 'Вы уже работали в uCRM — войдите в свою компанию'} className="mb-7" />}
       <h1 className="text-[28px] font-bold tracking-tight text-slate-900">{title}</h1>
       <p className="mb-7 mt-1.5 text-sm text-slate-500">{sub}</p>
 

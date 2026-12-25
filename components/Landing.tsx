@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { BrandLogo, BrandMark } from './Brand';
+import { RecentCompaniesCard, useRecentCompanies } from './RecentCompanies';
+import { companyUrl } from '@/lib/lastCompany';
 
 type Plan = { code: string; name: string; price: number; max_users: number | null; max_storage_mb: number | null; description: string | null };
 
@@ -25,6 +27,7 @@ const FAQ: [string, string][] = [
 export function Landing({ plans }: { plans: Plan[] }) {
   const paid = plans.filter((p) => Number(p.price) > 0 && p.max_users);
   const best = paid[Math.min(1, paid.length - 1)]?.code;
+  const [recent] = useRecentCompanies();
   return (
     <div className="min-h-screen bg-white text-slate-900">
       {/* Шапка */}
@@ -37,10 +40,21 @@ export function Landing({ plans }: { plans: Plan[] }) {
             <a href="#faq" className="hover:text-white">Вопросы</a>
           </nav>
           <div className="flex-1" />
-          <Link href="/login" className="text-sm font-medium text-white/85 hover:text-white">Войти</Link>
+          {recent[0] ? (
+            <a href={companyUrl(recent[0].s)} className="max-w-[240px] truncate rounded-lg border border-white/20 px-3.5 py-2 text-sm font-semibold text-white hover:bg-white/10">Войти в {recent[0].n} →</a>
+          ) : (
+            <Link href="/login" className="text-sm font-medium text-white/85 hover:text-white">Войти</Link>
+          )}
           <Link href="/signup" className="rounded-lg bg-[#2563eb] px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 hover:bg-[#3b82f6]">Создать компанию</Link>
         </div>
       </header>
+
+      {/* Бұрын кірген адамға — өз компаниясына кіру (басқа жаққа кетіп қалмасын) */}
+      {recent.length > 0 && (
+        <div className="bg-[#0b1220] px-5 pt-6">
+          <RecentCompaniesCard title="С возвращением! Войдите в свою компанию" className="mx-auto max-w-xl" />
+        </div>
+      )}
 
       {/* Hero */}
       <section className="relative overflow-hidden bg-[#0b1220] text-white">
