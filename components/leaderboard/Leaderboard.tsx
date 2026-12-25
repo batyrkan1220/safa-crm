@@ -55,7 +55,7 @@ function Panel({ title, icon, children, className }: { title: string; icon: Reac
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-[#2563EB]">{icon}</span>
         <h2 className="text-[17px] font-bold tracking-tight text-slate-900">{title}</h2>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden p-3">{children}</div>
+      <div className="min-h-0 flex-1 p-3 xl:overflow-hidden">{children}</div>
     </section>
   );
 }
@@ -93,10 +93,10 @@ export function Leaderboard({ token, embedded }: { token?: string; embedded?: bo
   const podium = [d.top_day[1], d.top_day[0], d.top_day[2]];
 
   return (
-    <div className={clsx('flex flex-col gap-3 bg-[#F4F5F7] p-4 text-slate-900 antialiased', embedded ? 'min-h-screen' : 'h-screen overflow-hidden')}>
+    <div className={clsx('flex min-h-screen flex-col gap-3 bg-[#F4F5F7] p-4 text-slate-900 antialiased', !embedded && 'xl:h-screen xl:overflow-hidden', embedded && 'xl:h-screen')}>
       {/* ── Басы ── */}
-      <header className="grid shrink-0 grid-cols-12 gap-3">
-        <div className="col-span-2 flex items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <header className="flex shrink-0 flex-wrap gap-3">
+        <div className="flex min-w-[220px] flex-1 items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
           <BrandMark size={44} />
           <div className="min-w-0">
             <div className="truncate text-[18px] font-extrabold leading-tight">{d.title}</div>
@@ -104,7 +104,7 @@ export function Leaderboard({ token, embedded }: { token?: string; embedded?: bo
           </div>
         </div>
         {prizes.length > 0 ? (
-          <div className={clsx('col-span-4 grid gap-3', prizes.length === 1 ? 'grid-cols-1' : prizes.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
+          <div className={clsx('grid min-w-[340px] flex-[2] gap-3', prizes.length === 1 ? 'grid-cols-1' : prizes.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
             {prizes.slice(0, 3).map((p, i) => (
               <div key={i} className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-[#E5E7EB] bg-white px-3 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold text-white" style={{ background: MEDAL[i] }}>{i + 1}</span>
@@ -116,45 +116,44 @@ export function Leaderboard({ token, embedded }: { token?: string; embedded?: bo
               </div>
             ))}
           </div>
-        ) : <div className="col-span-4" />}
-        <div className="col-span-2 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        ) : null}
+        <div className="min-w-[200px] flex-1 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
           <div className="text-[12px] font-medium text-slate-500">Касса сегодня{d.day_plan > 0 ? ` · план ${short(d.day_plan)} ₸` : ''}</div>
           <div className="mt-0.5 text-[26px] font-extrabold leading-tight tabular-nums">{fmt(d.day_sum)}</div>
           {dayPct !== null && <div className="mt-1.5 flex items-center gap-2"><div className="flex-1"><Bar pct={dayPct} color={dayPct >= 100 ? '#16A34A' : '#2563EB'} /></div><span className="text-[12px] font-bold tabular-nums text-slate-600">{dayPct}%</span></div>}
         </div>
-        <div className="col-span-3 rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <div className="min-w-[260px] flex-[1.3] rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
           <div className="text-[12px] font-medium text-slate-500">Касса за месяц{d.month_plan > 0 ? ` · план ${short(d.month_plan)} ₸` : ''}</div>
           <div className="mt-0.5 text-[26px] font-extrabold leading-tight tabular-nums">{fmt(d.month_sum)}</div>
           {monPct !== null && <div className="mt-1.5 flex items-center gap-2"><div className="flex-1"><Bar pct={monPct} color={monPct >= 100 ? '#16A34A' : '#2563EB'} /></div><span className="text-[12px] font-bold tabular-nums text-slate-600">{monPct}%</span></div>}
           <div className="mt-1 text-[11.5px] text-slate-500">Прогноз: <b className="text-slate-700">{short(d.forecast)} ₸</b>{fcPct !== null ? ` · ${fcPct}% плана` : ''}</div>
         </div>
-        <div className="col-span-1 flex flex-col items-center justify-center rounded-2xl bg-[#0F172A] px-2 py-3 text-white">
+        <div className="flex w-[132px] shrink-0 flex-col items-center justify-center rounded-2xl bg-[#0F172A] px-2 py-3 text-white">
           <div className="text-[11px] font-medium text-white/55">{now.toLocaleDateString('ru-RU', { timeZone: tz, day: '2-digit', month: '2-digit', year: 'numeric' })}</div>
           <div className="text-[24px] font-bold tabular-nums leading-tight">{now.toLocaleTimeString('ru-RU', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}</div>
         </div>
       </header>
 
       {/* ── Үш баған ── */}
-      <div className="grid min-h-0 flex-1 grid-cols-3 gap-3">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
         {/* Битва секторов */}
         <Panel title="Битва секторов" icon={I.bars}>
           {d.sectors.length === 0 ? <Empty text="Создайте группы пользователей (сектора) в настройках" /> : (
-            <div className="flex h-full flex-col gap-2 overflow-y-auto pr-1 [scrollbar-width:none]">
+            <div className="flex h-full flex-col gap-2 pr-1 xl:overflow-y-auto [scrollbar-width:none]">
               {d.sectors.map((s: any, i: number) => (
                 <div key={s.id} className={clsx('flex items-center gap-3 rounded-xl border px-4 py-3', i === 0 && s.month_sum > 0 ? 'border-blue-200 bg-blue-50/60' : 'border-[#E5E7EB] bg-white')}>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[12px] font-bold" style={i < 3 ? { background: MEDAL[i], color: '#fff' } : { background: '#F1F5F9', color: '#64748B' }}>{i + 1}</span>
                       <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} />
-                      <span className="truncate text-[17px] font-bold">{s.name}</span>
-                      <span className="ml-auto shrink-0 text-[12px] text-slate-400">{s.managers} менеджеров</span>
+                      <span className="min-w-0 truncate text-[17px] font-bold">{s.name}</span>
                     </div>
                     <div className="mt-1 flex items-baseline gap-2">
                       <span className="text-[22px] font-extrabold tabular-nums">{fmt(s.day_sum)}</span>
                       <span className="text-[12px] text-slate-400">сегодня</span>
                     </div>
-                    <div className="mt-0.5 truncate text-[12.5px] text-slate-500">
-                      за месяц <b className="text-slate-800">{short(s.month_sum)}</b>{s.plan > 0 ? <> из {short(s.plan)} ₸ · осталось <b className={s.month_sum >= s.plan ? 'text-[#16A34A]' : 'text-slate-800'}>{s.month_sum >= s.plan ? 0 : short(s.plan - s.month_sum)}</b></> : ' ₸ · план не задан'}
+                    <div className="mt-0.5 text-[12.5px] leading-snug text-slate-500">
+                      {s.managers} менеджеров · за месяц <b className="text-slate-800">{short(s.month_sum)}</b>{s.plan > 0 ? <> из {short(s.plan)} ₸ · осталось <b className={s.month_sum >= s.plan ? 'text-[#16A34A]' : 'text-slate-800'}>{s.month_sum >= s.plan ? 0 : short(s.plan - s.month_sum)}</b></> : ' ₸ · план не задан'}
                     </div>
                   </div>
                   <Ring pct={s.pct} />
@@ -182,7 +181,7 @@ export function Leaderboard({ token, embedded }: { token?: string; embedded?: bo
                 );
               })}
             </div>
-            <div className="mt-3 min-h-0 flex-1 space-y-1.5 overflow-y-auto [scrollbar-width:none]">
+            <div className="mt-3 min-h-0 flex-1 space-y-1.5 xl:overflow-y-auto [scrollbar-width:none]">
               {d.top_day.length === 0 && <Empty text="Сегодня продаж пока нет — первая сделка займёт 1 место" />}
               {d.top_day.slice(3).map((u: any, i: number) => <Row key={u.id} u={u} place={i + 4} />)}
             </div>
@@ -191,7 +190,7 @@ export function Leaderboard({ token, embedded }: { token?: string; embedded?: bo
 
         {/* Топ-10 месяца */}
         <Panel title="Топ-10 месяца" icon={I.cup}>
-          <div className="flex h-full flex-col gap-1.5 overflow-y-auto [scrollbar-width:none]">
+          <div className="flex h-full flex-col gap-1.5 xl:overflow-y-auto [scrollbar-width:none]">
             {d.top_month.length === 0 && <Empty text="В этом месяце продаж пока нет" />}
             {d.top_month.map((u: any, i: number) => <Row key={u.id} u={u} place={i + 1} big={i === 0} />)}
           </div>
