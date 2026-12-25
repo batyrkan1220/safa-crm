@@ -339,7 +339,7 @@ export function Softphone() {
   /* ── Орны: виджетті шапкасынан сүйреп жылжытуға болады; орны сақталады (сол жақ + төменнен қашықтық) ── */
   const W = 300;
   const [vp, setVp] = useState({ w: 1280, h: 800 });
-  const [pos, setPos] = useState<{ x: number; b: number }>({ x: 78, b: 16 });
+  const [pos, setPos] = useState<{ x: number; b: number }>({ x: 86, b: 16 });
   useEffect(() => {
     const upd = () => setVp({ w: window.innerWidth, h: window.innerHeight });
     upd();
@@ -371,7 +371,7 @@ export function Softphone() {
     drag.current = null;
     if (d?.moved) setPos((p) => { try { localStorage.setItem('ucall.pos2', JSON.stringify(p)); } catch { /* */ } return p; });
   };
-  const resetPos = () => { setPos({ x: 78, b: 16 }); try { localStorage.removeItem('ucall.pos2'); } catch { /* */ } };
+  const resetPos = () => { setPos({ x: 86, b: 16 }); try { localStorage.removeItem('ucall.pos2'); } catch { /* */ } };
   // Идл кезінде пернетақта көрінеді ме (менеджер таңдауы сақталады)
   /* ── Микрофон рұқсаты: жоқ болса uCall-да ескерту + «Разрешить» ── */
   const [mic, setMic] = useState<'ok' | 'prompt' | 'denied' | 'none'>('ok');
@@ -523,7 +523,7 @@ export function Softphone() {
       <div
         style={{ left: bp.x, bottom: bp.b, width: W, maxHeight: vp.h - bp.b - 8 }}
         onKeyDown={(e) => { if (e.key === 'Escape' && !active) setOpen(false); }}
-        className={clsx('fixed z-[70] flex flex-col overflow-hidden rounded-xl bg-side text-[13px] text-white shadow-[0_18px_44px_-10px_rgba(15,23,42,0.6)] ring-1', ringing ? 'ring-emerald-400 ring-2' : 'ring-white/10')}
+        className={clsx('ucall-glass fixed z-[70] flex flex-col overflow-hidden rounded-2xl text-[13px] text-white shadow-[0_24px_48px_-12px_rgba(15,23,42,0.45),0_2px_6px_rgba(15,23,42,0.2)] ring-1', ringing ? 'ring-[#16A34A] ring-2' : 'ring-transparent')}
       >
         {/* Шапка: сүйреп жылжыту · екі рет басу — орнына қайту */}
         <div

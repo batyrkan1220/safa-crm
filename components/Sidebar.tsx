@@ -118,18 +118,18 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
 
   const badge = (n: number) =>
     n > 0 ? (
-      <span className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-gradient-to-br from-rose-500 to-red-600 px-1 text-center text-[10px] font-bold leading-[18px] text-white shadow-md ring-2 ring-side">
+      <span className="absolute -right-2.5 -top-1.5 min-w-[18px] ucrm-badge rounded-full px-1 text-center text-[10px] font-semibold leading-[18px] ring-2 ring-side">
         {n > 999 ? '999+' : n}
       </span>
     ) : null;
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-[65px] flex-col border-r border-white/5 bg-side text-white/65">
+    <aside className="fixed inset-y-0 left-0 z-40 flex w-[65px] flex-col border-r border-white/[0.06] bg-side text-slate-400">
       <Link href="/dashboard" title="uCRM" className="flex justify-center pb-1.5 pt-3 transition hover:opacity-90">
-        <BrandMark size={34} className="drop-shadow-[0_4px_10px_rgba(37,99,235,0.45)]" />
+        <BrandMark size={34} className="drop-shadow-[0_2px_6px_rgba(37,99,235,0.35)]" />
       </Link>
       <div className="relative">
-        <button ref={accBtn} onClick={() => setAccOpen((o) => !o)} className={clsx("flex w-full flex-col items-center py-2 hover:bg-sideHover", accOpen && "bg-sideHover text-white")} title={me.full_name}>
+        <button ref={accBtn} onClick={() => setAccOpen((o) => !o)} className={clsx("flex w-full flex-col items-center py-2 hover:bg-white/[0.06]", accOpen && "bg-sideHover text-white")} title={me.full_name}>
           {me.avatar_url ? (
             <img src={me.avatar_url} alt="" className="mb-0.5 h-[30px] w-[30px] rounded-full object-cover ring-1 ring-white/30" />
           ) : (
@@ -192,7 +192,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
             <Link
               key={key}
               href={href}
-              className={clsx('relative mx-1.5 my-1 flex flex-col items-center rounded-xl px-1 py-2.5 text-center text-[11px] font-medium leading-tight transition hover:bg-sideHover hover:text-white', active && 'bg-amo-blue text-white shadow-lg shadow-amo-blue/30 hover:!bg-amo-blue')}
+              className={clsx('relative mx-1.5 my-1 flex flex-col items-center rounded-xl px-1 py-2.5 text-center text-[11px] font-medium leading-tight text-slate-400 transition hover:bg-white/[0.06] hover:text-white', active && '!text-white bg-white/[0.08] before:absolute before:-left-1.5 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-[#6366F1] [&_svg]:text-[#A5B4FC]')}
             >
               <span className="relative">
                 <Icon size={28} />
@@ -204,7 +204,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
         })}
       </nav>
       <div className="relative">
-        <button onClick={() => setNotifOpen((o) => !o)} className="relative flex w-full justify-center py-4 hover:bg-sideHover">
+        <button onClick={() => setNotifOpen((o) => !o)} className="relative flex w-full justify-center py-4 hover:bg-white/[0.06]">
           <span className="relative">
             <IconBell size={28} />
             {badge(unread)}

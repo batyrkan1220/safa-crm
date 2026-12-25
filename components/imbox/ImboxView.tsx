@@ -532,7 +532,7 @@ export function ImboxView() {
               >
                 {l}
                 {k === 'needs_reply' && waiting > 0 && (
-                  <span className={clsx('rounded-full px-1.5 text-[10px]', filter.preset === k ? 'bg-white/25' : 'bg-red-500 text-white')}>{waiting}</span>
+                  <span className={clsx('rounded-full px-1.5 text-[10px]', filter.preset === k ? 'bg-white/25' : 'ucrm-badge font-semibold')}>{waiting}</span>
                 )}
               </button>
             ))}
