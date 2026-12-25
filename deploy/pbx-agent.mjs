@@ -55,6 +55,7 @@ function render(settings, exts) {
     // Altel/Tele2: пайдаланушы домені — pbx.tele2.kz (almpbx/astpbx тек прокси). Басқа доменмен тіркелсе — 200 OK, бірақ шығыс INVITE «403 Invalid User»
     const dom = /tele2\.kz$/.test(srv) ? 'pbx.tele2.kz' : srv;
     if (!login || !s.sip_password) continue;
+    const tele2 = dom === 'pbx.tele2.kz';
     trunks.push(`
 [trunk-${t}-reg]
 type=registration
@@ -64,12 +65,12 @@ server_uri=sip:${dom}
 outbound_proxy=sip:${srv}\\;lr
 client_uri=sip:${login}@${dom}
 contact_user=${login}
-retry_interval=30
+retry_interval=${tele2 ? 5 : 30}
 max_retries=100000
 auth_rejection_permanent=no
-forbidden_retry_interval=120
-fatal_retry_interval=300
-expiration=${dom === 'pbx.tele2.kz' ? 60 : 300}
+forbidden_retry_interval=${tele2 ? 10 : 120}
+fatal_retry_interval=${tele2 ? 30 : 300}
+expiration=${tele2 ? 60 : 300}
 ${dom === 'pbx.tele2.kz' ? '; Tele2: тіркелу Contact-ы INVITE Contact-ымен бірдей болуы керек (;line= жоқ), кіріс IP арқылы танылады' : 'line=yes\nendpoint=trunk-' + t}
 
 [trunk-${t}-auth]
@@ -139,16 +140,22 @@ exten => _+7XXXXXXXXXX,1,NoOp(OUT tenant ${t} \${EXTEN} by \${CALLERID(num)})
  same => n,Set(__CALL_EXT=\${CALLERID(num)})
  same => n,Set(__CALL_LEAD=\${PJSIP_HEADER(read,X-CRM-Lead)})
  same => n,Set(CHANNEL(hangup_handler_push)=crm-hangup,s,1)
-${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
+${tele2 ? ` same => n,Set(CHANNEL(hangup_handler_push)=rereg-${t},s,1)\n` : ''}${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
  same => n,Set(TRY=0)
- ; Altel: кейбір түйіндері «403 Invalid User» қайтарады — тіркелуді жаңартып, 2 ретке дейін қайталаймыз (Altel қоңырау біткен соң тіркелуді түсіреді)
+ ; Altel (Tele2) әр қоңыраудан кейін тіркелуді түсіреді → «403 Invalid User».
+ ; Қоңырау біткенде тіркелу бірден жаңартылады (rereg); егер бәрібір 403 болса — тіркелуді жаңартып, 4 с күтіп, қайталаймыз
  same => n(dial),Set(TRY=$[\${TRY}+1])
  same => n,Dial(PJSIP/\${EXTEN}@trunk-${t},90,T)
  same => n,GotoIf($[$["\${DIALSTATUS}"="CHANUNAVAIL" | "\${DIALSTATUS}"="CONGESTION"] & \${TRY} < 3]?retry)
  same => n,Hangup()
- same => n(retry),Wait(1)
+${tele2 ? ` same => n(retry),System(asterisk -rx "pjsip send register trunk-${t}-reg")\n same => n,Wait(4)` : ' same => n(retry),Wait(1)'}
  same => n,Goto(dial)
-`);
+${tele2 ? `
+[rereg-${t}]
+; Қоңырау біткен соң Altel-ге қайта тіркелу (келесі қоңырау 403 болмауы үшін)
+exten => s,1,System(sh -c 'sleep 1; asterisk -rx "pjsip send register trunk-${t}-reg"' >/dev/null 2>&1 &)
+ same => n,Return()
+` : ''}`);
     for (const e of mine) {
       const x = clean(e.ext);
       const pass = clean(e.secret);
