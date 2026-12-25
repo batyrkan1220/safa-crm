@@ -523,7 +523,7 @@ export function Softphone() {
       <div
         style={{ left: bp.x, bottom: bp.b, width: W, maxHeight: vp.h - bp.b - 8 }}
         onKeyDown={(e) => { if (e.key === 'Escape' && !active) setOpen(false); }}
-        className={clsx('fixed z-[70] flex flex-col overflow-hidden rounded-xl bg-[#1e293b] text-[13px] text-white shadow-[0_18px_44px_-10px_rgba(15,23,42,0.6)] ring-1', ringing ? 'ring-emerald-400 ring-2' : 'ring-white/10')}
+        className={clsx('fixed z-[70] flex flex-col overflow-hidden rounded-xl bg-side text-[13px] text-white shadow-[0_18px_44px_-10px_rgba(15,23,42,0.6)] ring-1', ringing ? 'ring-emerald-400 ring-2' : 'ring-white/10')}
       >
         {/* Шапка: сүйреп жылжыту · екі рет басу — орнына қайту */}
         <div
