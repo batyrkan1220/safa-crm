@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { sb } from '@/lib/supabase/client';
 import { useRefs } from '../RefsProvider';
@@ -54,6 +54,8 @@ export function TelephonySettings() {
   /** Таңдалған провайдер (жүктеуде бір рет қойылады, автожаңарту бұзбайды) */
   const [prov, setProv] = useState<'own' | 'binotel' | 'sipuni' | null>(null);
 
+  /** Пайдаланушы өрісті өзгертсе — автожаңарту форманы қайта жазбайды (тек күйді жаңартады) */
+  const dirty = useRef(false);
   const load = useCallback(async () => {
     const supabase = sb();
     const [a, b, c] = await Promise.all([
@@ -63,7 +65,11 @@ export function TelephonySettings() {
     ]);
     if (a.data) setProv((p) => p ?? (['binotel', 'sipuni'].includes((a.data as any).provider) ? (a.data as any).provider : 'own'));
     else setProv((p) => p ?? 'own');
-    if (a.data) setS({ ...EMPTY, ...a.data, sip_number: a.data.sip_number ?? '', sip_login: a.data.sip_login ?? '', sip_password: '' });
+    if (a.data) {
+      const d: any = a.data;
+      if (dirty.current) setS((x) => ({ ...x, status: d.status, updated_at: d.updated_at }));
+      else setS({ ...EMPTY, ...d, sip_number: d.sip_number ?? '', sip_login: d.sip_login ?? '', sip_password: '' });
+    }
     setHasPass(!!b.data);
     setExts(c.data ?? []);
   }, []);
@@ -73,7 +79,7 @@ export function TelephonySettings() {
     return () => clearInterval(t);
   }, [load]);
 
-  const set = (p: Partial<S>) => setS((x) => ({ ...x, ...p }));
+  const set = (p: Partial<S>) => { dirty.current = true; setS((x) => ({ ...x, ...p })); };
 
   async function save() {
     if (s.enabled && !s.sip_login.trim() && !s.sip_number.trim()) return toast('Укажите SIP-логин', true);
@@ -91,6 +97,7 @@ export function TelephonySettings() {
     setBusy(false);
     if (error) return toast(error.message, true);
     toast('Сохранено. Сервер применит настройки в течение 20 секунд');
+    dirty.current = false;
     load();
   }
 
