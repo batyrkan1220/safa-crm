@@ -1,13 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { timingSafeEqual } from 'crypto';
 import { sbAdmin } from '@/lib/supabase/admin';
-import { tgApi, tgHookSecret } from '@/lib/server/tg';
+import { tgApi, tgHookSecret, tgLoad } from '@/lib/server/tg';
 
 const APP = () => `${(process.env.NEXT_PUBLIC_APP_URL || 'https://ucrm.kz').replace(/\/$/, '')}/tg`;
 const openBtn = { inline_keyboard: [[{ text: '📱 Открыть uCRM', web_app: { url: APP() } }]] };
 
 /** @ucrmkz_bot вебхугы: /start <код> — қызметкерді байланыстыру; қалғаны — Mini App ашу батырмасы */
 export async function POST(req: Request) {
+  await tgLoad();
   const sec = tgHookSecret();
   const got = req.headers.get('x-telegram-bot-api-secret-token') ?? '';
   if (!sec || got.length !== sec.length || !timingSafeEqual(Buffer.from(got), Buffer.from(sec))) return new Response('forbidden', { status: 403 });

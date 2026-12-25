@@ -6,8 +6,22 @@
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { sbAdmin } from '../supabase/admin';
 
-export const tgToken = () => process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
-export const tgBotName = () => (process.env.TELEGRAM_BOT_USERNAME || 'ucrmkz_bot').replace(/^@/, '');
+/* Токен: сервер env (TELEGRAM_BOT_TOKEN) немесе Админ бетінен енгізілген (system_state 'tg_bot', тек сервер оқиды) */
+let cache: { token: string; username: string; at: number } | null = null;
+export async function tgLoad(force = false) {
+  if (!force && cache && Date.now() - cache.at < 60_000) return cache;
+  let token = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
+  let username = process.env.TELEGRAM_BOT_USERNAME?.trim() || '';
+  if (!token) {
+    const { data } = await sbAdmin().from('system_state').select('value').eq('key', 'tg_bot').maybeSingle();
+    token = String((data as any)?.value?.token ?? '');
+    username = username || String((data as any)?.value?.username ?? '');
+  }
+  cache = { token, username: (username || 'ucrmkz_bot').replace(/^@/, ''), at: Date.now() };
+  return cache;
+}
+export const tgToken = () => cache?.token ?? process.env.TELEGRAM_BOT_TOKEN?.trim() ?? '';
+export const tgBotName = () => cache?.username ?? (process.env.TELEGRAM_BOT_USERNAME || 'ucrmkz_bot').replace(/^@/, '');
 /** Вебхук құпиясы — токеннен шығарылады (бөлек айнымалы керек емес) */
 export const tgHookSecret = () => (tgToken() ? createHash('sha256').update('ucrm-tg-hook:' + tgToken()).digest('hex').slice(0, 48) : '');
 
@@ -39,6 +53,7 @@ export function tgVerifyInit(initData: string, maxAgeSec = 24 * 3600): { id: num
 
 /** initData → uCRM қызметкері (байланған болса) */
 export async function tgProfile(req: Request) {
+  await tgLoad();
   const u = tgVerifyInit(req.headers.get('x-tg-init') || '');
   if (!u?.id) return { tg: null, profile: null as any };
   const { data } = await sbAdmin().from('profiles').select('id, full_name, role, tenant_id, is_active, email').eq('telegram_id', u.id).maybeSingle();

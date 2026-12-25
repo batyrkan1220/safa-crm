@@ -214,16 +214,7 @@ export function PlatformView() {
               <div className="grid gap-4 xl:grid-cols-3">
                 <Card title="Сервер и хранилище">
                   <div className="space-y-4 text-sm">
-                    <button
-                      onClick={async () => {
-                        const r = await fetch('/api/tg/setup', { method: 'POST' });
-                        const j = await r.json().catch(() => ({}));
-                        toast(j.ok ? `Telegram-бот @${j.bot} настроен: вебхук и кнопка «uCRM» установлены` : j.error || 'Ошибка', !j.ok);
-                      }}
-                      className="w-full rounded-lg border border-amo-border px-3 py-2 text-left hover:border-amo-blue"
-                    >
-                      ✈️ Настроить Telegram-бот (Mini App)
-                    </button>
+                    <TgBotSetup toast={toast} />
                     {disk && (
                       <div>
                         <div className="flex justify-between"><span>Диск сервера</span><b className="tabular-nums">{fileSize(disk.total - disk.free)} из {fileSize(disk.total)}</b></div>
@@ -489,5 +480,45 @@ function PlanModal({ p, onClose, onSave, onDelete }: { p: Partial<Plan>; onClose
         {onDelete && <Button variant="danger" onClick={onDelete}>Удалить</Button>}
       </div>
     </Modal>
+  );
+}
+
+/** Telegram-бот (Mini App): токенді осында қоясыз — серверде сақталады, бот өзі бапталады */
+function TgBotSetup({ toast }: { toast: (m: string, err?: boolean) => void }) {
+  const [st, setSt] = useState<{ configured: boolean; bot: string } | null>(null);
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { fetch('/api/tg/setup').then((r) => r.json()).then(setSt).catch(() => {}); }, []);
+  async function save() {
+    setBusy(true);
+    const r = await fetch('/api/tg/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(token.trim() ? { token: token.trim() } : {}) });
+    const j = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!j.ok) return toast(j.error || 'Ошибка', true);
+    setToken('');
+    setSt({ configured: true, bot: j.bot });
+    toast(`Telegram-бот @${j.bot} настроен ✓`);
+  }
+  return (
+    <div className="rounded-lg border border-amo-border p-3">
+      <div className="flex items-center justify-between">
+        <div className="font-semibold">✈️ Telegram-бот (Mini App)</div>
+        {st?.configured && <span className="text-xs text-emerald-600">✓ @{st.bot}</span>}
+      </div>
+      <div className="mt-2 flex gap-2">
+        <input
+          type="password"
+          autoComplete="off"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder={st?.configured ? 'Новый токен (необязательно)' : 'Токен от @BotFather: 123456:AA…'}
+          className="min-w-0 flex-1 rounded-md border border-amo-border px-2.5 py-1.5 text-sm"
+        />
+        <button onClick={save} disabled={busy || (!token.trim() && !st?.configured)} className="shrink-0 rounded-md bg-amo-blue px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
+          {busy ? '…' : st?.configured && !token.trim() ? 'Перенастроить' : 'Сохранить'}
+        </button>
+      </div>
+      <div className="mt-1.5 text-xs text-amo-muted">Токен хранится только на сервере и больше нигде не показывается. После сохранения бот сам получит вебхук и кнопку «uCRM».</div>
+    </div>
   );
 }

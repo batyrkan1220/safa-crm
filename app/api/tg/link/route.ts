@@ -1,12 +1,13 @@
 import { randomBytes } from 'crypto';
 import { currentUser, json } from '@/lib/server/auth';
 import { sbAdmin } from '@/lib/supabase/admin';
-import { tgBotName, tgToken } from '@/lib/server/tg';
+import { tgBotName, tgToken, tgLoad } from '@/lib/server/tg';
 
 /** Профильден: «Подключить Telegram» — бір реттік сілтеме t.me/<bot>?start=<код> (15 мин) */
 export async function POST() {
   const me = await currentUser();
   if (!me) return json({ error: 'Войдите в CRM' }, 401);
+  await tgLoad();
   if (!tgToken()) return json({ error: 'Telegram-бот ещё не настроен на сервере' }, 400);
   const code = randomBytes(12).toString('base64url');
   const admin = sbAdmin();
