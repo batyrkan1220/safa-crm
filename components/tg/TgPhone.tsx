@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { normalizePhone } from '@/lib/format';
 
 /**
  * Mini App ішіндегі uCall: сайттағыдай WebRTC (JsSIP) → Asterisk → Altel.
@@ -126,7 +127,7 @@ export function useTgPhone(api: (a: string, b?: Record<string, unknown>) => Prom
 
   const dial = useCallback(async (phone: string, opt: { leadId?: number | null; name?: string | null } = {}) => {
     const d = String(phone).replace(/\D/g, '');
-    const num = d.length === 11 && d.startsWith('8') ? `7${d.slice(1)}` : d.length === 10 ? `7${d}` : d;
+    const num = d.length >= 10 ? normalizePhone(d) : d;
     if (num.length < 5 || sess.current) return;
     if (!ua.current || reg !== 'ok') { setCall({ phone: num, dir: 'out', state: 'ended', reason: err || 'Линия ещё подключается — попробуйте через пару секунд' }); setTimeout(() => setCall((x) => (x?.state === 'ended' ? null : x)), 4000); return; }
     try { await ctx.current?.resume(); if (!ctx.current) ctx.current = new AudioContext(); } catch { /* */ }

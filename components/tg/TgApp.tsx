@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTgPhone } from './TgPhone';
+import { normalizePhone } from '@/lib/format';
 
 /*
  * uCRM — Telegram Mini App (@ucrmkz_bot). Мобильді қосымша сияқты: Сделки · Чаты · uCall.
@@ -23,7 +24,7 @@ async function api(action: string, body: Record<string, unknown> = {}) {
 }
 const digits = (p: string) => String(p ?? '').replace(/\D/g, '');
 const fmtPhone = (p: string) => {
-  const d = digits(p);
+  const d = digits(p).length >= 10 ? normalizePhone(p) : digits(p);
   return d.length === 11 ? `+${d[0]} ${d.slice(1, 4)} ${d.slice(4, 7)} ${d.slice(7, 9)} ${d.slice(9)}` : d ? (String(p).startsWith('+') ? p : d) : '';
 };
 const money = (n: number) => (Number(n) ? `${Number(n).toLocaleString('ru-RU')} ₸` : '');
@@ -375,7 +376,7 @@ function CallTab({ onOpen }: { onOpen: (id: number) => void }) {
   const dial: Dial = (phone, leadId, name) => {
     if (digits(phone).length < 5) return;
     haptic('medium');
-    ph.dial(phone, { leadId: leadId ?? null, name: name ?? null });
+    ph.dial(digits(phone).length >= 10 ? normalizePhone(phone) : digits(phone), { leadId: leadId ?? null, name: name ?? null });
   };
   return (
     <div className="anim-fade flex flex-col bg-gradient-to-b from-[#172a63] to-[#0c1838] pb-[76px] text-white" style={{ minHeight: `calc(100dvh - ${SAFE_TOP})` }}>
@@ -405,7 +406,7 @@ function Dialer({ onDial, onOpen, ready }: { onDial: Dial; onOpen: (id: number) 
   useEffect(() => {
     setWho(null);
     if (digits(num).length < 10) return;
-    const t = setTimeout(() => api('lookup', { phone: num }).then((j) => setWho(j.contact ? j : null)), 300);
+    const t = setTimeout(() => api('lookup', { phone: normalizePhone(num) }).then((j) => setWho(j.contact ? j : null)), 300);
     return () => clearTimeout(t);
   }, [num]);
   const down = (k: string) => {
@@ -440,7 +441,7 @@ function Dialer({ onDial, onOpen, ready }: { onDial: Dial; onOpen: (id: number) 
             <button onClick={() => who.lead && onOpen(who.lead.id)} className="flex max-w-[300px] items-center gap-1.5 truncate rounded-full bg-white/10 px-3 py-1 text-[13px] font-medium text-sky-200 active:bg-white/20">
               <Svg d={ICO.user} className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{who.contact.name}{who.lead ? ` · ${who.lead.name}` : ''}</span>
             </button>
-          ) : digits(num).length >= 10 ? <span className="text-[12px] text-white/40">Нет в CRM</span> : null}
+          ) : digits(num).length >= 10 ? <span className="text-[12px] text-white/40">Нет в CRM · звонок на {fmtPhone(num)}</span> : null}
         </div>
       </div>
       <div className="mx-auto grid w-full max-w-[320px] grid-cols-3 justify-items-center gap-y-[14px] pb-3">

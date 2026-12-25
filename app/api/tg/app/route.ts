@@ -104,8 +104,9 @@ export async function POST(req: Request) {
     case 'contacts': {
       // uCall «Контакты»: аты немесе телефоны бойынша
       const q = String(b.q ?? '').trim();
-      const d = q.replace(/\D/g, '');
-      const byPhone = d.length >= 3 && d.length === q.replace(/[\s+()-]/g, '').length;
+      const d0 = q.replace(/\D/g, '');
+      const d = d0.startsWith('8') ? `7${d0.slice(1)}` : d0;
+      const byPhone = d.length >= 3 && d0.length === q.replace(/[\s+()-]/g, '').length;
       let qq = db.from('contacts').select('id, name, phones').is('deleted_at', null).not('phones', 'eq', '{}').order('updated_at', { ascending: false }).limit(byPhone ? 1000 : 40);
       if (q && !byPhone) qq = qq.ilike('name', `%${q}%`);
       const { data, error } = await qq;

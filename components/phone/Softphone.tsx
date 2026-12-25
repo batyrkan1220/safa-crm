@@ -651,6 +651,7 @@ export function Softphone() {
             </div>
             <div className="-mt-1 flex h-5 items-center px-3 text-xs">
               {match?.contactName ? <span className="truncate text-sky-300">👤 {match.contactName}{match.leadName ? ` · ${match.leadName}` : ''}</span>
+                : num.replace(/\D/g, '').length >= 10 ? <span className="truncate tabular-nums text-emerald-300">→ +{phoneFmt(normalizePhone(num)).replace(/^\+/, '')}</span>
                 : !num && history?.[0]?.phone ? <button onClick={() => setNum(history[0].phone)} className="truncate text-white/50 hover:text-sky-300">↻ {history[0].contacts?.name || phoneFmt(history[0].phone) || history[0].phone}</button>
                 : reg === 'fail' ? <span className="text-red-300">Телефон не подключён — проверьте настройки</span>
                 : dnd ? <span className="text-white/50">«Не беспокоить»: входящие отклоняются</span> : null}

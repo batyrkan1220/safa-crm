@@ -23,13 +23,20 @@ export const humanDay = (v: string) => {
 export const ago = (v: string) => formatDistanceToNowStrict(new Date(v), { locale: ru, addSuffix: true });
 
 export const phoneFmt = (p: string) => {
-  const digits = p.replace(/\D/g, '');
+  const raw = String(p ?? '').replace(/\D/g, '');
+  const digits = raw.length >= 10 ? normalizePhone(raw) : raw;
   if (digits.length === 11) return `+${digits[0]} ${digits.slice(1, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
   return p;
 };
 
+/**
+ * Қазақстан/РФ нөмірі → 7XXXXXXXXXX. 8 777…, 777…, +7 777…, +7 8777…, 007… — бәрі +7 болып қабылданады.
+ * Ішкі қысқа нөмірлер (3–4 сан) өзгермейді.
+ */
 export const normalizePhone = (p: string) => {
-  let digits = p.replace(/\D/g, '');
+  let digits = String(p ?? '').replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.length === 12 && digits.startsWith('78')) digits = '7' + digits.slice(2); // +7 8777…
   if (digits.length === 11 && digits.startsWith('8')) digits = '7' + digits.slice(1);
   if (digits.length === 10) digits = '7' + digits;
   return digits;
