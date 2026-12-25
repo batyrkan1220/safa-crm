@@ -68,8 +68,7 @@ auth_rejection_permanent=no
 forbidden_retry_interval=120
 fatal_retry_interval=300
 expiration=${dom === 'pbx.tele2.kz' ? 60 : 300}
-line=yes
-endpoint=trunk-${t}
+${dom === 'pbx.tele2.kz' ? '; Tele2: тіркелу Contact-ы INVITE Contact-ымен бірдей болуы керек (;line= жоқ), кіріс IP арқылы танылады' : 'line=yes\nendpoint=trunk-' + t}
 
 [trunk-${t}-auth]
 type=auth
@@ -145,8 +144,7 @@ ${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
  same => n,Dial(PJSIP/\${EXTEN}@trunk-${t},90,T)
  same => n,GotoIf($[$["\${DIALSTATUS}"="CHANUNAVAIL" | "\${DIALSTATUS}"="CONGESTION"] & \${TRY} < 3]?retry)
  same => n,Hangup()
- same => n(retry),System(asterisk -rx "pjsip send register trunk-${t}-reg")
- same => n,Wait(3)
+ same => n(retry),Wait(1)
  same => n,Goto(dial)
 `);
     for (const e of mine) {
