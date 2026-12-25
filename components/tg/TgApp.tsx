@@ -36,7 +36,17 @@ const initials = (s?: string) => (String(s ?? '#').replace(/[^\p{L}\p{N} ]/gu, '
 const GRAD = ['from-fuchsia-500 to-pink-500', 'from-orange-400 to-rose-500', 'from-emerald-400 to-teal-500', 'from-sky-400 to-blue-600', 'from-violet-500 to-indigo-600', 'from-amber-400 to-orange-500'];
 const gradOf = (s?: string) => GRAD[[...String(s ?? '')].reduce((a, c) => a + c.charCodeAt(0), 0) % GRAD.length];
 const MSG: Record<string, string> = { whatsapp: '🟢 WhatsApp', telegram: '✈️ Telegram', instagram: '📸 Instagram', web: '💬 Сайт', vk: 'VK', avito: 'Avito' };
-const callTel = (phone: string) => { location.href = `tel:+${digits(phone)}`; };
+/**
+ * Телефонның өз қоңырауы. Telegram WebView tel: сілтемесін блоктайды, сондықтан /tel бетін
+ * сыртқы браузерде ашамыз (openLink) — ол бірден қоңырау экранын шақырады.
+ */
+const callTel = (phone: string) => {
+  const d = digits(phone);
+  if (d.length < 5) return;
+  const w = W();
+  if (w?.openLink) w.openLink(`${location.origin}/tel?p=${d}`, { try_instant_view: false });
+  else location.href = `tel:+${d}`;
+};
 
 function Avatar({ name, src, size = 44 }: { name?: string; src?: string | null; size?: number }) {
   if (src) return <img src={src} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
