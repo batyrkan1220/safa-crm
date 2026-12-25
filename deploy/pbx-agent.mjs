@@ -146,8 +146,16 @@ ${tele2 ? ` same => n,Set(CHANNEL(hangup_handler_push)=rereg-${t},s,1)\n` : ''}$
  ; Қоңырау біткенде тіркелу бірден жаңартылады (rereg); егер бәрібір 403 болса — тіркелуді жаңартып, 4 с күтіп, қайталаймыз
  same => n(dial),Set(TRY=$[\${TRY}+1])
  same => n,Dial(PJSIP/\${EXTEN}@trunk-${t},90,T)
- same => n,GotoIf($[$["\${DIALSTATUS}"="CHANUNAVAIL" | "\${DIALSTATUS}"="CONGESTION"] & \${TRY} < 3]?retry)
- same => n,Hangup()
+ ; Оператордың нақты жауабы (мыс. «SIP 403 Forbidden», «SIP 480 Temporarily Unavailable»)
+ same => n,Set(SIPCAUSE=\${HANGUPCAUSE(\${CUT(HANGUPCAUSE_KEYS(),\\,,1)},tech)})
+ same => n,NoOp(DIAL \${DIALSTATUS} / \${HANGUPCAUSE} / \${SIPCAUSE})
+ ; Тек 403 (тіркелу түсіп қалған) қайталанады; өшірулі / бос емес / жоқ нөмір — бірден браузерге нақты себеп
+ same => n,GotoIf($["\${SIPCAUSE:0:7}"="SIP 403" & \${TRY} < 3]?retry)
+ same => n,GotoIf($["\${DIALSTATUS}"="BUSY"]?busy)
+ same => n,GotoIf($["\${DIALSTATUS}"="NOANSWER"]?noans)
+ same => n,Hangup(\${HANGUPCAUSE})
+ same => n(busy),Hangup(17)
+ same => n(noans),Hangup(18)
 ${tele2 ? ` same => n(retry),System(asterisk -rx "pjsip send register trunk-${t}-reg")\n same => n,Wait(4)` : ' same => n(retry),Wait(1)'}
  same => n,Goto(dial)
 ${tele2 ? `

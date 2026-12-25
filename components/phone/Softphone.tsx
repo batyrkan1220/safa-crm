@@ -103,6 +103,25 @@ function cleanSdp(sdp: string): string {
   return kept.some((l) => l.startsWith('a=candidate')) ? kept.join('\r\n') : sdp;
 }
 
+/** Оператордың нақты SIP коды → түсінікті мәтін (бірінші осы қаралады) */
+const CODE: Record<number, string> = {
+  403: 'Оператор отклонил вызов',
+  404: 'Номер не существует',
+  410: 'Номер не обслуживается',
+  484: 'Неполный или неверный номер',
+  480: 'Абонент недоступен — телефон выключен или вне зоны сети',
+  486: 'Абонент занят',
+  600: 'Абонент занят',
+  603: 'Абонент отклонил вызов',
+  408: 'Абонент не отвечает',
+  487: '',
+  488: 'Ошибка звука (кодек)',
+  500: 'Ошибка оператора — попробуйте позже',
+  502: 'Сеть оператора недоступна — попробуйте позже',
+  503: 'Оператор недоступен — попробуйте позже',
+  504: 'Оператор не ответил — попробуйте позже',
+};
+
 /** SIP себептері → түсінікті мәтін */
 const CAUSE: Record<string, string> = {
   Busy: 'Абонент занят',
@@ -245,8 +264,8 @@ export function Softphone() {
       const cause = e?.cause && e.cause !== 'Terminated' && e.cause !== 'Canceled' && e.cause !== 'Bye' ? String(e.cause) : undefined;
       const code = e?.message?.status_code;
       // 403 — абонент емес, оператор қабылдамады (мыс. Altel «Invalid User»)
-      const txt = code === 403 ? 'Оператор отклонил вызов' : cause ? CAUSE[cause] ?? cause : '';
-      const reason = cause ? `${txt}${code ? ` (${code})` : ''}` : undefined;
+      const txt = code && CODE[code] !== undefined ? CODE[code] : cause ? CAUSE[cause] ?? cause : '';
+      const reason = cause && txt ? `${txt}${code ? ` (${code})` : ''}` : undefined;
       if (reason && e?.originator !== 'local') tones.busy(); // қате/бос емес — дыбыспен
       setCall((x) => (x ? { ...x, state: 'ended', reason } : x));
       setTimeout(() => setCall((x) => (x?.state === 'ended' ? null : x)), reason ? 6000 : 2500);
