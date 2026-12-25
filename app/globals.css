@@ -2,17 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
-/* uCRM тақырыбы — Slate & Indigo: ашық сұр канвас #F4F5F7, ақ карточкалар, #E5E7EB шекара, қою slate мәзір, indigo акцент */
+/* uCRM тақырыбы — Slate & Blue: ашық сұр канвас #F4F5F7, ақ карточкалар, #E5E7EB шекара, қою slate мәзір, логодағы көк акцент (#2563EB) */
 :root {
   --side: 15 23 42; --side-hover: 30 41 59;
-  --amo-blue: 79 70 229; --amo-link: 67 56 202; --amo-bg: 244 245 247; --amo-border: 229 231 235;
+  --amo-blue: 37 99 235; --amo-link: 29 78 216; --amo-bg: 244 245 247; --amo-border: 229 231 235;
   --amo-text: 17 24 39; --amo-muted: 107 114 128; --amo-panel: 255 255 255;
   --ok: 22 163 74;
 }
 /* Қараңғы тақырып — slate (қара-көк емес), жұмсақ контраст */
 html.theme-dark {
   --side: 2 6 23; --side-hover: 30 41 59;
-  --amo-blue: 129 140 248; --amo-link: 165 180 252; --amo-bg: 15 23 42; --amo-border: 51 65 85;
+  --amo-blue: 96 165 250; --amo-link: 147 197 253; --amo-bg: 15 23 42; --amo-border: 51 65 85;
   --amo-text: 241 245 249; --amo-muted: 148 163 184; --amo-panel: 30 41 59;
   color-scheme: dark;
 }
@@ -59,7 +59,7 @@ html.theme-dark .bg-white { background-color: rgb(var(--amo-panel)); }
 html.theme-dark .bg-gray-50, html.theme-dark .hover\:bg-gray-50:hover, html.theme-dark tr:hover td { background-color: rgb(38 50 70); }
 html.theme-dark .bg-gray-100, html.theme-dark .hover\:bg-gray-100:hover { background-color: rgb(44 56 76); }
 html.theme-dark .bg-gray-200 { background-color: rgb(64 78 100); }
-html.theme-dark .bg-blue-50, html.theme-dark .bg-blue-50\/60, html.theme-dark .\!bg-blue-50 { background-color: rgb(129 140 248 / 0.14) !important; }
+html.theme-dark .bg-blue-50, html.theme-dark .bg-blue-50\/60, html.theme-dark .\!bg-blue-50 { background-color: rgb(96 165 250 / 0.14) !important; }
 html.theme-dark .bg-amber-50 { background-color: rgb(120 90 20 / 0.25); }
 html.theme-dark .bg-red-50, html.theme-dark .hover\:bg-red-50:hover { background-color: rgb(160 40 40 / 0.25); }
 html.theme-dark .bg-amber-100 { background-color: rgb(150 110 20 / 0.35); }
@@ -110,10 +110,10 @@ html.theme-dark .dash-bg { background: rgb(var(--amo-bg)); }
 .dash-tile { background: rgb(var(--amo-panel)); color: rgb(var(--amo-text)); border: 1px solid rgb(var(--amo-border)); box-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.04); }
 a.dash-tile:hover { border-color: rgb(var(--amo-blue) / 0.4); box-shadow: 0 4px 12px -4px rgb(16 24 40 / 0.1); }
 html.theme-dark .dash-tile { background: rgb(var(--amo-panel)); border-color: rgb(var(--amo-border)); box-shadow: none; }
-html.theme-dark a.dash-tile:hover { border-color: rgb(165 180 252 / 0.5); }
+html.theme-dark a.dash-tile:hover { border-color: rgb(147 197 253 / 0.5); }
 .dash-num { color: rgb(var(--amo-blue)); }
 .dash-good { color: #16a34a; } .dash-warn { color: #d97706; } .dash-bad { color: #dc2626; }
-html.theme-dark .dash-num, .dash-on-dark .dash-num { color: #a5b4fc; }
+html.theme-dark .dash-num, .dash-on-dark .dash-num { color: #93c5fd; }
 html.theme-dark .dash-good, .dash-on-dark .dash-good { color: #5fd38d; }
 html.theme-dark .dash-warn, .dash-on-dark .dash-warn { color: #fcd34d; }
 html.theme-dark .dash-bad, .dash-on-dark .dash-bad { color: #fca5a5; }
