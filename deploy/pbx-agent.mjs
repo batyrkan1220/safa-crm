@@ -139,12 +139,13 @@ exten => _+7XXXXXXXXXX,1,NoOp(OUT tenant ${t} \${EXTEN} by \${CALLERID(num)})
  same => n,Set(CHANNEL(hangup_handler_push)=crm-hangup,s,1)
 ${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
  same => n,Set(TRY=0)
- ; Altel: кейбір түйіндері «403 Invalid User» қайтарады — 2 ретке дейін қайталаймыз
+ ; Altel: кейбір түйіндері «403 Invalid User» қайтарады — тіркелуді жаңартып, 2 ретке дейін қайталаймыз (Altel қоңырау біткен соң тіркелуді түсіреді)
  same => n(dial),Set(TRY=$[\${TRY}+1])
  same => n,Dial(PJSIP/\${EXTEN}@trunk-${t},90,T)
  same => n,GotoIf($[$["\${DIALSTATUS}"="CHANUNAVAIL" | "\${DIALSTATUS}"="CONGESTION"] & \${TRY} < 3]?retry)
  same => n,Hangup()
- same => n(retry),Wait(0.3)
+ same => n(retry),System(asterisk -rx "pjsip send register trunk-${t}-reg")
+ same => n,Wait(1.5)
  same => n,Goto(dial)
 `);
     for (const e of mine) {
