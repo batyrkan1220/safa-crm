@@ -12,6 +12,7 @@ import { AutoMore } from '../AutoMore';
 import { Button, Select, StagePill, Textarea, useToast } from '../ui';
 import { PeriodPicker } from '../stats/StatsShell';
 import { IconSearch } from '../icons';
+import { ListsMenu } from '../lists/ListsView';
 
 type CallRow = {
   id: number; direction: 'in' | 'out'; phone: string; duration_sec: number; status: string; recording_url: string | null;
@@ -182,7 +183,7 @@ export function RecordsView() {
     <div className="flex h-screen flex-col">
       {/* Тақырып және іздеу */}
       <div className="page-head flex h-16 shrink-0 items-center gap-3 border-b border-amo-border bg-white px-5">
-        <div className="page-title">Записи звонков</div>
+        <ListsMenu current="/records" />
         <div className="ml-3 flex h-9 max-w-xl flex-1 items-center gap-2 rounded-lg border border-amo-border bg-gray-50 px-3 focus-within:border-amo-blue focus-within:bg-white">
           <IconSearch size={17} className="text-amo-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Телефон, имя контакта или название сделки" className="h-full flex-1 bg-transparent text-sm outline-none" />

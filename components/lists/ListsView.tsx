@@ -21,8 +21,12 @@ const PAGE = 50;
 type Kind = 'contact' | 'company' | 'all';
 
 export function ListsMenu({ current }: { current: string }) {
-  const { can } = useRefs();
-  const items: [string, string][] = [['/contacts', 'Контакты'], ...(can('files') ? [['/files', 'Файлы'] as [string, string]] : [])];
+  const { can, me } = useRefs();
+  const items: [string, string][] = [
+    ['/contacts', 'Контакты'],
+    ...(can('files') ? [['/files', 'Файлы'] as [string, string]] : []),
+    ...(me.role === 'admin' || me.role === 'rop' ? [['/records', 'Записи звонков'] as [string, string]] : []),
+  ];
   return (
     <Dropdown align="left" trigger={<button className="page-title flex items-center gap-1 hover:text-amo-link">{items.find(([h]) => h === current)?.[1]} <span className="text-[11px] text-amo-muted">▾</span></button>}>
       {items.map(([h, l]) => (
