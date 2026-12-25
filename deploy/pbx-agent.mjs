@@ -49,14 +49,17 @@ function render(settings, exts) {
     // Altel: тіркелу SIP логинімен, ал шығыс қоңыраудың From-ы — нөмір +77… (international11), әйтпесе 403 «Invalid User»
     const login = clean(s.sip_login) || num;
     const srv = clean(s.sip_server) || 'almpbx.tele2.kz';
+    // Altel/Tele2: пайдаланушы домені — pbx.tele2.kz (almpbx/astpbx тек прокси). Басқа доменмен тіркелсе — 200 OK, бірақ шығыс INVITE «403 Invalid User»
+    const dom = /tele2\.kz$/.test(srv) ? 'pbx.tele2.kz' : srv;
     if (!login || !s.sip_password) continue;
     trunks.push(`
 [trunk-${t}-reg]
 type=registration
 transport=transport-udp
 outbound_auth=trunk-${t}-auth
-server_uri=sip:${srv}
-client_uri=sip:${login}@${srv}
+server_uri=sip:${dom}
+outbound_proxy=sip:${srv}\\;lr
+client_uri=sip:${login}@${dom}
 contact_user=${login}
 retry_interval=30
 max_retries=100000
@@ -64,7 +67,6 @@ auth_rejection_permanent=no
 forbidden_retry_interval=120
 fatal_retry_interval=300
 expiration=300
-line=yes
 endpoint=trunk-${t}
 
 [trunk-${t}-auth]
@@ -86,13 +88,14 @@ disallow=all
 allow=alaw,ulaw
 outbound_auth=trunk-${t}-auth
 aors=trunk-${t}
-from_user=${num ? e164(num) : login}
-from_domain=${srv}
+from_user=${login}
+from_domain=${dom}
+outbound_proxy=sip:${srv}\\;lr
 direct_media=no
 rtp_symmetric=yes
 force_rport=yes
 rewrite_contact=yes
-send_pai=yes
+send_pai=${dom === 'pbx.tele2.kz' ? 'no' : 'yes'}
 `);
     // Бір ғана Altel клиенті болса — IP бойынша да танимыз (line параметрі жоғалса да кіріс жетеді)
     if (altelTenants.length === 1 && altelTenants[0].tenant_id === t) trunks.push(`\n[trunk-${t}]\ntype=identify\nendpoint=trunk-${t}\nmatch=${ALTEL_IPS}\n`);
