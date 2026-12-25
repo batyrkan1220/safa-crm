@@ -145,7 +145,7 @@ ${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
  same => n,GotoIf($[$["\${DIALSTATUS}"="CHANUNAVAIL" | "\${DIALSTATUS}"="CONGESTION"] & \${TRY} < 3]?retry)
  same => n,Hangup()
  same => n(retry),System(asterisk -rx "pjsip send register trunk-${t}-reg")
- same => n,Wait(1.5)
+ same => n,Wait(3)
  same => n,Goto(dial)
 `);
     for (const e of mine) {
