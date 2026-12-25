@@ -211,7 +211,9 @@ export function Softphone() {
       sess.current = null;
       const cause = e?.cause && e.cause !== 'Terminated' && e.cause !== 'Canceled' && e.cause !== 'Bye' ? String(e.cause) : undefined;
       const code = e?.message?.status_code;
-      const reason = cause ? `${CAUSE[cause] ?? cause}${code ? ` (${code})` : ''}` : undefined;
+      // 403 — абонент емес, оператор қабылдамады (мыс. Altel «Invalid User»)
+      const txt = code === 403 ? 'Оператор отклонил вызов' : cause ? CAUSE[cause] ?? cause : '';
+      const reason = cause ? `${txt}${code ? ` (${code})` : ''}` : undefined;
       if (reason && e?.originator !== 'local') tones.busy(); // қате/бос емес — дыбыспен
       setCall((x) => (x ? { ...x, state: 'ended', reason } : x));
       setTimeout(() => setCall((x) => (x?.state === 'ended' ? null : x)), reason ? 6000 : 2500);
