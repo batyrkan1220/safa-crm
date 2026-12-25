@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto';
+import QRCode from 'qrcode';
 import { currentUser, json } from '@/lib/server/auth';
 import { sbAdmin } from '@/lib/supabase/admin';
 import { tgBotName, tgToken, tgLoad } from '@/lib/server/tg';
@@ -13,7 +14,10 @@ export async function POST() {
   const admin = sbAdmin();
   await admin.from('tg_link_codes').delete().eq('user_id', me.id);
   await admin.from('tg_link_codes').insert({ code, user_id: me.id, tenant_id: me.tenant_id });
-  return json({ ok: true, url: `https://t.me/${tgBotName()}?start=${code}` });
+  const url = `https://t.me/${tgBotName()}?start=${code}`;
+  // Телефонмен сканерлеу үшін QR (SVG)
+  const qr = await QRCode.toString(url, { type: 'svg', margin: 1, width: 240, color: { dark: '#0f172a', light: '#ffffff' } });
+  return json({ ok: true, url, qr });
 }
 
 /** Telegram-ды ажырату */

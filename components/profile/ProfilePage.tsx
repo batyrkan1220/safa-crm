@@ -254,7 +254,19 @@ export function ProfilePage() {
 function TelegramSection() {
   const [linked, setLinked] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState<{ url: string; qr: string } | null>(null);
   const { toast, toastNode } = useToast();
+  // QR көрініп тұрғанда — байланғанын әр 3 с тексереміз
+  useEffect(() => {
+    if (!link || linked) return;
+    const t = setInterval(async () => {
+      const { data } = await sb().auth.getUser();
+      if (!data.user) return;
+      const { data: p }: { data: any } = await sb().from('profiles').select('telegram_id').eq('id', data.user.id).maybeSingle();
+      if (p?.telegram_id) { setLinked(true); setLink(null); toast('Telegram подключён ✓'); }
+    }, 3000);
+    return () => clearInterval(t);
+  }, [link, linked, toast]);
   useEffect(() => {
     sb().auth.getUser().then(({ data }: { data: any }) => {
       if (!data.user) return;
@@ -267,7 +279,7 @@ function TelegramSection() {
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (!j.ok) return toast(j.error || 'Ошибка', true);
-    window.open(j.url, '_blank');
+    setLink({ url: j.url, qr: j.qr });
   }
   async function disconnect() {
     await fetch('/api/tg/link', { method: 'DELETE' });
@@ -285,7 +297,21 @@ function TelegramSection() {
       ) : (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <button onClick={connect} disabled={busy} className="rounded-lg bg-[#229ED9] px-4 py-2 font-semibold text-white hover:opacity-90 disabled:opacity-60">{busy ? 'Готовим ссылку…' : '✈️ Подключить Telegram'}</button>
-          <span className="text-xs text-amo-muted">Откроется бот — нажмите «Старт», и аккаунт привяжется автоматически (ссылка действует 15 минут)</span>
+          <span className="text-xs text-amo-muted">Появится QR-код — отсканируйте камерой телефона, в боте нажмите «Старт»</span>
+          {link && (
+            <div className="mt-2 flex w-full flex-wrap items-center gap-5 rounded-xl border border-amo-border bg-white p-4">
+              <div className="h-[200px] w-[200px] shrink-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: link.qr }} />
+              <div className="min-w-[220px] flex-1 space-y-2 text-sm text-slate-700">
+                <div className="text-base font-semibold text-slate-900">Отсканируйте QR телефоном</div>
+                <ol className="list-decimal space-y-1 pl-4">
+                  <li>Откройте камеру телефона и наведите на QR-код</li>
+                  <li>Откроется Telegram с ботом @ucrmkz_bot — нажмите <b>«Старт»</b></li>
+                  <li>Готово: здесь появится «Telegram подключён ✓»</li>
+                </ol>
+                <div className="text-xs text-slate-500">Код действует 15 минут. С компьютера: <a href={link.url} target="_blank" rel="noreferrer" className="text-amo-link underline">открыть ссылку</a></div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Section>
