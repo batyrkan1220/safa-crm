@@ -1,6 +1,7 @@
 'use client';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
+import { groupUserOptions } from '@/lib/userGroups';
 import { useEffect, useRef, useState } from 'react';
 
 export function Button({
@@ -62,11 +63,11 @@ export function Select({
       )}
     >
       {placeholder !== undefined && <option value="">{placeholder}</option>}
-      {options.map(([v, l]) => (
-        <option key={String(v)} value={v}>
-          {l}
-        </option>
-      ))}
+      {(() => {
+        const g = groupUserOptions(options);
+        const opt = ([v, l]: [string | number, string]) => <option key={String(v)} value={v}>{l}</option>;
+        return g ? g.map((x, i) => (x.name ? <optgroup key={i} label={x.name}>{x.items.map(opt)}</optgroup> : x.items.map(opt))) : options.map(opt);
+      })()}
     </select>
   );
 }
@@ -309,4 +310,12 @@ export function useToast() {
     </div>
   ) : null;
   return { toast: (text: string, error?: boolean) => setMsg({ text, error }), toastNode: node };
+}
+
+/** Нативті <select> ішіне қолданушыларды отдел бойынша (optgroup) шығару */
+export function UserOptions({ users }: { users: { id: string; full_name: string }[] }) {
+  const opts = users.map((p) => [p.id, p.full_name] as [string, string]);
+  const g = groupUserOptions(opts);
+  const opt = ([v, l]: [string, string]) => <option key={v} value={v}>{l}</option>;
+  return <>{g ? g.map((x, i) => (x.name ? <optgroup key={i} label={x.name}>{x.items.map(opt)}</optgroup> : x.items.map(opt))) : opts.map(opt)}</>;
 }

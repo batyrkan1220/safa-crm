@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { groupUserOptions } from '@/lib/userGroups';
 
 /**
  * Бірнеше мәнді таңдау (сүзгілердің бәрінде).
@@ -44,6 +45,16 @@ export function MultiSelect<T extends string | number>({
     .filter(([, l]) => !ql || l.toLowerCase().includes(ql))
     .sort((a, b) => (ql ? 0 : Number(sel.has(b[0])) - Number(sel.has(a[0]))));
   const allShown = shown.length > 0 && shown.every(([v]) => sel.has(v));
+  // Менеджерлер болса — отдел бойынша топтаймыз (amoCRM-дегідей «ВЕСЬ ОТДЕЛ»)
+  const grouped = useMemo(() => groupUserOptions(options), [options]);
+  const groupedShown = grouped
+    ? grouped.map((g) => ({ ...g, items: g.items.filter(([, l]) => !ql || l.toLowerCase().includes(ql)) })).filter((g) => g.items.length)
+    : null;
+  const toggleGroup = (items: [T, string][]) => {
+    const ids = items.map(([v]) => v);
+    const all = ids.every((v) => sel.has(v));
+    onChange(all ? value.filter((x) => !ids.includes(x)) : Array.from(new Set([...value, ...ids])));
+  };
   const toggle = (v: T) => {
     onChange(sel.has(v) ? value.filter((x) => x !== v) : [...value, v]);
     if (closeOnSelect) setOpen(false);
@@ -97,8 +108,39 @@ export function MultiSelect<T extends string | number>({
               </button>
             )}
           </div>
-          <div className="max-h-64 overflow-y-auto py-1">
-            {shown.map(([v, l]) => (
+          <div className="max-h-72 overflow-y-auto py-1">
+            {groupedShown
+              ? groupedShown.map((g, gi) => (
+                  <div key={gi}>
+                    {g.name && (
+                      <div className="sticky top-0 z-[1] flex items-center gap-2 bg-[#EEF4FF] px-3 py-1.5">
+                        <span className="min-w-0 flex-1 truncate text-[11px] font-bold uppercase tracking-wide text-amo-text">{g.name}</span>
+                        <button type="button" onClick={() => toggleGroup(g.items)} className={clsx('shrink-0 rounded border px-1.5 text-[10px] font-semibold uppercase tracking-wide', g.items.every(([v]) => sel.has(v)) ? 'border-amo-blue bg-amo-blue text-white' : 'border-amo-blue/40 text-amo-blue hover:bg-amo-blue/10')}>
+                          Весь отдел
+                        </button>
+                      </div>
+                    )}
+                    {g.items.map(([v, l]) => (
+              <label
+                key={String(v)}
+                className={clsx('group flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:brightness-95', colors?.[String(v)] ? 'stage-chip' : 'hover:bg-gray-50')}
+                style={{ background: colors?.[String(v)] }}
+              >
+                <input type="checkbox" checked={sel.has(v)} onChange={() => toggle(v)} className="accent-amo-blue" />
+                <span className="min-w-0 flex-1 truncate">{l}</span>
+                <button
+                  type="button"
+                  onClick={(e) => { e.preventDefault(); onChange([v]); if (closeOnSelect) setOpen(false); }}
+                  className="hidden shrink-0 text-[11px] text-amo-link group-hover:block"
+                  title="Выбрать только это"
+                >
+                  только
+                </button>
+              </label>
+                    ))}
+                  </div>
+                ))
+              : shown.map(([v, l]) => (
               <label
                 key={String(v)}
                 className={clsx('group flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:brightness-95', colors?.[String(v)] ? 'stage-chip' : 'hover:bg-gray-50')}

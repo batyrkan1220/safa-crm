@@ -13,7 +13,7 @@ import { setTags, downloadCsv } from '@/lib/crud';
 import { daysSince, dt, money, phoneFmt, normalizePhone } from '@/lib/format';
 import type { Company, Contact, Lead } from '@/lib/types';
 import { useRefs } from '../RefsProvider';
-import { Avatar, Dropdown, Input, MenuItem, Modal, Button, Tabs, useToast } from '../ui';
+import { Avatar, Dropdown, Input, MenuItem, Modal, Button, Tabs, useToast, UserOptions } from '../ui';
 import { IconBack, IconDots } from '../icons';
 import { FieldValue } from './FieldValue';
 import { Feed } from './Feed';
@@ -327,7 +327,7 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
               <Row label="Отв-ный">
                 <select value={rec.responsible_id ?? ''} onChange={(e) => change({ responsible_id: e.target.value || null })} className="w-full bg-transparent outline-none">
                   <option value="">—</option>
-                  {refs.profiles.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+                  <UserOptions users={refs.profiles} />
                 </select>
               </Row>
               {entity === 'lead' && (

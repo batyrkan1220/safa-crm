@@ -7,7 +7,7 @@ import { sb } from '@/lib/supabase/client';
 import { normalizePhone } from '@/lib/format';
 import { useRefs } from '../RefsProvider';
 import { FieldValue } from '../card/FieldValue';
-import { Button, Tabs } from '../ui';
+import { Button, Tabs, UserOptions } from '../ui';
 import { IconBack } from '../icons';
 
 interface ContactDraft { name: string; phone: string; email: string; position: string }
@@ -131,7 +131,7 @@ export function NewLeadCard({ pipelineId, initPhone, initName }: { pipelineId: n
         <div className="flex-1 overflow-y-auto px-6 py-4">
           {row('Отв-ный', (
             <select value={resp} onChange={(e) => setResp(e.target.value)} className="w-full bg-transparent outline-none">
-              {refs.profiles.filter((p) => p.is_active).map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+              <UserOptions users={refs.profiles.filter((p) => p.is_active)} />
             </select>
           ))}
           {row('Бюджет', <FieldValue field={{ id: -1, type: 'price', name: 'Бюджет' } as any} value={price} onSave={(v) => setPrice(v === null ? null : Number(v))} />)}

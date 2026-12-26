@@ -1,10 +1,13 @@
 'use client';
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import { rememberCompany } from '@/lib/lastCompany';
+import { setUserGroups } from '@/lib/userGroups';
 import type { Refs } from '@/lib/refs';
 import { extraOn, scopeOf } from '@/lib/rights';
 
 function build(v: Refs) {
+  // Менеджер тізімдері барлық жерде отделдермен шығуы үшін
+  setUserGroups(v.profiles as any, (v.groups ?? []) as any);
   const userName = (id?: string | null) => v.profiles.find((p) => p.id === id)?.full_name ?? '—';
   const stage = (id?: number | null) => v.stages.find((s) => s.id === id);
   const pipeline = (id?: number | null) => v.pipelines.find((p) => p.id === id);
