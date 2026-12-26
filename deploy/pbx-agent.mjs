@@ -28,7 +28,8 @@ async function rest(path, init = {}) {
     signal: AbortSignal.timeout(15000),
   });
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
-  return r.status === 204 ? null : r.json();
+  const txt = r.status === 204 ? '' : await r.text();
+  return txt ? JSON.parse(txt) : null;
 }
 const ast = (cmd) => {
   try { return execFileSync('asterisk', ['-rx', cmd], { encoding: 'utf8', timeout: 10000 }); } catch { return ''; }
