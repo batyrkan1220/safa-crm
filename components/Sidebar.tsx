@@ -119,7 +119,7 @@ export function Sidebar({ menu, counters }: { menu: string[]; counters: { imbox:
   return (
     <aside className="fixed inset-y-0 left-0 z-40 flex w-[65px] flex-col border-r border-white/[0.06] bg-side text-slate-400">
       <Link href="/dashboard" title="uCRM" className="flex justify-center pb-1.5 pt-3 transition hover:opacity-90">
-        <span className="logo-spin-wrap"><BrandMark size={34} className="logo-spin" /></span>
+        <BrandMark size={34} className="drop-shadow-[0_2px_6px_rgba(37,99,235,0.35)]" />
       </Link>
       <div className="relative">
         <button ref={accBtn} onClick={() => setAccOpen((o) => !o)} className={clsx("flex w-full flex-col items-center py-2 hover:bg-white/[0.06]", accOpen && "bg-sideHover text-white")} title={me.full_name}>
