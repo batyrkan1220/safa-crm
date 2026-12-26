@@ -481,6 +481,18 @@ export function Softphone() {
     return () => clearTimeout(t);
   }, [num]);
 
+  // Сөйлесу кезінде бет толық қайта жүктелсе (F5, жаңа нұсқа шыққаннан кейінгі өту) — uCall үзіледі.
+  // Сондықтан ескертеміз, ал бет бәрібір жабылса — операторға BYE жібереміз (клиент «ілулі» қалмасын).
+  const inCall = !!call && call.state !== 'ended';
+  useEffect(() => {
+    if (!inCall) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    const bye = () => { try { sess.current?.terminate(); } catch { /* */ } };
+    window.addEventListener('beforeunload', warn);
+    window.addEventListener('pagehide', bye);
+    return () => { window.removeEventListener('beforeunload', warn); window.removeEventListener('pagehide', bye); };
+  }, [inCall]);
+
   // Сөйлесу аяқталса — қорытынды жазу ұсынылады
   const lastTalk = useRef<Call | null>(null);
   useEffect(() => {

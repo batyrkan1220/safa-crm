@@ -268,6 +268,8 @@ dtls_auto_generate_cert=yes
 media_address=${PUB_IP}
 bind_rtp_to_media_address=yes
 direct_media=no
+; Браузер жабылса/қайта жүктелсе — клиенттің желісі «ілулі» қалмасын: 30 с дыбыс болмаса аяқтаймыз
+rtp_timeout=30
 [w${x}]
 type=auth
 auth_type=userpass
@@ -408,6 +410,8 @@ dtls_auto_generate_cert=yes
 media_address=${PUB_IP}
 bind_rtp_to_media_address=yes
 direct_media=no
+; Браузер жабылса/қайта жүктелсе — клиенттің желісі «ілулі» қалмасын: 30 с дыбыс болмаса аяқтаймыз
+rtp_timeout=30
 [w${x}]
 type=auth
 auth_type=userpass
