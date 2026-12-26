@@ -67,6 +67,9 @@ function spy(t, mine, roles) {
   return blk('*55', 'qES', 'listen') + blk('*56', 'qESw', 'whisper');
 }
 
+/** Altel транкінің тұрақты UDP порты (5100–5999) */
+const trunkPort = (t) => 5100 + (Number(t) % 900);
+
 function render(settings, exts, roles = {}) {
   const trunks = [];
   const ext = [];
@@ -84,10 +87,24 @@ function render(settings, exts, roles = {}) {
     const dom = /tele2\.kz$/.test(srv) ? 'pbx.tele2.kz' : srv;
     if (!login || !s.sip_password) continue;
     const tele2 = dom === 'pbx.tele2.kz';
+    // Altel: әр компанияның транкі өз UDP портынан тіркеледі. Бір IP:5060-тан бірнеше аккаунт тіркелсе, Altel SBC
+    // байланыстарды шатастырып, «ADMIN DEREGISTRATION» деп сөйлесіп жатқан қоңырауды үзеді.
+    const tp = tele2 ? `transport-trunk-${t}` : 'transport-udp';
+    if (tele2) trunks.push(`
+[transport-trunk-${t}]
+type=transport
+protocol=udp
+bind=0.0.0.0:${trunkPort(t)}
+external_media_address=${PUB_IP}
+external_signaling_address=${PUB_IP}
+local_net=10.0.0.0/8
+local_net=172.16.0.0/12
+local_net=192.168.0.0/16
+`);
     trunks.push(`
 [trunk-${t}-reg]
 type=registration
-transport=transport-udp
+transport=${tp}
 outbound_auth=trunk-${t}-auth
 server_uri=sip:${dom}
 outbound_proxy=sip:${srv}\\;lr
@@ -98,7 +115,7 @@ max_retries=100000
 auth_rejection_permanent=no
 forbidden_retry_interval=${tele2 ? 10 : 120}
 fatal_retry_interval=${tele2 ? 30 : 300}
-expiration=${tele2 ? 60 : 300}
+expiration=${tele2 ? 300 : 300}
 ${dom === 'pbx.tele2.kz' ? '; Tele2: тіркелу Contact-ы INVITE Contact-ымен бірдей болуы керек (;line= жоқ), кіріс IP арқылы танылады' : 'line=yes\nendpoint=trunk-' + t}
 
 [trunk-${t}-auth]
@@ -114,7 +131,7 @@ qualify_frequency=${dom === 'pbx.tele2.kz' ? 0 : 60}
 
 [trunk-${t}]
 type=endpoint
-transport=transport-udp
+transport=${tp}
 context=from-trunk-${t}
 disallow=all
 allow=alaw,ulaw
@@ -482,7 +499,12 @@ async function allowSipServers(hosts) {
     try { ips = (await lookup(h, { all: true, family: 4 })).map((a) => a.address); } catch { continue; }
     for (const ip of ips) {
       if (allowed.has(ip)) continue;
-      try { execFileSync('ufw', ['allow', 'from', ip, 'to', 'any', 'port', '5060', 'proto', 'udp'], { timeout: 10000 }); allowed.add(ip); log(`ufw: allowed ${h} ${ip}`); } catch { /* */ }
+      try {
+        execFileSync('ufw', ['allow', 'from', ip, 'to', 'any', 'port', '5060', 'proto', 'udp'], { timeout: 10000 });
+        execFileSync('ufw', ['allow', 'from', ip, 'to', 'any', 'port', '5100:5999', 'proto', 'udp'], { timeout: 10000 });
+        allowed.add(ip);
+        log(`ufw: allowed ${h} ${ip}`);
+      } catch { /* */ }
     }
   }
 }
