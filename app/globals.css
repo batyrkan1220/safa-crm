@@ -17,6 +17,8 @@ html.theme-dark {
   color-scheme: dark;
 }
 html, body { height: 100%; }
+/* Mac тачпадымен канбанды солға соңына дейін айналдырғанда браузер «Назад» жасамасын (кіру бетіне түсіп кетпесін) */
+html, body, .overflow-x-auto, .overflow-auto { overscroll-behavior-x: none; }
 body { @apply bg-amo-bg text-amo-text text-[14px] antialiased; font-feature-settings: 'cv11', 'ss01'; letter-spacing: -0.005em; }
 /* Фокус — жарқын көк сақина */
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(var(--amo-blue) / 0.25); border-color: rgb(var(--amo-blue)) !important; }

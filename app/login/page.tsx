@@ -25,6 +25,11 @@ function LoginForm() {
   // Субдоменде кірсе — компания атауы көрсетіледі (safa.domain.com → «SAFA»)
   const [company, setCompany] = useState<string | null>(null);
   const [hostSlug, setHostSlug] = useState<string | null>(null);
+  // Жүйеге кіріп тұрған адам кіру бетіне кездейсоқ түссе (мыс. «Назад») — бірден CRM-ге қайтарамыз
+  useEffect(() => {
+    if (params.get('blocked')) return;
+    sb().auth.getSession().then((r: { data: { session: unknown } }) => { if (r.data.session) router.replace(params.get('next') || '/dashboard'); }).catch(() => null);
+  }, [params, router]);
   useEffect(() => {
     const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
     const host = window.location.hostname;
