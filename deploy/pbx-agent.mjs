@@ -115,7 +115,7 @@ max_retries=100000
 auth_rejection_permanent=no
 forbidden_retry_interval=${tele2 ? 10 : 120}
 fatal_retry_interval=${tele2 ? 30 : 300}
-expiration=${tele2 ? 300 : 300}
+expiration=${tele2 ? 60 : 300}
 ${dom === 'pbx.tele2.kz' ? '; Tele2: тіркелу Contact-ы INVITE Contact-ымен бірдей болуы керек (;line= жоқ), кіріс IP арқылы танылады' : 'line=yes\nendpoint=trunk-' + t}
 
 [trunk-${t}-auth]
@@ -200,11 +200,18 @@ ${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
  same => n,NoOp(DIAL \${DIALSTATUS} / \${HANGUPCAUSE} / \${SIPCAUSE})
  ; Тек 403 (тіркелу түсіп қалған) қайталанады; өшірулі / бос емес / жоқ нөмір — бірден браузерге нақты себеп
  same => n,GotoIf($["\${SIPCAUSE:0:7}"="SIP 403" & \${TRY} < 3]?retry)
+${tele2 ? ` ; Altel сөйлесу кезінде «ADMIN DEREGISTRATION» (Q.850 31) деп үзсе — аккаунт тіркеуден шығарылған: бірден қайта тіркелеміз,
+ ; әйтпесе келесі қоңыраулар 403 алады
+ same => n,GotoIf($["\${DIALSTATUS}"="ANSWER" & "\${HANGUPCAUSE}"="31"]?rereg)
+` : ''}
  same => n,GotoIf($["\${DIALSTATUS}"="BUSY"]?busy)
  same => n,GotoIf($["\${DIALSTATUS}"="NOANSWER"]?noans)
  same => n,Hangup(\${HANGUPCAUSE})
  same => n(busy),Hangup(17)
  same => n(noans),Hangup(18)
+${tele2 ? ` same => n(rereg),System(asterisk -rx "pjsip send register trunk-${t}-reg")
+ same => n,Hangup(31)
+` : ''}
 ${tele2 ? ` same => n(retry),GotoIf($["\${CHANNELS(^PJSIP/trunk-${t}-)}" != ""]?rwait)
  same => n,System(asterisk -rx "pjsip send register trunk-${t}-reg")
  same => n(rwait),Wait(4)` : ' same => n(retry),Wait(1)'}
