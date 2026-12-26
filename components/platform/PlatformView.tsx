@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { Button, Card, Field, Input, Modal, Select, Tabs, Textarea, TopBar, useToast } from '../ui';
 import { ago, d, fileSize, money } from '@/lib/format';
+import { SEAT_PLAN, seatMonthly, seatRate } from '@/lib/pricing';
 
 type Tenant = {
   id: number; slug: string; name: string; plan: string; status: string; created_at: string;
@@ -15,7 +16,7 @@ type Usage = {
   tenant_id: number; users_total: number; users_active: number; leads: number; contacts: number; messages: number; notes: number;
   conversations: number; calls: number; db_bytes: number; files_bytes: number; files_count: number; last_activity: string | null; owner_email: string | null;
 };
-type Req = { id: number; tenant_id: number; plan: string; months: number; status: string; created_at: string };
+type Req = { id: number; tenant_id: number; plan: string; months: number; users?: number | null; status: string; created_at: string };
 type Data = { tenants: Tenant[]; plans: Plan[]; payments: Payment[]; usage: Usage[]; totals: any; disk: { total: number; free: number } | null; requests?: Req[]; error: string | null };
 
 const ROOT = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
@@ -92,7 +93,7 @@ export function PlatformView() {
   const [edit, setEdit] = useState<Tenant | null>(null);
   const [planEdit, setPlanEdit] = useState<Partial<Plan> | null>(null);
   const [payFor, setPayFor] = useState<Tenant | null>(null);
-  const [payPreset, setPayPreset] = useState<{ plan: string; months: number } | null>(null);
+  const [payPreset, setPayPreset] = useState<{ plan: string; months: number; users?: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const { toast, toastNode } = useToast();
 
@@ -124,7 +125,8 @@ export function PlatformView() {
     const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const mrr = data.tenants.reduce((s, t) => {
       const x = stateOf(t);
-      return x.key === 'active' && !['trial', 'unlimited'].includes(t.plan) ? s + Number(plans.get(t.plan)?.price ?? 0) : s;
+      if (x.key !== 'active' || ['trial', 'unlimited'].includes(t.plan)) return s;
+      return s + (t.plan === SEAT_PLAN ? seatMonthly(t.max_users ?? usage.get(t.id)?.users_active ?? 1) : Number(plans.get(t.plan)?.price ?? 0));
     }, 0);
     const months = last12();
     const signups = months.map((m) => [m, data.tenants.filter((t) => t.created_at.startsWith(m)).length] as [string, number]);
@@ -148,7 +150,7 @@ export function PlatformView() {
         return x.key !== 'blocked' && t.plan !== 'unlimited' && left !== null && left <= 7;
       }),
     };
-  }, [data, plans]);
+  }, [data, plans, usage]);
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -192,9 +194,9 @@ export function PlatformView() {
                         <div key={r.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                           <div className="min-w-0 flex-1">
                             <b>{t?.name ?? `#${r.tenant_id}`}</b> <span className="text-amo-muted">· {usage.get(r.tenant_id)?.owner_email ?? ''}{t?.phone ? ` · ${t.phone}` : ''}</span>
-                            <div className="text-[13px] text-amo-muted">{p?.name ?? r.plan} × {r.months} мес. = <b className="text-amo-text">{money(Number(p?.price ?? 0) * r.months)}</b> · {ago(r.created_at)}</div>
+                            <div className="text-[13px] text-amo-muted">{r.users ? `${r.users} польз. × ${money(seatRate(r.users))}` : p?.name ?? r.plan} × {r.months} мес. = <b className="text-amo-text">{money((r.users ? seatMonthly(r.users) : Number(p?.price ?? 0)) * r.months)}</b> · {ago(r.created_at)}</div>
                           </div>
-                          <Button variant="primary" onClick={() => { if (t) { setPayPreset({ plan: r.plan, months: r.months }); setPayFor(t); } }}>💳 Записать оплату</Button>
+                          <Button variant="primary" onClick={() => { if (t) { setPayPreset({ plan: r.plan, months: r.months, users: r.users ?? undefined }); setPayFor(t); } }}>💳 Записать оплату</Button>
                           <Button variant="ghost" onClick={() => api({ action: 'request_status', id: r.id, status: 'rejected' }, 'Заявка закрыта')}>Закрыть</Button>
                         </div>
                       );
@@ -424,12 +426,13 @@ function TenantModal({ t, plans, usage, payments, onClose, onSave, onPay }: {
   );
 }
 
-function PaymentModal({ tenants, plans, initial, preset, onClose, onSave }: { tenants: Tenant[]; plans: Plan[]; initial: Tenant; preset?: { plan: string; months: number } | null; onClose: () => void; onSave: (b: Record<string, unknown>) => void }) {
+function PaymentModal({ tenants, plans, initial, preset, onClose, onSave }: { tenants: Tenant[]; plans: Plan[]; initial: Tenant; preset?: { plan: string; months: number; users?: number } | null; onClose: () => void; onSave: (b: Record<string, unknown>) => void }) {
   const [tid, setTid] = useState(initial.id);
   const t = tenants.find((x) => x.id === tid) ?? initial;
   const [plan, setPlan] = useState(preset?.plan ?? (t.plan === 'trial' ? plans.find((p) => Number(p.price) > 0)?.code ?? '' : t.plan));
   const [months, setMonths] = useState(preset?.months ?? 1);
-  const price = Number(plans.find((p) => p.code === plan)?.price ?? 0);
+  const [users, setUsers] = useState<number>(preset?.users ?? t.max_users ?? 10);
+  const price = plan === SEAT_PLAN ? seatMonthly(users) : Number(plans.find((p) => p.code === plan)?.price ?? 0);
   const [amount, setAmount] = useState<string>('');
   const [note, setNote] = useState('');
   const total = amount === '' ? price * months : Number(amount);
@@ -441,6 +444,7 @@ function PaymentModal({ tenants, plans, initial, preset, onClose, onSave }: { te
           <Field label="Тариф"><Select value={plan} onChange={(e) => setPlan(e.target.value)} options={plans.map((p) => [p.code, p.name])} /></Field>
           <Field label="Месяцев"><Select value={months} onChange={(e) => setMonths(Number(e.target.value))} options={[1, 3, 6, 12].map((m) => [m, `${m} мес.`])} /></Field>
         </div>
+        {plan === SEAT_PLAN && <Field label={`Пользователей (${money(seatRate(users))} за польз. → ${money(price)} / мес)`}><Input type="number" min={1} value={users} onChange={(e) => setUsers(Math.max(1, Number(e.target.value) || 1))} /></Field>}
         <Field label={`Сумма, ₸ (по тарифу: ${money(price * months)})`}><Input type="number" min={0} placeholder={String(price * months)} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="Комментарий"><Input placeholder="Kaspi, счёт №…" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="rounded-lg bg-amo-blue/[0.07] px-3 py-2 text-sm">
@@ -448,7 +452,7 @@ function PaymentModal({ tenants, plans, initial, preset, onClose, onSave }: { te
         </div>
       </div>
       <div className="mt-5 flex gap-2">
-        <Button variant="primary" onClick={() => onSave({ tenant_id: tid, plan, months, amount: total, note })}>Записать</Button>
+        <Button variant="primary" onClick={() => onSave({ tenant_id: tid, plan, months, amount: total, note, users: plan === SEAT_PLAN ? users : undefined })}>Записать</Button>
         <Button onClick={onClose}>Отмена</Button>
       </div>
     </Modal>

@@ -1,5 +1,7 @@
 'use client';
 import Link from 'next/link';
+import { useState } from 'react';
+import { PRICE_TIERS, seatMonthly, seatRate } from '@/lib/pricing';
 import { BrandLogo, BrandMark } from './Brand';
 import { RecentCompaniesCard, useRecentCompanies } from './RecentCompanies';
 import { companyUrl } from '@/lib/lastCompany';
@@ -18,15 +20,15 @@ const FEATURES: [string, string, string][] = [
 ];
 
 const FAQ: [string, string][] = [
-  ['Чем отличаются тарифы?', 'Только количеством пользователей. Все функции — WhatsApp, телефония, Salesbot, аналитика и API — доступны в каждом тарифе.'],
+  ['Как считается стоимость?', 'Вы платите только за нужное количество пользователей — без готовых пакетов. Чем больше пользователей, тем дешевле каждый: до 10 — 3 800 ₸, до 50 — 3 500 ₸, от 51 — 3 000 ₸ в месяц. Все функции доступны всем.'],
   ['Есть ли бесплатный период?', 'Да, 14 дней бесплатно со всеми функциями. Карта не нужна.'],
   ['Где хранятся данные?', 'На собственных серверах в Казахстане. Каждая компания работает на своём адресе: ваша-компания.ucrm.kz.'],
-  ['Можно сменить тариф позже?', 'Да, в любой момент в разделе «Настройки → Мой тариф». Данные и настройки сохраняются.'],
+  ['Можно добавить пользователей позже?', 'Да, в любой момент в разделе «Настройки → Мой тариф». Данные и настройки сохраняются.'],
 ];
 
 export function Landing({ plans }: { plans: Plan[] }) {
-  const paid = plans.filter((p) => Number(p.price) > 0 && p.max_users);
-  const best = paid[Math.min(1, paid.length - 1)]?.code;
+  void plans;
+  const [calc, setCalc] = useState(10);
   const [recent] = useRecentCompanies();
   return (
     <div className="min-h-screen bg-white text-slate-900">
@@ -124,33 +126,49 @@ export function Landing({ plans }: { plans: Plan[] }) {
       <section id="pricing" className="bg-slate-50 py-20">
         <div className="mx-auto max-w-6xl px-5">
           <h2 className="text-center text-3xl font-bold tracking-tight md:text-4xl">Тарифы</h2>
-          <p className="mx-auto mt-3 max-w-2xl text-center text-slate-500">Все функции во всех тарифах — выбирайте по количеству сотрудников. 14 дней бесплатно.</p>
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
-            {paid.map((p) => {
-              const hot = p.code === best;
+          <p className="mx-auto mt-3 max-w-2xl text-center text-slate-500">Оплата за каждого пользователя — сколько нужно вам. Все функции включены. 14 дней бесплатно.</p>
+          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {PRICE_TIERS.map((x, i) => {
+              const on = x === PRICE_TIERS.find((y) => y.upTo === null || calc <= y.upTo);
               return (
-                <div key={p.code} className={'relative flex flex-col rounded-3xl border bg-white p-7 ' + (hot ? 'border-blue-500 shadow-2xl shadow-blue-900/10 ring-1 ring-blue-500' : 'border-slate-200')}>
-                  {hot && <span className="absolute -top-3 left-7 rounded-full bg-[#2563eb] px-3 py-1 text-xs font-bold tracking-wide text-white">ПОПУЛЯРНЫЙ</span>}
-                  <div className="text-xl font-bold">{p.name}</div>
-                  <div className="mt-1 text-sm text-slate-500">до {p.max_users} пользователей</div>
-                  <div className="mt-5 flex items-baseline gap-1">
-                    <span className="text-[40px] font-extrabold tracking-tight">{money(p.price)}</span>
-                    <span className="text-slate-500">/ мес</span>
+                <div key={x.label} className={'relative rounded-3xl border bg-white p-6 transition ' + (on ? 'border-blue-500 shadow-xl shadow-blue-900/10 ring-1 ring-blue-500' : 'border-slate-200')}>
+                  {i === PRICE_TIERS.length - 1 && <span className="absolute -top-3 left-6 rounded-full bg-[#2563eb] px-3 py-1 text-xs font-bold tracking-wide text-white">ВЫГОДНЕЕ</span>}
+                  <div className="text-sm font-medium text-slate-500">{x.label}</div>
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="text-[34px] font-extrabold tracking-tight">{money(x.rate)}</span>
                   </div>
-                  <div className="text-sm font-medium text-blue-600">{money(p.price / (p.max_users ?? 1))} за пользователя</div>
-                  <div className="mt-6 flex-1 space-y-2.5 text-[15px]">
-                    {['Все функции uCRM', 'WhatsApp и Instagram без доплат', 'Телефония uCall в браузере', 'Salesbot и автоматизации', 'Аналитика, KPI и API', p.max_storage_mb ? `${Math.round(p.max_storage_mb / 1024)} ГБ для файлов` : 'Файлы без лимита', 'Помощь с переездом'].map((f) => (
-                      <div key={f} className="flex gap-2.5"><span className="mt-0.5 text-blue-600">✓</span>{f}</div>
-                    ))}
-                  </div>
-                  <Link href={`/signup?plan=${p.code}`} className={'mt-7 rounded-xl py-3 text-center font-semibold transition ' + (hot ? 'bg-[#2563eb] text-white hover:bg-[#3b82f6]' : 'bg-slate-900 text-white hover:bg-slate-700')}>
-                    Начать бесплатно
-                  </Link>
+                  <div className="text-sm text-slate-500">за пользователя в месяц</div>
                 </div>
               );
             })}
           </div>
-          <p className="mt-8 text-center text-sm text-slate-500">Нужно больше пользователей или свой сервер? Подберём индивидуальные условия.</p>
+          <div className="mx-auto mt-8 grid max-w-4xl gap-8 rounded-3xl border border-slate-200 bg-white p-7 md:grid-cols-2">
+            <div>
+              <div className="text-lg font-bold">Сколько у вас сотрудников?</div>
+              <p className="mt-1 text-sm text-slate-500">Без готовых пакетов — платите ровно за столько пользователей, сколько нужно.</p>
+              <div className="mt-5 flex items-center gap-3">
+                <input type="range" min={1} max={200} value={Math.min(calc, 200)} onChange={(e) => setCalc(Number(e.target.value))} className="flex-1 accent-[#2563eb]" />
+                <input type="number" min={1} max={10000} value={calc} onChange={(e) => setCalc(Math.max(1, Math.min(10000, Number(e.target.value) || 1)))} className="w-24 rounded-xl border border-slate-300 px-3 py-2 text-center font-semibold tabular-nums outline-none focus:border-blue-500" />
+              </div>
+              <div className="mt-6 space-y-2.5 text-[15px]">
+                {['Все функции uCRM', 'WhatsApp и Instagram без доплат', 'Телефония uCall в браузере', 'Salesbot, аналитика, KPI и API', 'Помощь с переездом'].map((f) => (
+                  <div key={f} className="flex gap-2.5"><span className="mt-0.5 text-blue-600">✓</span>{f}</div>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-col justify-between rounded-2xl bg-slate-50 p-6">
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-slate-500">Пользователей</span><b className="tabular-nums">{calc}</b></div>
+                <div className="flex justify-between"><span className="text-slate-500">Цена за пользователя</span><b className="tabular-nums">{money(seatRate(calc))}</b></div>
+              </div>
+              <div className="mt-5 border-t border-slate-200 pt-4">
+                <div className="text-sm text-slate-500">Итого в месяц</div>
+                <div className="text-[40px] font-extrabold tracking-tight tabular-nums">{money(seatMonthly(calc))}</div>
+              </div>
+              <Link href="/signup" className="mt-5 rounded-xl bg-[#2563eb] py-3 text-center font-semibold text-white transition hover:bg-[#3b82f6]">Начать бесплатно — 14 дней</Link>
+            </div>
+          </div>
+          <p className="mt-8 text-center text-sm text-slate-500">Нужен свой сервер или особые условия? Напишите нам — подберём.</p>
         </div>
       </section>
 

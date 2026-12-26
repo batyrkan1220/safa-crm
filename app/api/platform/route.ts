@@ -68,7 +68,8 @@ export async function POST(req: Request) {
         const amount = Number(b.amount ?? 0);
         const months = Math.max(0, Math.min(60, Number(b.months ?? 1)));
         const plan = str(b.plan);
-        ok(await db.from('tenant_payments').insert({ tenant_id: tid, amount, months, plan, note: str(b.note), created_by: me.id }));
+        const users = num(b.users);
+        ok(await db.from('tenant_payments').insert({ tenant_id: tid, amount, months, plan, users, note: str(b.note), created_by: me.id }));
         // Оплаченный период ұзартылады: бүгіннен немесе бұрынғы мерзімнен (қайсысы кейін болса)
         const { data: t } = await db.from('tenants').select('paid_until').eq('id', tid).single();
         const from = t?.paid_until && new Date(t.paid_until) > new Date() ? new Date(t.paid_until) : new Date();
@@ -76,6 +77,7 @@ export async function POST(req: Request) {
         const patch: Record<string, unknown> = { status: 'active' };
         if (months > 0) patch.paid_until = from.toISOString();
         if (plan) patch.plan = plan;
+        if (users) patch.max_users = users; // төленген орын саны = қолданушы лимиті
         ok(await db.from('tenants').update(patch).eq('id', tid));
         await db.from('plan_requests').update({ status: 'done' }).eq('tenant_id', tid).eq('status', 'new');
         return json({ ok: true });
