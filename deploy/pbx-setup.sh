@@ -82,6 +82,8 @@ exten => s,1,Set(__REC_ID=${SHELL(cat /proc/sys/kernel/random/uuid | tr -d '\n')
 exten => s,1,System(/usr/local/bin/safa-call-hook "${TENANT}" "${CALL_DIR}" "${CALL_PEER}" "${CDR(billsec)}" "${DIALSTATUS}" "${REC_ID}" "${IF($["${CALL_EXT}" != ""]?${CALL_EXT}:${CUT(CUT(DIALEDPEERNAME,/,2),-,1)})}" "${UNIQUEID}" "${CALL_LEAD}" &)
  ; Кім үзді (оператор / браузер) — диагностика үшін: journalctl -t safa-hangup
  same => n,System(/usr/bin/logger -t safa-hangup "ch=${CHANNEL(name)} src=${CHANNEL(hangupsource)} cause=${HANGUPCAUSE} dial=${DIALSTATUS} sec=${CDR(billsec)} peer=${CALL_PEER}")
+ ; Altel «ADMIN DEREGISTRATION» (cause 31) сөйлесуді үзсе — тіркеуді бірден қалпына келтіреміз (келесі қоңырау 403 алмасын)
+ same => n,ExecIf($["${HANGUPCAUSE}"="31" & "${DIALSTATUS}"="ANSWER" & "${TENANT}"!=""]?System(asterisk -rx "pjsip send register trunk-${TENANT}-reg"))
  same => n,Return()
 
 #tryinclude extensions_safa.conf
