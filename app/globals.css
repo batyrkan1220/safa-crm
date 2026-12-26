@@ -164,9 +164,9 @@ html.theme-dark .kanban-col { background: transparent; }
 .ucall-glass .bg-emerald-500, .ucall-glass .hover\:bg-emerald-600:hover { background-color: #16A34A; }
 .ucall-glass .hover\:bg-emerald-600:hover { background-color: #15803D; }
 
-/* Сол жақ мәзірдегі логотип: тиын сияқты солға қарай үздіксіз айналады.
-   Тек transform (GPU), сүзгі/көлеңкесіз — кадр сайын қайта сызылмайды, процессор мен жадты жемейді. */
-.logo-spin-wrap { display: inline-block; perspective: 240px; }
-.logo-spin { display: block; animation: logo-spin 6s linear infinite; transform-origin: 50% 50%; will-change: transform; backface-visibility: visible; }
-@keyframes logo-spin { from { transform: rotateY(0deg); } to { transform: rotateY(-360deg); } }
+/* Сол жақ мәзірдегі логотип: дөңгелек (баллон) сияқты өз жазықтығында сағат тіліне қарсы — солға қарай — үздіксіз айналады.
+   Пішіні бұзылмайды; тек transform (GPU) — кадр сайын қайта сызылмайды, процессор мен жадты жемейді. */
+.logo-spin-wrap { display: inline-block; }
+.logo-spin { display: block; animation: logo-spin 8s linear infinite; transform-origin: 50% 50%; will-change: transform; }
+@keyframes logo-spin { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
 @media (prefers-reduced-motion: reduce) { .logo-spin { animation: none; } }
