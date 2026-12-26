@@ -6,7 +6,7 @@ import { sb } from '@/lib/supabase/client';
 import { SettingsShell } from './SettingsShell';
 import { Button, Card, Input, Select, useToast } from '../ui';
 import { d, fileSize, money } from '@/lib/format';
-import { PRICE_TIERS, SEAT_PLAN, isCustom, seatMonthly, seatRate } from '@/lib/pricing';
+import { CHANNEL_PRICE, PRICE_TIERS, SEAT_PLAN, isCustom, seatMonthly, seatRate } from '@/lib/pricing';
 
 const days = (v: string | null) => (v ? Math.ceil((new Date(v).getTime() - Date.now()) / 864e5) : null);
 
@@ -58,6 +58,10 @@ export function BillingSettings() {
   // Қанша қолданушыға төлейді — өзі таңдайды (кемінде қазір белсенді қолданушылар саны)
   const n = seats === '' ? Math.max(active, isSeat ? Number(t?.max_users ?? 0) : 0, 1) : Math.max(1, Number(seats));
   const tooFew = n < active;
+  const wa = Number(b?.wa_channels ?? 0);
+  const lines = Number(b?.pbx_lines ?? 0);
+  const extras = (wa + lines) * CHANNEL_PRICE;
+  const monthly = seatMonthly(n) + extras;
 
   return (
     <SettingsShell title="Мой тариф">
@@ -70,7 +74,7 @@ export function BillingSettings() {
               <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
                 <div>
                   <div className="text-[28px] font-bold tracking-tight">{cur?.name ?? t.plan}</div>
-                  <div className="text-sm text-amo-muted">{isSeat && t.max_users ? (isCustom(t.max_users) ? `${t.max_users} польз. · индивидуальные условия` : `${t.max_users} польз. × ${money(seatRate(t.max_users))} = ${money(seatMonthly(t.max_users))} в месяц`) : Number(cur?.price) ? `${money(cur.price)} в месяц` : isTrial ? 'Бесплатно' : 'Индивидуальные условия'}</div>
+                  <div className="text-sm text-amo-muted">{isSeat && t.max_users ? (isCustom(t.max_users) ? `${t.max_users} польз. · индивидуальные условия` : `${t.max_users} польз. × ${money(seatRate(t.max_users))}${wa + lines ? ` + ${wa + lines} канал(а) × ${money(CHANNEL_PRICE)}` : ''} = ${money(seatMonthly(t.max_users) + extras)} в месяц`) : Number(cur?.price) ? `${money(cur.price)} в месяц` : isTrial ? 'Бесплатно' : 'Индивидуальные условия'}</div>
                 </div>
                 <div className="flex-1" />
                 {t.status === 'blocked' ? (
@@ -106,7 +110,7 @@ export function BillingSettings() {
             </Card>
           </div>
 
-          <Card title="Оплата за пользователя" description="Все функции uCRM в одном тарифе. Вы сами выбираете, сколько пользователей подключить — чем больше, тем дешевле каждый.">
+          <Card title="Оплата за пользователя" description={`Все функции uCRM в одном тарифе. Вы сами выбираете, сколько пользователей подключить — чем больше, тем дешевле каждый. WhatsApp-номер и линия телефонии — ${money(CHANNEL_PRICE)} в месяц за каждый.`}>
             <div className="grid gap-6 lg:grid-cols-2">
               <div className="grid grid-cols-2 gap-3">
                 {PRICE_TIERS.map((x) => {
@@ -137,11 +141,14 @@ export function BillingSettings() {
                   <>
                     <div className="mt-4 space-y-1 text-sm">
                       <div className="flex justify-between"><span className="text-amo-muted">Цена за пользователя</span><b className="tabular-nums">{money(seatRate(n))} / мес</b></div>
-                      <div className="flex justify-between"><span className="text-amo-muted">В месяц</span><b className="tabular-nums">{n} × {money(seatRate(n))} = {money(seatMonthly(n))}</b></div>
+                      <div className="flex justify-between"><span className="text-amo-muted">Пользователи</span><b className="tabular-nums">{n} × {money(seatRate(n))} = {money(seatMonthly(n))}</b></div>
+                      {wa > 0 && <div className="flex justify-between"><span className="text-amo-muted">WhatsApp-номера</span><b className="tabular-nums">{wa} × {money(CHANNEL_PRICE)} = {money(wa * CHANNEL_PRICE)}</b></div>}
+                      {lines > 0 && <div className="flex justify-between"><span className="text-amo-muted">Телефония (линии)</span><b className="tabular-nums">{lines} × {money(CHANNEL_PRICE)} = {money(lines * CHANNEL_PRICE)}</b></div>}
+                      <div className="flex justify-between border-t border-amo-border pt-1"><span className="text-amo-muted">В месяц</span><b className="tabular-nums">{money(monthly)}</b></div>
                     </div>
                     <div className="mt-3 flex items-end justify-between border-t border-amo-border pt-3">
                       <span className="text-sm text-amo-muted">Итого за {months} мес.</span>
-                      <span className="text-[26px] font-bold tabular-nums tracking-tight">{money(seatMonthly(n) * months)}</span>
+                      <span className="text-[26px] font-bold tabular-nums tracking-tight">{money(monthly * months)}</span>
                     </div>
                   </>
                 )}

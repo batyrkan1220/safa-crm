@@ -18,14 +18,20 @@ export async function GET() {
   const me = await platformAdmin();
   if (!me) return json({ error: 'forbidden' }, 403);
   const db = sbAdmin();
-  const [tenants, plans, payments, usage, totals, requests] = await Promise.all([
+  const [tenants, plans, payments, usage, totals, requests, wa, pbx] = await Promise.all([
     db.from('tenants').select('*').order('created_at', { ascending: false }),
     db.from('plans').select('*').order('sort'),
     db.from('tenant_payments').select('*').order('paid_at', { ascending: false }).limit(500),
     db.rpc('platform_usage'),
     db.rpc('platform_totals'),
     db.from('plan_requests').select('*').order('created_at', { ascending: false }).limit(100),
+    db.from('channels').select('tenant_id').eq('kind', 'green_api').eq('is_active', true),
+    db.from('pbx_settings').select('tenant_id').eq('enabled', true),
   ]);
+  // Ақылы арналар (әрқайсысы айына 5 000 ₸): WhatsApp нөмірлері және телефония желілері
+  const extras: Record<number, { wa: number; lines: number }> = {};
+  for (const r of wa.data ?? []) (extras[r.tenant_id] ??= { wa: 0, lines: 0 }).wa++;
+  for (const r of pbx.data ?? []) (extras[r.tenant_id] ??= { wa: 0, lines: 0 }).lines++;
   let disk: { total: number; free: number } | null = null;
   try {
     const s = await statfs('/');
@@ -38,6 +44,7 @@ export async function GET() {
     usage: usage.data ?? [],
     totals: totals.data ?? null,
     requests: requests.data ?? [],
+    extras,
     disk,
     error: tenants.error?.message ?? usage.error?.message ?? null,
   });

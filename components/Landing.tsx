@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { PRICE_TIERS, isCustom, seatMonthly, seatRate } from '@/lib/pricing';
+import { CHANNEL_PRICE, PRICE_TIERS, isCustom, seatMonthly, seatRate } from '@/lib/pricing';
 import { BrandLogo, BrandMark } from './Brand';
 import { RecentCompaniesCard, useRecentCompanies } from './RecentCompanies';
 import { companyUrl } from '@/lib/lastCompany';
@@ -20,7 +20,7 @@ const FEATURES: [string, string, string][] = [
 ];
 
 const FAQ: [string, string][] = [
-  ['Как считается стоимость?', 'Вы платите только за нужное количество пользователей — без готовых пакетов. Чем больше пользователей, тем дешевле каждый: 1–10 — 3 800 ₸, 11–50 — 3 500 ₸, 51–100 — 3 000 ₸ в месяц, более 100 — по договорённости. Все функции доступны всем.'],
+  ['Как считается стоимость?', 'Вы платите только за нужное количество пользователей — без готовых пакетов. Чем больше пользователей, тем дешевле каждый: 1–10 — 3 800 ₸, 11–50 — 3 500 ₸, 51–100 — 3 000 ₸ в месяц, более 100 — по договорённости. WhatsApp-номер и линия телефонии — 5 000 ₸ в месяц за каждый. Все функции доступны всем.'],
   ['Есть ли бесплатный период?', 'Да, 14 дней бесплатно со всеми функциями. Карта не нужна.'],
   ['Где хранятся данные?', 'На собственных серверах в Казахстане. Каждая компания работает на своём адресе: ваша-компания.ucrm.kz.'],
   ['Можно добавить пользователей позже?', 'Да, в любой момент в разделе «Настройки → Мой тариф». Данные и настройки сохраняются.'],
@@ -29,6 +29,9 @@ const FAQ: [string, string][] = [
 export function Landing({ plans }: { plans: Plan[] }) {
   void plans;
   const [calc, setCalc] = useState(10);
+  const [wa, setWa] = useState(1);
+  const [lines, setLines] = useState(1);
+  const total = seatMonthly(calc) + (wa + lines) * CHANNEL_PRICE;
   const [recent] = useRecentCompanies();
   return (
     <div className="min-h-screen bg-white text-slate-900">
@@ -150,8 +153,20 @@ export function Landing({ plans }: { plans: Plan[] }) {
                 <input type="range" min={1} max={200} value={Math.min(calc, 200)} onChange={(e) => setCalc(Number(e.target.value))} className="flex-1 accent-[#2563eb]" />
                 <input type="number" min={1} max={10000} value={calc} onChange={(e) => setCalc(Math.max(1, Math.min(10000, Number(e.target.value) || 1)))} className="w-24 rounded-xl border border-slate-300 px-3 py-2 text-center font-semibold tabular-nums outline-none focus:border-blue-500" />
               </div>
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                {([['WhatsApp-номера', wa, setWa], ['Линии телефонии', lines, setLines]] as [string, number, (v: number) => void][]).map(([label, v, set]) => (
+                  <div key={label} className="rounded-xl border border-slate-200 p-3">
+                    <div className="text-xs text-slate-500">{label} · {money(CHANNEL_PRICE)}/мес</div>
+                    <div className="mt-1.5 flex items-center justify-between">
+                      <button type="button" onClick={() => set(Math.max(0, v - 1))} className="h-8 w-8 rounded-lg bg-slate-100 text-lg font-semibold hover:bg-slate-200">−</button>
+                      <span className="font-bold tabular-nums">{v}</span>
+                      <button type="button" onClick={() => set(Math.min(50, v + 1))} className="h-8 w-8 rounded-lg bg-slate-100 text-lg font-semibold hover:bg-slate-200">+</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
               <div className="mt-6 space-y-2.5 text-[15px]">
-                {['Все функции uCRM', 'WhatsApp и Instagram без доплат', 'Телефония uCall в браузере', 'Salesbot, аналитика, KPI и API', 'Помощь с переездом'].map((f) => (
+                {['Все функции uCRM', 'Salesbot, аналитика, KPI и API', 'Помощь с переездом'].map((f) => (
                   <div key={f} className="flex gap-2.5"><span className="mt-0.5 text-blue-600">✓</span>{f}</div>
                 ))}
               </div>
@@ -160,10 +175,12 @@ export function Landing({ plans }: { plans: Plan[] }) {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between"><span className="text-slate-500">Пользователей</span><b className="tabular-nums">{calc}</b></div>
                 <div className="flex justify-between"><span className="text-slate-500">Цена за пользователя</span><b className="tabular-nums">{isCustom(calc) ? 'индивидуально' : money(seatRate(calc))}</b></div>
+                {wa > 0 && <div className="flex justify-between"><span className="text-slate-500">WhatsApp-номера</span><b className="tabular-nums">{wa} × {money(CHANNEL_PRICE)}</b></div>}
+                {lines > 0 && <div className="flex justify-between"><span className="text-slate-500">Линии телефонии</span><b className="tabular-nums">{lines} × {money(CHANNEL_PRICE)}</b></div>}
               </div>
               <div className="mt-5 border-t border-slate-200 pt-4">
                 <div className="text-sm text-slate-500">Итого в месяц</div>
-                <div className={isCustom(calc) ? 'text-[28px] font-extrabold leading-[60px] tracking-tight' : 'text-[40px] font-extrabold tracking-tight tabular-nums'}>{isCustom(calc) ? 'По договорённости' : money(seatMonthly(calc))}</div>
+                <div className={isCustom(calc) ? 'text-[28px] font-extrabold leading-[60px] tracking-tight' : 'text-[40px] font-extrabold tracking-tight tabular-nums'}>{isCustom(calc) ? 'По договорённости' : money(total)}</div>
               </div>
               <Link href="/signup" className="mt-5 rounded-xl bg-[#2563eb] py-3 text-center font-semibold text-white transition hover:bg-[#3b82f6]">Начать бесплатно — 14 дней</Link>
             </div>

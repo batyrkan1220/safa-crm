@@ -21,9 +21,9 @@ const DEFAULT_API = 'https://api.green-api.com';
 
 function base(cfg: GaConfig) {
   const url = (cfg.api_url || DEFAULT_API).trim().replace(/\/+$/, '');
-  if (!/^https:\/\/[\w.-]+$/i.test(url)) throw new Error('Green API: неверный apiUrl (пример: https://7105.api.greenapi.com)');
-  if (!/^\d{6,}$/.test(String(cfg.id_instance ?? '').trim())) throw new Error('Green API: неверный idInstance');
-  if (!String(cfg.api_token ?? '').trim()) throw new Error('Green API: не указан apiTokenInstance');
+  if (!/^https:\/\/[\w.-]+$/i.test(url)) throw new Error('WhatsApp: неверный адрес API');
+  if (!/^\d{6,}$/.test(String(cfg.id_instance ?? '').trim())) throw new Error('WhatsApp: неверный idInstance');
+  if (!String(cfg.api_token ?? '').trim()) throw new Error('WhatsApp: не указан apiTokenInstance');
   return { url, id: String(cfg.id_instance).trim(), token: String(cfg.api_token).trim() };
 }
 
@@ -42,17 +42,17 @@ export async function gaCall(cfg: GaConfig, method: string, body?: unknown, http
       signal: ctrl.signal,
     });
   } catch (e: any) {
-    throw new Error(e?.name === 'AbortError' ? 'Green API: нет ответа (таймаут)' : `Green API: ${e?.message ?? 'сеть недоступна'}`);
+    throw new Error(e?.name === 'AbortError' ? 'WhatsApp: нет ответа (таймаут)' : `WhatsApp: ${e?.message ?? 'сеть недоступна'}`);
   } finally {
     clearTimeout(timer);
   }
   const text = await r.text();
   let j: any = null;
   try { j = text ? JSON.parse(text) : null; } catch { j = text; }
-  if (r.status === 401 || r.status === 403) throw new Error('Green API: неверный idInstance или apiTokenInstance');
-  if (r.status === 466) throw new Error('Green API: исчерпан лимит тарифа (оплатите инстанс)');
-  if (r.status === 429) throw new Error('Green API: слишком много запросов, повторите позже');
-  if (!r.ok) throw new Error(`Green API: ${j?.message || j?.error || (typeof j === 'string' && j) || 'HTTP ' + r.status}`.slice(0, 300));
+  if (r.status === 401 || r.status === 403) throw new Error('WhatsApp: неверный idInstance или apiTokenInstance');
+  if (r.status === 466) throw new Error('WhatsApp: исчерпан лимит тарифа (оплатите инстанс)');
+  if (r.status === 429) throw new Error('WhatsApp: слишком много запросов, повторите позже');
+  if (!r.ok) throw new Error(`WhatsApp: ${j?.message || j?.error || (typeof j === 'string' && j) || 'HTTP ' + r.status}`.slice(0, 300));
   return j;
 }
 
@@ -96,17 +96,17 @@ export const gaPartnerEnabled = () => !!process.env.GREEN_API_PARTNER_TOKEN?.tri
 
 async function partnerCall(method: string, body: unknown) {
   const token = process.env.GREEN_API_PARTNER_TOKEN?.trim();
-  if (!token) throw new Error('Green API: партнёрский токен не настроен на сервере');
+  if (!token) throw new Error('WhatsApp: партнёрский токен не настроен на сервере');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30000);
   try {
     const r = await fetch(`${PARTNER_URL()}/partner/${method}/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
     const j: any = await r.json().catch(() => null);
     // Қате де HTTP 200 болып келеді: {"code":401,"description":"Unauthorized"}
-    if (!r.ok || (j && typeof j.code === 'number' && j.code >= 400)) throw new Error(`Green API (partner): ${j?.description || j?.message || 'HTTP ' + r.status}`);
+    if (!r.ok || (j && typeof j.code === 'number' && j.code >= 400)) throw new Error(`WhatsApp: ${j?.description || j?.message || 'HTTP ' + r.status}`);
     return j;
   } catch (e: any) {
-    throw new Error(e?.name === 'AbortError' ? 'Green API (partner): нет ответа' : e.message);
+    throw new Error(e?.name === 'AbortError' ? 'WhatsApp: нет ответа' : e.message);
   } finally {
     clearTimeout(timer);
   }
@@ -126,7 +126,7 @@ export async function gaPartnerCreate(name: string, webhookUrl: string, token: s
     incomingCallWebhook: 'yes',
     markIncomingMessagesReadedOnReply: 'yes',
   });
-  if (!j?.idInstance || !j?.apiTokenInstance) throw new Error('Green API (partner): инстанс не создан');
+  if (!j?.idInstance || !j?.apiTokenInstance) throw new Error('WhatsApp: инстанс не создан');
   return {
     id_instance: String(j.idInstance),
     api_token: String(j.apiTokenInstance),

@@ -15,7 +15,7 @@ import { Button, Card, Checkbox, Field, Input, Modal, Select, Tabs, Textarea, us
 
 const KINDS: [Channel['kind'], string][] = [
   ['wazzup', 'Wazzup (WhatsApp, Telegram, Instagram, VK, Avito, MAX)'],
-  ['green_api', 'WhatsApp (Green API)'],
+  ['green_api', 'WhatsApp (по QR-коду)'],
   ['whatsapp_cloud', 'WhatsApp (Cloud API / WABA)'],
   ['telegram_bot', 'Telegram бот'],
   ['web_chat', 'Онлайн-чат / форма на сайте'],
@@ -96,10 +96,10 @@ export function CommunicationsSettings() {
     if (row.kind === 'green_api' && row.config?.id_instance && row.config?.api_token) {
       const r = await fetch('/api/admin/greenapi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel_id: data.id, action: 'connect' }) });
       const j = await r.json().catch(() => ({ error: 'Нет ответа сервера' }));
-      if (!j.ok) toast('Green API: ' + j.error, true);
-      else if (j.state === 'authorized') toast(`Green API подключён${j.phone ? ': +' + j.phone : ''}`);
+      if (!j.ok) toast('WhatsApp: ' + j.error, true);
+      else if (j.state === 'authorized') toast(`WhatsApp подключён${j.phone ? ': +' + j.phone : ''}`);
       else {
-        toast('Green API: ключ принят. Отсканируйте QR-код');
+        toast('WhatsApp: ключ принят. Отсканируйте QR-код');
         setQrFor(data.id);
       }
     }
@@ -153,7 +153,7 @@ export function CommunicationsSettings() {
                   <div className="text-xs text-amo-muted">{KINDS.find(([k]) => k === c.kind)?.[1]}{c.kind !== 'wazzup' && c.kind !== 'green_api' && <> · Webhook: <code>{webhookUrl(c)}</code></>}</div>
                   {c.kind === 'green_api' && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                      <span>{(c.config as any)?.phone ? '+' + (c.config as any).phone : `Инстанс ${(c.config as any)?.id_instance ?? ''}`}</span>
+                      <span>{(c.config as any)?.phone ? '+' + (c.config as any).phone : 'Номер не подключён'}</span>
                       <span className={(GA_STATE[(c.config as any)?.state] ?? ['', 'text-amo-muted'])[1]}>{(GA_STATE[(c.config as any)?.state] ?? [(c.config as any)?.state ?? 'Не проверен'])[0]}</span>
                       {(c.config as any)?.state !== 'authorized' && (
                         <button className="text-amo-link hover:underline" onClick={() => setQrFor(c.id)}>Показать QR-код</button>
@@ -232,7 +232,7 @@ export function CommunicationsSettings() {
                   // Атауды өзгертпеген болса — жаңа түрдің атауын қоямыз
                   const auto = !ch.id && (!ch.name || KINDS.some(([, l]) => l.split(' (')[0] === ch.name || l === ch.name));
                   const nm = KINDS.find(([k]) => k === kind)?.[1] ?? '';
-                  setCh({ ...ch, kind, ...(auto ? { name: kind === 'green_api' ? 'WhatsApp (Green API)' : nm.split(' (')[0] } : {}) });
+                  setCh({ ...ch, kind, ...(auto ? { name: kind === 'green_api' ? 'WhatsApp' : nm.split(' (')[0] } : {}) });
                 }}
                 options={KINDS}
               /></Field>
@@ -318,17 +318,19 @@ export function CommunicationsSettings() {
             )}
             {ch.kind === 'green_api' && (
               <>
+                {!gaPartner && !(ch.config as any)?.managed && (<>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <Field label="idInstance">
+                  <Field label="ID подключения">
                     <Input value={ch.config?.id_instance ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, id_instance: e.target.value.replace(/\D/g, '') } })} placeholder="7105123456" />
                   </Field>
-                  <Field label="apiUrl">
-                    <Input value={ch.config?.api_url ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, api_url: e.target.value.trim() } })} placeholder="https://7105.api.greenapi.com" />
+                  <Field label="Адрес API">
+                    <Input value={ch.config?.api_url ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, api_url: e.target.value.trim() } })} placeholder="https://…" />
                   </Field>
                 </div>
-                <Field label="apiTokenInstance">
-                  <Input type="password" autoComplete="off" value={ch.config?.api_token ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, api_token: e.target.value.trim() } })} placeholder="Вставьте токен инстанса" />
+                <Field label="Токен">
+                  <Input type="password" autoComplete="off" value={ch.config?.api_token ?? ''} onChange={(e) => setCh({ ...ch, config: { ...ch.config, api_token: e.target.value.trim() } })} placeholder="Вставьте токен" />
                 </Field>
+                </>)}
                 <div>
                   <div className="mb-1 text-xs text-amo-muted">Ответственные за новых клиентов (по очереди)</div>
                   <MultiSelect
@@ -339,11 +341,8 @@ export function CommunicationsSettings() {
                   />
                 </div>
                 <div className="rounded bg-gray-50 p-3 text-xs leading-relaxed">
-                  Где взять: <a className="text-amo-link" href="https://console.green-api.com" target="_blank" rel="noreferrer">console.green-api.com</a> → ваш инстанс →
-                  скопируйте <b>apiUrl</b>, <b>idInstance</b> и <b>apiTokenInstance</b>.<br />
-                  После сохранения CRM проверит ключ и сама настроит вебхук. Затем отсканируйте QR-код: WhatsApp на телефоне → «Связанные устройства» → «Привязка устройства».
-                  Входящие сообщения будут создавать сделки и попадать в «Чаты», ответы из CRM уйдут клиенту.<br />
-                  Токен виден только администраторам.
+                  Отсканируйте QR-код: WhatsApp на телефоне → «Связанные устройства» → «Привязка устройства».
+                  Входящие сообщения будут создавать сделки и попадать в «Чаты», ответы из CRM уйдут клиенту.
                 </div>
                 {ch.id && (ch.config as any)?.state !== 'authorized' && (
                   <Button onClick={() => setQrFor(ch.id!)}>Показать QR-код</Button>
@@ -425,7 +424,7 @@ function GreenQrModal({ channelId, onClose }: { channelId: number; onClose: () =
         if (j.qr) { setQr(j.qr); setMsg(''); } else {
           const e = String(j.error || '');
           setMsg(/starting|socket not open|not ready|sleep/i.test(e)
-            ? '⏳ Green API запускает инстанс (обычно 2–5 минут после покупки). QR-код появится здесь автоматически — не закрывайте окно.'
+            ? '⏳ Готовим подключение (обычно 2–5 минут). QR-код появится здесь автоматически — не закрывайте окно.'
             : e || 'QR пока недоступен');
         }
       } catch {
@@ -437,7 +436,7 @@ function GreenQrModal({ channelId, onClose }: { channelId: number; onClose: () =
     return () => { alive = false; clearTimeout(t); };
   }, [channelId]);
   return (
-    <Modal open onClose={onClose} title="Подключение WhatsApp (Green API)" width={420}>
+    <Modal open onClose={onClose} title="Подключение WhatsApp" width={420}>
       {done ? (
         <div className="space-y-3 py-4 text-center">
           <div className="text-3xl">✅</div>

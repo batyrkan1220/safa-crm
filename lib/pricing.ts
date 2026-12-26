@@ -25,3 +25,11 @@ export function seatMonthly(users: number): number {
 
 /** Қолданушыға төленетін тариф коды */
 export const SEAT_PLAN = 'standard';
+
+/** Қосымша арналар — айына, әрқайсысы үшін: WhatsApp нөмірі және телефония желісі (нөмір) */
+export const CHANNEL_PRICE = 5000;
+
+/** Компанияның толық айлық төлемі: қолданушылар + WhatsApp нөмірлері + телефония желілері */
+export function companyMonthly(users: number, wa = 0, lines = 0): number {
+  return seatMonthly(users) + (Math.max(0, wa) + Math.max(0, lines)) * CHANNEL_PRICE;
+}

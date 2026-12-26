@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { Button, Card, Field, Input, Modal, Select, Tabs, Textarea, TopBar, useToast } from '../ui';
 import { ago, d, fileSize, money } from '@/lib/format';
-import { SEAT_PLAN, seatMonthly, seatRate } from '@/lib/pricing';
+import { CHANNEL_PRICE, SEAT_PLAN, seatMonthly, seatRate } from '@/lib/pricing';
 
 type Tenant = {
   id: number; slug: string; name: string; plan: string; status: string; created_at: string;
@@ -17,7 +17,7 @@ type Usage = {
   conversations: number; calls: number; db_bytes: number; files_bytes: number; files_count: number; last_activity: string | null; owner_email: string | null;
 };
 type Req = { id: number; tenant_id: number; plan: string; months: number; users?: number | null; status: string; created_at: string };
-type Data = { tenants: Tenant[]; plans: Plan[]; payments: Payment[]; usage: Usage[]; totals: any; disk: { total: number; free: number } | null; requests?: Req[]; error: string | null };
+type Data = { tenants: Tenant[]; plans: Plan[]; payments: Payment[]; usage: Usage[]; totals: any; disk: { total: number; free: number } | null; requests?: Req[]; extras?: Record<number, { wa: number; lines: number }>; error: string | null };
 
 const ROOT = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
 const tenantUrl = (slug: string) => (ROOT ? `https://${slug}.${ROOT}` : null);
@@ -126,7 +126,8 @@ export function PlatformView() {
     const mrr = data.tenants.reduce((s, t) => {
       const x = stateOf(t);
       if (x.key !== 'active' || ['trial', 'unlimited'].includes(t.plan)) return s;
-      return s + (t.plan === SEAT_PLAN ? seatMonthly(t.max_users ?? usage.get(t.id)?.users_active ?? 1) : Number(plans.get(t.plan)?.price ?? 0));
+      const ex = data.extras?.[t.id];
+      return s + (t.plan === SEAT_PLAN ? seatMonthly(t.max_users ?? usage.get(t.id)?.users_active ?? 1) : Number(plans.get(t.plan)?.price ?? 0)) + ((ex?.wa ?? 0) + (ex?.lines ?? 0)) * CHANNEL_PRICE;
     }, 0);
     const months = last12();
     const signups = months.map((m) => [m, data.tenants.filter((t) => t.created_at.startsWith(m)).length] as [string, number]);
@@ -194,7 +195,7 @@ export function PlatformView() {
                         <div key={r.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                           <div className="min-w-0 flex-1">
                             <b>{t?.name ?? `#${r.tenant_id}`}</b> <span className="text-amo-muted">· {usage.get(r.tenant_id)?.owner_email ?? ''}{t?.phone ? ` · ${t.phone}` : ''}</span>
-                            <div className="text-[13px] text-amo-muted">{r.users ? `${r.users} польз. × ${money(seatRate(r.users))}${r.users > 100 ? ' (больше 100 — по договорённости)' : ''}` : p?.name ?? r.plan} × {r.months} мес. = <b className="text-amo-text">{money((r.users ? seatMonthly(r.users) : Number(p?.price ?? 0)) * r.months)}</b> · {ago(r.created_at)}</div>
+                            <div className="text-[13px] text-amo-muted">{r.users ? `${r.users} польз. × ${money(seatRate(r.users))}${r.users > 100 ? ' (больше 100 — по договорённости)' : ''}` : p?.name ?? r.plan} × {r.months} мес. = <b className="text-amo-text">{money(((r.users ? seatMonthly(r.users) : Number(p?.price ?? 0)) + ((data.extras?.[r.tenant_id]?.wa ?? 0) + (data.extras?.[r.tenant_id]?.lines ?? 0)) * CHANNEL_PRICE) * r.months)}</b>{(data.extras?.[r.tenant_id]?.wa || data.extras?.[r.tenant_id]?.lines) ? <span> (вкл. WhatsApp {data.extras?.[r.tenant_id]?.wa ?? 0} и линии {data.extras?.[r.tenant_id]?.lines ?? 0} × {money(CHANNEL_PRICE)})</span> : null} · {ago(r.created_at)}</div>
                           </div>
                           <Button variant="primary" onClick={() => { if (t) { setPayPreset({ plan: r.plan, months: r.months, users: r.users ?? undefined }); setPayFor(t); } }}>💳 Записать оплату</Button>
                           <Button variant="ghost" onClick={() => api({ action: 'request_status', id: r.id, status: 'rejected' }, 'Заявка закрыта')}>Закрыть</Button>
@@ -363,7 +364,7 @@ export function PlatformView() {
           onPay={() => { setPayFor(edit); setEdit(null); }}
         />
       )}
-      {payFor && data && <PaymentModal tenants={data.tenants} plans={data.plans} initial={payFor} preset={payPreset} onClose={() => { setPayFor(null); setPayPreset(null); }} onSave={async (b) => { if (await api({ action: 'payment', ...b }, 'Оплата записана, срок продлён')) { setPayFor(null); setPayPreset(null); } }} />}
+      {payFor && data && <PaymentModal tenants={data.tenants} plans={data.plans} extras={data.extras ?? {}} initial={payFor} preset={payPreset} onClose={() => { setPayFor(null); setPayPreset(null); }} onSave={async (b) => { if (await api({ action: 'payment', ...b }, 'Оплата записана, срок продлён')) { setPayFor(null); setPayPreset(null); } }} />}
       {planEdit && (
         <PlanModal p={planEdit} onClose={() => setPlanEdit(null)}
           onSave={async (b) => { if (await api({ action: 'plan', ...b })) setPlanEdit(null); }}
@@ -426,13 +427,15 @@ function TenantModal({ t, plans, usage, payments, onClose, onSave, onPay }: {
   );
 }
 
-function PaymentModal({ tenants, plans, initial, preset, onClose, onSave }: { tenants: Tenant[]; plans: Plan[]; initial: Tenant; preset?: { plan: string; months: number; users?: number } | null; onClose: () => void; onSave: (b: Record<string, unknown>) => void }) {
+function PaymentModal({ tenants, plans, extras, initial, preset, onClose, onSave }: { tenants: Tenant[]; plans: Plan[]; extras: Record<number, { wa: number; lines: number }>; initial: Tenant; preset?: { plan: string; months: number; users?: number } | null; onClose: () => void; onSave: (b: Record<string, unknown>) => void }) {
   const [tid, setTid] = useState(initial.id);
   const t = tenants.find((x) => x.id === tid) ?? initial;
   const [plan, setPlan] = useState(preset?.plan ?? (t.plan === 'trial' ? plans.find((p) => Number(p.price) > 0)?.code ?? '' : t.plan));
   const [months, setMonths] = useState(preset?.months ?? 1);
   const [users, setUsers] = useState<number>(preset?.users ?? t.max_users ?? 10);
-  const price = plan === SEAT_PLAN ? seatMonthly(users) : Number(plans.find((p) => p.code === plan)?.price ?? 0);
+  const ex = extras[tid] ?? { wa: 0, lines: 0 };
+  const chans = ex.wa + ex.lines;
+  const price = (plan === SEAT_PLAN ? seatMonthly(users) : Number(plans.find((p) => p.code === plan)?.price ?? 0)) + chans * CHANNEL_PRICE;
   const [amount, setAmount] = useState<string>('');
   const [note, setNote] = useState('');
   const total = amount === '' ? price * months : Number(amount);
@@ -444,7 +447,7 @@ function PaymentModal({ tenants, plans, initial, preset, onClose, onSave }: { te
           <Field label="Тариф"><Select value={plan} onChange={(e) => setPlan(e.target.value)} options={plans.map((p) => [p.code, p.name])} /></Field>
           <Field label="Месяцев"><Select value={months} onChange={(e) => setMonths(Number(e.target.value))} options={[1, 3, 6, 12].map((m) => [m, `${m} мес.`])} /></Field>
         </div>
-        {plan === SEAT_PLAN && <Field label={`Пользователей (${money(seatRate(users))} за польз. → ${money(price)} / мес)`}><Input type="number" min={1} value={users} onChange={(e) => setUsers(Math.max(1, Number(e.target.value) || 1))} /></Field>}
+        {plan === SEAT_PLAN && <Field label={`Пользователей (${money(seatRate(users))} за польз.${chans ? ` + WhatsApp ${ex.wa} и линии ${ex.lines} × ${money(CHANNEL_PRICE)}` : ''} → ${money(price)} / мес)`}><Input type="number" min={1} value={users} onChange={(e) => setUsers(Math.max(1, Number(e.target.value) || 1))} /></Field>}
         <Field label={`Сумма, ₸ (по тарифу: ${money(price * months)})`}><Input type="number" min={0} placeholder={String(price * months)} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="Комментарий"><Input placeholder="Kaspi, счёт №…" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="rounded-lg bg-amo-blue/[0.07] px-3 py-2 text-sm">

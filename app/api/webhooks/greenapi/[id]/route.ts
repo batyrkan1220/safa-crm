@@ -42,7 +42,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     switch (b.typeWebhook) {
       case 'stateInstanceChanged': {
         await admin.from('channels').update({ config: { ...ch.config, state: b.stateInstance, state_at: new Date().toISOString() } }).eq('id', ch.id);
-        if (b.stateInstance && b.stateInstance !== 'authorized') await logServerError('greenapi', `Green API «${ch.name}»: состояние ${b.stateInstance}`, { tenant_id: ch.tenant_id, channel_id: ch.id });
+        if (b.stateInstance && b.stateInstance !== 'authorized') await logServerError('greenapi', `WhatsApp «${ch.name}»: состояние ${b.stateInstance}`, { tenant_id: ch.tenant_id, channel_id: ch.id });
         return new Response('ok');
       }
       case 'outgoingMessageStatus': {
