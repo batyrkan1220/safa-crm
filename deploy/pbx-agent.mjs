@@ -170,10 +170,11 @@ exten => _+7XXXXXXXXXX,1,NoOp(OUT tenant ${t} \${EXTEN} by \${CALLERID(num)})
  same => n,Set(__CALL_EXT=\${CALLERID(num)})
  same => n,Set(__CALL_LEAD=\${PJSIP_HEADER(read,X-CRM-Lead)})
  same => n,Set(CHANNEL(hangup_handler_push)=crm-hangup,s,1)
-${tele2 ? ` same => n,Set(CHANNEL(hangup_handler_push)=rereg-${t},s,1)\n` : ''}${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
+${rec}${num ? ` same => n,Set(CALLERID(num)=${e164(num)})\n` : ''}
  same => n,Set(TRY=0)
  ; Altel (Tele2) әр қоңыраудан кейін тіркелуді түсіреді → «403 Invalid User».
- ; Қоңырау біткенде тіркелу бірден жаңартылады (rereg); егер бәрібір 403 болса — тіркелуді жаңартып, 4 с күтіп, қайталаймыз
+ ; 403 болса — қайталаймыз. Тіркелуді жаңарту (unregister+register) басқа менеджерлердің сөйлесіп жатқан
+ ; қоңырауларын үзеді, сондықтан оны тек транкте басқа қоңырау жоқ кезде ғана жасаймыз.
  same => n(dial),Set(TRY=$[\${TRY}+1])
  same => n,Dial(PJSIP/\${EXTEN}@trunk-${t},90,T)
  ; Оператордың нақты жауабы (мыс. «SIP 403 Forbidden», «SIP 480 Temporarily Unavailable»)
@@ -186,14 +187,11 @@ ${tele2 ? ` same => n,Set(CHANNEL(hangup_handler_push)=rereg-${t},s,1)\n` : ''}$
  same => n,Hangup(\${HANGUPCAUSE})
  same => n(busy),Hangup(17)
  same => n(noans),Hangup(18)
-${tele2 ? ` same => n(retry),System(asterisk -rx "pjsip send register trunk-${t}-reg")\n same => n,Wait(4)` : ' same => n(retry),Wait(1)'}
+${tele2 ? ` same => n(retry),GotoIf($["\${CHANNELS(^PJSIP/trunk-${t}-)}" != ""]?rwait)
+ same => n,System(asterisk -rx "pjsip send register trunk-${t}-reg")
+ same => n(rwait),Wait(4)` : ' same => n(retry),Wait(1)'}
  same => n,Goto(dial)
-${tele2 ? `
-[rereg-${t}]
-; Қоңырау біткен соң Altel-ге қайта тіркелу (келесі қоңырау 403 болмауы үшін)
-exten => s,1,System(sh -c 'sleep 1; asterisk -rx "pjsip send register trunk-${t}-reg"' >/dev/null 2>&1 &)
- same => n,Return()
-` : ''}`);
+`);
     for (const e of mine) {
       const x = clean(e.ext);
       const pass = clean(e.secret);
@@ -394,12 +392,14 @@ remove_existing=yes
 }
 
 let lastHash = '';
+let lastFiles = null;
 let lastStatus = {};
 async function tick() {
-  const settings = await rest('pbx_settings?enabled=eq.true&provider=eq.own&select=tenant_id,sip_server,sip_number,sip_login,sip_password,inbound_mode,inbound_users,inbound_timeout,record_calls');
+  // Тұрақты рет: әйтпесе конфиг әр тикте «өзгереді» → pjsip/тіркелу 30 с сайын қайта жүктеліп, Altel сөйлесіп жатқан қоңырауларды үзеді
+  const settings = await rest('pbx_settings?enabled=eq.true&provider=eq.own&select=tenant_id,sip_server,sip_number,sip_login,sip_password,inbound_mode,inbound_users,inbound_timeout,record_calls&order=tenant_id');
   const tenants = settings.map((s) => s.tenant_id);
   const exts = tenants.length
-    ? await rest(`pbx_extensions?enabled=eq.true&tenant_id=in.(${tenants.join(',')})&select=tenant_id,user_id,ext,secret&order=ext`)
+    ? await rest(`pbx_extensions?enabled=eq.true&tenant_id=in.(${tenants.join(',')})&select=tenant_id,user_id,ext,secret&order=tenant_id,ext`)
     : [];
   const uids = [...new Set(exts.map((e) => e.user_id))];
   const roles = uids.length ? Object.fromEntries((await rest(`profiles?id=in.(${uids.join(',')})&select=id,role`)).map((p) => [p.id, p.role])) : {};
@@ -408,10 +408,10 @@ async function tick() {
   // Сипуни (SIP арқылы браузерге)
   const sipTenants = (await rest('pbx_settings?enabled=eq.true&provider=eq.sipuni&select=tenant_id')).map((x) => x.tenant_id);
   const lines = sipTenants.length
-    ? await rest(`binotel_employees?provider=eq.sipuni&tenant_id=in.(${sipTenants.join(',')})&user_id=not.is.null&sip_password=not.is.null&select=tenant_id,user_id,internal_number,sip_server,sip_login,sip_password`)
+    ? await rest(`binotel_employees?provider=eq.sipuni&tenant_id=in.(${sipTenants.join(',')})&user_id=not.is.null&sip_password=not.is.null&select=tenant_id,user_id,internal_number,sip_server,sip_login,sip_password&order=tenant_id,user_id`)
     : [];
   const users = [...new Set(lines.map((l) => l.user_id))];
-  const sipExts = users.length ? await rest(`pbx_extensions?enabled=eq.true&user_id=in.(${users.join(',')})&select=tenant_id,user_id,ext,secret`) : [];
+  const sipExts = users.length ? await rest(`pbx_extensions?enabled=eq.true&user_id=in.(${users.join(',')})&select=tenant_id,user_id,ext,secret&order=ext`) : [];
   const sp = renderSipuni(lines, sipExts);
   files['pjsip_trunks.conf'] += sp.trunks.join('');
   files['pjsip_ext.conf'] += sp.ext.join('');
@@ -420,16 +420,32 @@ async function tick() {
   await allowSipServers(lines.map((l) => clean(l.sip_server) || 'ats01.kz.sipuni.com'));
   const hash = createHash('sha256').update(JSON.stringify(files)).digest('hex');
   if (hash !== lastHash) {
+    // Тек өзгерген бөлікті қайта жүктейміз: тіркелу модулін қайта жүктеу Altel-де қоңырауларды үзеді
+    const fh = (n) => createHash('sha256').update(files[n] ?? '').digest('hex');
+    // Агент қайта іске қосылғанда: дискідегі файлдармен салыстырамыз (бірдей болса — қайта жүктемейміз)
+    const HDR = '; SAFA PBX agent — қолмен өзгертпеңіз\n';
+    const prev = lastFiles ?? Object.fromEntries(Object.keys(files).map((n) => {
+      try { return [n, createHash('sha256').update(readFileSync(`${DIR}/${n}`, 'utf8').replace(HDR, '')).digest('hex')]; } catch { return [n, '']; }
+    }));
+    const next = Object.fromEntries(Object.keys(files).map((n) => [n, fh(n)]));
+    // Транк (тіркелу) өзгерісін сөйлесу кезінде қолданбаймыз — қоңыраулар үзіледі. Бос кезде (немесе 10 мин кейін) қолданамыз.
+    if (prev['pjsip_trunks.conf'] !== next['pjsip_trunks.conf'] && /PJSIP\/trunk-/.test(ast('core show channels concise')) && Date.now() - (tick.waitSince ??= Date.now()) < 600000) {
+      log('trunk config changed — waiting for active calls to finish');
+      return;
+    }
+    tick.waitSince = undefined;
+    lastFiles = next;
+    const ch = (n) => prev[n] !== lastFiles[n];
     for (const [name, body] of Object.entries(files)) {
       const p = `${DIR}/${name}`;
       writeFileSync(p, `; SAFA PBX agent — қолмен өзгертпеңіз\n${body}`);
       chmodSync(p, 0o640);
       try { chownSync(p, 0, Number(execFileSync('id', ['-g', 'asterisk'], { encoding: 'utf8' }).trim())); } catch { /* */ }
     }
-    ast('module reload res_pjsip.so');
-    // Тіркелу (server_uri/client_uri) өзгерсе — res_pjsip reload оны қолданбайды, тіркелу модулін де қайта жүктейміз
-    ast('module reload res_pjsip_outbound_registration.so');
-    ast('dialplan reload');
+    if (ch('pjsip_trunks.conf') || ch('pjsip_ext.conf')) ast('module reload res_pjsip.so');
+    // Тіркелу (server_uri/client_uri) өзгерсе ғана — res_pjsip reload оны қолданбайды
+    if (ch('pjsip_trunks.conf')) ast('module reload res_pjsip_outbound_registration.so');
+    if (ch('extensions_safa.conf') || ch('safa-ext-map')) ast('dialplan reload');
     lastHash = hash;
     log(`config applied: ${settings.length} trunk(s), ${exts.length} extension(s), sipuni lines: ${sp.trunks.length}`);
   }
