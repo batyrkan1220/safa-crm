@@ -148,6 +148,12 @@ send_pai=${dom === 'pbx.tele2.kz' ? 'no' : 'yes'}
 `);
     // Бір ғана Altel клиенті болса — IP бойынша да танимыз (line параметрі жоғалса да кіріс жетеді)
     if (altelTenants.length === 1 && altelTenants[0].tenant_id === t) trunks.push(`\n[trunk-${t}]\ntype=identify\nendpoint=trunk-${t}\nmatch=${ALTEL_IPS}\n`);
+    // Бірнеше Altel клиенті: IP бірдей → кіріс INVITE-ті «To» тақырыбындағы нөмір/логин бойынша ажыратамыз
+    // (әйтпесе «No matching endpoint» — клиенттің кері қоңырауы қабылданбайды)
+    else if (tele2) {
+      const ids = [...new Set([login, num, num.replace(/^\+/, ''), e164(num || login).replace(/^\+/, '')].map((v) => String(v).replace(/[^\w]/g, '')).filter((v) => v.length >= 5))];
+      if (ids.length) trunks.push(`\n[trunk-${t}]\ntype=identify\nendpoint=trunk-${t}\nmatch=${ALTEL_IPS}\nmatch_header=To: /(${ids.join('|')})@/\n`);
+    }
 
     const mine = exts.filter((e) => e.tenant_id === t);
     const targetsExt = s.inbound_mode === 'list' && s.inbound_users?.length ? mine.filter((e) => s.inbound_users.includes(e.user_id)) : mine;
