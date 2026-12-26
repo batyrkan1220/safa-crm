@@ -29,8 +29,11 @@ const STATUS: Record<string, [string, string]> = {
   answered: ['Состоялся', 'text-emerald-600'],
   missed: ['Пропущен', 'text-red-500'],
   busy: ['Занято', 'text-amber-600'],
-  failed: ['Не дозвонился', 'text-red-500'],
+  failed: ['Ошибка связи', 'text-red-500'],
 };
+/** Шығыс қоңырауда «пропущен» емес — клиент жауап бермеді */
+const statusOf = (status: string, dir?: string): [string, string] =>
+  status === 'missed' && dir === 'out' ? ['Не ответил', 'text-amber-600'] : STATUS[status] ?? [status, 'text-amo-muted'];
 const SPEEDS = [1, 1.25, 1.5, 2];
 
 /**
@@ -208,7 +211,7 @@ export function RecordsView() {
               <button key={k} onClick={() => setDir(k)} className={clsx('rounded-md py-1.5 text-[12.5px] font-medium transition', dir === k ? 'bg-white shadow-sm' : 'text-amo-muted hover:text-amo-text')}>{l}</button>
             ))}
           </div>
-          <Select value={status} onChange={(e) => setStatus(e.target.value)} options={[['', 'Любой результат'], ['answered', 'Состоявшиеся'], ['missed', 'Пропущенные / не дозвонились']]} />
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} options={[['', 'Любой результат'], ['answered', 'Состоявшиеся'], ['missed', 'Пропущенные / не ответили'], ['failed', 'Ошибка связи']]} />
           <Select value={minDur} onChange={(e) => setMinDur(e.target.value)} options={[['', 'Любая длительность'], ['30', 'Дольше 30 сек'], ['60', 'Дольше 1 мин'], ['180', 'Дольше 3 мин'], ['300', 'Дольше 5 мин'], ['600', 'Дольше 10 мин']]} />
           <Select value={review} onChange={(e) => setReview(e.target.value)} options={[['', 'Все записи'], ['no', 'Не прослушанные (без оценки)'], ['yes', 'С оценкой'], ['low', 'Плохие (оценка 1–2)']]} />
           <label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -249,7 +252,7 @@ export function RecordsView() {
               <tbody>
                 {rows.map((r) => {
                   const on = playing === r.id;
-                  const st = STATUS[r.status] ?? [r.status, 'text-amo-muted'];
+                  const st = statusOf(r.status, r.direction);
                   const stage = r.leads ? refs.stage(r.leads.stage_id) : null;
                   return (
                     <tr key={r.id} onClick={() => setSel(r)} className={clsx('cursor-pointer', sel?.id === r.id && '[&>td]:!bg-amo-blue/[0.07]')}>
@@ -378,7 +381,7 @@ function ReviewPanel({ call, onClose, onPlay, playing, onReviewed, toast }: {
           <dt className="text-amo-muted">Контакт</dt><dd>{call.contacts ? <Link href={`/contacts/${call.contacts.id}`} className="text-amo-link hover:underline">{call.contacts.name}</Link> : '—'}</dd>
           <dt className="text-amo-muted">Сделка</dt>
           <dd className="min-w-0">{call.leads ? <><Link href={`/leads/${call.leads.id}`} className="block truncate text-amo-link hover:underline">{call.leads.name}</Link>{stage && <StagePill name={stage.name} color={stage.color} />}</> : '—'}</dd>
-          <dt className="text-amo-muted">Результат</dt><dd>{STATUS[call.status]?.[0] ?? call.status}</dd>
+          <dt className="text-amo-muted">Результат</dt><dd>{statusOf(call.status, call.direction)[0]}</dd>
         </dl>
 
         <div>

@@ -108,7 +108,7 @@ if [ -n "$REC" ] && [ -s "/var/spool/asterisk/monitor/$REC.wav" ] && [ "${SEC:-0
 else
   [ -n "$REC" ] && rm -f "/var/spool/asterisk/monitor/$REC.wav"
 fi
-case "$DSTAT" in ANSWER) ST=answered;; BUSY) ST=busy;; NOANSWER|CANCEL) ST=missed;; *) ST=$([ "${SEC:-0}" -gt 0 ] && echo answered || echo missed);; esac
+case "$DSTAT" in ANSWER) ST=answered;; BUSY) ST=busy;; NOANSWER|CANCEL) ST=missed;; CONGESTION|CHANUNAVAIL) ST=failed;; *) ST=$([ "${SEC:-0}" -gt 0 ] && echo answered || echo missed);; esac
 USER_ID="$(awk -v e="$EXT" '$1==e{print $3; exit}' /etc/asterisk/safa-ext-map 2>/dev/null)"
 BODY="$(jq -n --arg t "$TENANT" --arg d "$DIR" --arg p "$PEER" --arg s "$SEC" --arg st "$ST" --arg u "$URL" --arg usr "$USER_ID" --arg id "pbx-$UID_" --arg lead "$LEAD" \
   '{tenant_id:($t|tonumber), direction:$d, phone:$p, duration:($s|tonumber? // 0), status:$st, recording_url:(if $u=="" then null else $u end), user_id:(if $usr=="" then null else $usr end), external_id:$id, lead_id:(if $lead=="" then null else ($lead|tonumber) end)}')"
