@@ -1,11 +1,15 @@
 /** uCRM бағасы: бір қолданушыға (аккаунтқа) айына, қолданушы санына қарай.
- *  10-ға дейін — 3 800 ₸, 50-ге дейін — 3 500 ₸, 100-ге дейін және одан көп — 3 000 ₸. */
-export const PRICE_TIERS: { upTo: number | null; rate: number; label: string }[] = [
-  { upTo: 10, rate: 3800, label: 'до 10 пользователей' },
+ *  1–10 — 3 800 ₸, 11–50 — 3 500 ₸, 51–100 — 3 000 ₸, 100-ден көп — жеке келісім бойынша. */
+export const PRICE_TIERS: { upTo: number | null; rate: number; label: string; custom?: boolean }[] = [
+  { upTo: 10, rate: 3800, label: '1–10 пользователей' },
   { upTo: 50, rate: 3500, label: '11–50 пользователей' },
   { upTo: 100, rate: 3000, label: '51–100 пользователей' },
-  { upTo: null, rate: 3000, label: 'более 100 пользователей' },
+  // 100-ден көп — жеке келісім (есептеу үшін базалық баға 3 000 ₸, нақты сома төлем жазғанда қойылады)
+  { upTo: null, rate: 3000, label: 'более 100 пользователей', custom: true },
 ];
+
+/** 100-ден көп — баға жеке келісіледі */
+export const isCustom = (users: number) => users > 100;
 
 /** Бір қолданушының айлық бағасы (жалпы санға қарай) */
 export function seatRate(users: number): number {

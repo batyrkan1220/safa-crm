@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { PRICE_TIERS, seatMonthly, seatRate } from '@/lib/pricing';
+import { PRICE_TIERS, isCustom, seatMonthly, seatRate } from '@/lib/pricing';
 import { BrandLogo, BrandMark } from './Brand';
 import { RecentCompaniesCard, useRecentCompanies } from './RecentCompanies';
 import { companyUrl } from '@/lib/lastCompany';
@@ -20,7 +20,7 @@ const FEATURES: [string, string, string][] = [
 ];
 
 const FAQ: [string, string][] = [
-  ['Как считается стоимость?', 'Вы платите только за нужное количество пользователей — без готовых пакетов. Чем больше пользователей, тем дешевле каждый: до 10 — 3 800 ₸, до 50 — 3 500 ₸, от 51 — 3 000 ₸ в месяц. Все функции доступны всем.'],
+  ['Как считается стоимость?', 'Вы платите только за нужное количество пользователей — без готовых пакетов. Чем больше пользователей, тем дешевле каждый: 1–10 — 3 800 ₸, 11–50 — 3 500 ₸, 51–100 — 3 000 ₸ в месяц, более 100 — по договорённости. Все функции доступны всем.'],
   ['Есть ли бесплатный период?', 'Да, 14 дней бесплатно со всеми функциями. Карта не нужна.'],
   ['Где хранятся данные?', 'На собственных серверах в Казахстане. Каждая компания работает на своём адресе: ваша-компания.ucrm.kz.'],
   ['Можно добавить пользователей позже?', 'Да, в любой момент в разделе «Настройки → Мой тариф». Данные и настройки сохраняются.'],
@@ -132,12 +132,12 @@ export function Landing({ plans }: { plans: Plan[] }) {
               const on = x === PRICE_TIERS.find((y) => y.upTo === null || calc <= y.upTo);
               return (
                 <div key={x.label} className={'relative rounded-3xl border bg-white p-6 transition ' + (on ? 'border-blue-500 shadow-xl shadow-blue-900/10 ring-1 ring-blue-500' : 'border-slate-200')}>
-                  {i === PRICE_TIERS.length - 1 && <span className="absolute -top-3 left-6 rounded-full bg-[#2563eb] px-3 py-1 text-xs font-bold tracking-wide text-white">ВЫГОДНЕЕ</span>}
+                  {i === PRICE_TIERS.length - 2 && <span className="absolute -top-3 left-6 rounded-full bg-[#2563eb] px-3 py-1 text-xs font-bold tracking-wide text-white">ВЫГОДНЕЕ</span>}
                   <div className="text-sm font-medium text-slate-500">{x.label}</div>
                   <div className="mt-3 flex items-baseline gap-1">
-                    <span className="text-[34px] font-extrabold tracking-tight">{money(x.rate)}</span>
+                    <span className={x.custom ? 'text-[24px] font-extrabold leading-[51px] tracking-tight' : 'text-[34px] font-extrabold tracking-tight'}>{x.custom ? 'Индивидуально' : money(x.rate)}</span>
                   </div>
-                  <div className="text-sm text-slate-500">за пользователя в месяц</div>
+                  <div className="text-sm text-slate-500">{x.custom ? 'по договорённости' : 'за пользователя в месяц'}</div>
                 </div>
               );
             })}
@@ -159,11 +159,11 @@ export function Landing({ plans }: { plans: Plan[] }) {
             <div className="flex flex-col justify-between rounded-2xl bg-slate-50 p-6">
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between"><span className="text-slate-500">Пользователей</span><b className="tabular-nums">{calc}</b></div>
-                <div className="flex justify-between"><span className="text-slate-500">Цена за пользователя</span><b className="tabular-nums">{money(seatRate(calc))}</b></div>
+                <div className="flex justify-between"><span className="text-slate-500">Цена за пользователя</span><b className="tabular-nums">{isCustom(calc) ? 'индивидуально' : money(seatRate(calc))}</b></div>
               </div>
               <div className="mt-5 border-t border-slate-200 pt-4">
                 <div className="text-sm text-slate-500">Итого в месяц</div>
-                <div className="text-[40px] font-extrabold tracking-tight tabular-nums">{money(seatMonthly(calc))}</div>
+                <div className={isCustom(calc) ? 'text-[28px] font-extrabold leading-[60px] tracking-tight' : 'text-[40px] font-extrabold tracking-tight tabular-nums'}>{isCustom(calc) ? 'По договорённости' : money(seatMonthly(calc))}</div>
               </div>
               <Link href="/signup" className="mt-5 rounded-xl bg-[#2563eb] py-3 text-center font-semibold text-white transition hover:bg-[#3b82f6]">Начать бесплатно — 14 дней</Link>
             </div>

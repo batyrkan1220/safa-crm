@@ -194,7 +194,7 @@ export function PlatformView() {
                         <div key={r.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                           <div className="min-w-0 flex-1">
                             <b>{t?.name ?? `#${r.tenant_id}`}</b> <span className="text-amo-muted">· {usage.get(r.tenant_id)?.owner_email ?? ''}{t?.phone ? ` · ${t.phone}` : ''}</span>
-                            <div className="text-[13px] text-amo-muted">{r.users ? `${r.users} польз. × ${money(seatRate(r.users))}` : p?.name ?? r.plan} × {r.months} мес. = <b className="text-amo-text">{money((r.users ? seatMonthly(r.users) : Number(p?.price ?? 0)) * r.months)}</b> · {ago(r.created_at)}</div>
+                            <div className="text-[13px] text-amo-muted">{r.users ? `${r.users} польз. × ${money(seatRate(r.users))}${r.users > 100 ? ' (больше 100 — по договорённости)' : ''}` : p?.name ?? r.plan} × {r.months} мес. = <b className="text-amo-text">{money((r.users ? seatMonthly(r.users) : Number(p?.price ?? 0)) * r.months)}</b> · {ago(r.created_at)}</div>
                           </div>
                           <Button variant="primary" onClick={() => { if (t) { setPayPreset({ plan: r.plan, months: r.months, users: r.users ?? undefined }); setPayFor(t); } }}>💳 Записать оплату</Button>
                           <Button variant="ghost" onClick={() => api({ action: 'request_status', id: r.id, status: 'rejected' }, 'Заявка закрыта')}>Закрыть</Button>

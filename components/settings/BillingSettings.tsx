@@ -6,7 +6,7 @@ import { sb } from '@/lib/supabase/client';
 import { SettingsShell } from './SettingsShell';
 import { Button, Card, Input, Select, useToast } from '../ui';
 import { d, fileSize, money } from '@/lib/format';
-import { PRICE_TIERS, SEAT_PLAN, seatMonthly, seatRate } from '@/lib/pricing';
+import { PRICE_TIERS, SEAT_PLAN, isCustom, seatMonthly, seatRate } from '@/lib/pricing';
 
 const days = (v: string | null) => (v ? Math.ceil((new Date(v).getTime() - Date.now()) / 864e5) : null);
 
@@ -70,7 +70,7 @@ export function BillingSettings() {
               <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
                 <div>
                   <div className="text-[28px] font-bold tracking-tight">{cur?.name ?? t.plan}</div>
-                  <div className="text-sm text-amo-muted">{isSeat && t.max_users ? `${t.max_users} польз. × ${money(seatRate(t.max_users))} = ${money(seatMonthly(t.max_users))} в месяц` : Number(cur?.price) ? `${money(cur.price)} в месяц` : isTrial ? 'Бесплатно' : 'Индивидуальные условия'}</div>
+                  <div className="text-sm text-amo-muted">{isSeat && t.max_users ? (isCustom(t.max_users) ? `${t.max_users} польз. · индивидуальные условия` : `${t.max_users} польз. × ${money(seatRate(t.max_users))} = ${money(seatMonthly(t.max_users))} в месяц`) : Number(cur?.price) ? `${money(cur.price)} в месяц` : isTrial ? 'Бесплатно' : 'Индивидуальные условия'}</div>
                 </div>
                 <div className="flex-1" />
                 {t.status === 'blocked' ? (
@@ -114,8 +114,8 @@ export function BillingSettings() {
                   return (
                     <div key={x.label} className={clsx('rounded-2xl border p-4 transition', on ? 'border-amo-blue bg-amo-blue/[0.05] ring-1 ring-amo-blue' : 'border-amo-border')}>
                       <div className="text-[13px] text-amo-muted">{x.label}</div>
-                      <div className="mt-1 text-[22px] font-bold tabular-nums tracking-tight">{money(x.rate)}</div>
-                      <div className="text-xs text-amo-muted">за пользователя в месяц</div>
+                      <div className="mt-1 text-[22px] font-bold tabular-nums tracking-tight">{x.custom ? 'Индивидуально' : money(x.rate)}</div>
+                      <div className="text-xs text-amo-muted">{x.custom ? 'по договорённости' : 'за пользователя в месяц'}</div>
                     </div>
                   );
                 })}
@@ -131,14 +131,20 @@ export function BillingSettings() {
                     <div className="mt-1"><Select value={months} onChange={(e) => setMonths(Number(e.target.value))} options={[1, 3, 6, 12].map((m) => [m, `${m} мес.`])} /></div>
                   </label>
                 </div>
-                <div className="mt-4 space-y-1 text-sm">
-                  <div className="flex justify-between"><span className="text-amo-muted">Цена за пользователя</span><b className="tabular-nums">{money(seatRate(n))} / мес</b></div>
-                  <div className="flex justify-between"><span className="text-amo-muted">В месяц</span><b className="tabular-nums">{n} × {money(seatRate(n))} = {money(seatMonthly(n))}</b></div>
-                </div>
-                <div className="mt-3 flex items-end justify-between border-t border-amo-border pt-3">
-                  <span className="text-sm text-amo-muted">Итого за {months} мес.</span>
-                  <span className="text-[26px] font-bold tabular-nums tracking-tight">{money(seatMonthly(n) * months)}</span>
-                </div>
+                {isCustom(n) ? (
+                  <div className="mt-4 rounded-lg bg-amo-blue/[0.07] px-3 py-2.5 text-sm">Более 100 пользователей — стоимость по договорённости. Отправьте заявку, мы свяжемся и предложим условия.</div>
+                ) : (
+                  <>
+                    <div className="mt-4 space-y-1 text-sm">
+                      <div className="flex justify-between"><span className="text-amo-muted">Цена за пользователя</span><b className="tabular-nums">{money(seatRate(n))} / мес</b></div>
+                      <div className="flex justify-between"><span className="text-amo-muted">В месяц</span><b className="tabular-nums">{n} × {money(seatRate(n))} = {money(seatMonthly(n))}</b></div>
+                    </div>
+                    <div className="mt-3 flex items-end justify-between border-t border-amo-border pt-3">
+                      <span className="text-sm text-amo-muted">Итого за {months} мес.</span>
+                      <span className="text-[26px] font-bold tabular-nums tracking-tight">{money(seatMonthly(n) * months)}</span>
+                    </div>
+                  </>
+                )}
                 {tooFew && <div className="mt-2 text-xs text-red-600">Сейчас активно {active} польз. — укажите не меньше {active} или отключите лишних сотрудников.</div>}
                 <Button variant="primary" className="mt-4 w-full" disabled={tooFew || !!pending} onClick={() => request(n)}>
                   {pending ? 'Заявка уже отправлена' : isSeat && !isTrial ? 'Продлить / изменить' : 'Отправить заявку'}
