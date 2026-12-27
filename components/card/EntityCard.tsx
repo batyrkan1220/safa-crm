@@ -20,6 +20,7 @@ import { Feed } from './Feed';
 import { CallButton } from '../phone/CallButton';
 import { callPhone } from '@/lib/phone';
 import { FilesTab } from './FilesTab';
+import { KaspiInvoiceBar } from './KaspiInvoice';
 
 type Entity = 'lead' | 'contact' | 'company';
 type Rec = Lead | Contact | Company;
@@ -310,6 +311,10 @@ export function EntityCard({ entity, initial }: { entity: Entity; initial: Rec }
             </div>
           )}
           <QuickCall entity={entity} rec={rec} contacts={linked.contacts} />
+          {entity === 'lead' && (
+            <KaspiInvoiceBar leadId={rec.id} price={Number(rec.price) || 0} title={rec.name ?? ''}
+              phones={linked.contacts.flatMap((c) => c.phones ?? []).filter(Boolean)} />
+          )}
           <div className="mt-4">
             <Tabs dark tabs={tabs} value={tab} onChange={setTab} />
           </div>

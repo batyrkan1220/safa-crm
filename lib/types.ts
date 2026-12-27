@@ -326,6 +326,8 @@ export const EVENT_LABELS: Record<string, string> = {
   conversation_closed: 'Беседа закрыта',
   conversation_reopened: 'Беседа открыта',
   automation_run: 'Автоматизация (бот)',
+  invoice_created: 'Счёт Kaspi выставлен',
+  invoice_paid: 'Счёт Kaspi оплачен',
 };
 
 export const ENTITY_LABELS: Record<string, string> = {

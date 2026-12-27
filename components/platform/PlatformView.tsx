@@ -17,7 +17,7 @@ type Usage = {
   conversations: number; calls: number; db_bytes: number; files_bytes: number; files_count: number; last_activity: string | null; owner_email: string | null;
 };
 type Req = { id: number; tenant_id: number; plan: string; months: number; users?: number | null; status: string; created_at: string };
-type Data = { tenants: Tenant[]; plans: Plan[]; payments: Payment[]; usage: Usage[]; totals: any; disk: { total: number; free: number } | null; requests?: Req[]; extras?: Record<number, { wa: number; lines: number }>; error: string | null };
+type Data = { tenants: Tenant[]; plans: Plan[]; payments: Payment[]; usage: Usage[]; totals: any; disk: { total: number; free: number } | null; requests?: Req[]; extras?: Record<number, { wa: number; lines: number }>; kaspi?: { tenant_id: number; enabled: boolean; tole_connection_id: string | null }[]; kaspiConfigured?: boolean; kaspiSandbox?: boolean; error: string | null };
 
 const ROOT = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
 const tenantUrl = (slug: string) => (ROOT ? `https://${slug}.${ROOT}` : null);
@@ -362,6 +362,8 @@ export function PlatformView() {
           onClose={() => setEdit(null)}
           onSave={async (patch) => { if (await api({ action: 'tenant', id: edit.id, ...patch })) setEdit(null); }}
           onPay={() => { setPayFor(edit); setEdit(null); }}
+          kaspi={data.kaspi?.find((k) => k.tenant_id === edit.id) ?? null} kaspiConfigured={!!data.kaspiConfigured} kaspiSandbox={!!data.kaspiSandbox}
+          onKaspi={async (b) => { await api({ action: 'kaspi', id: edit.id, ...b }, 'Kaspi счета сохранены'); }}
         />
       )}
       {payFor && data && <PaymentModal tenants={data.tenants} plans={data.plans} extras={data.extras ?? {}} initial={payFor} preset={payPreset} onClose={() => { setPayFor(null); setPayPreset(null); }} onSave={async (b) => { if (await api({ action: 'payment', ...b }, 'Оплата записана, срок продлён')) { setPayFor(null); setPayPreset(null); } }} />}
@@ -376,9 +378,12 @@ export function PlatformView() {
   );
 }
 
-function TenantModal({ t, plans, usage, payments, onClose, onSave, onPay }: {
+function TenantModal({ t, plans, usage, payments, onClose, onSave, onPay, kaspi, kaspiConfigured, kaspiSandbox, onKaspi }: {
   t: Tenant; plans: Plan[]; usage?: Usage; payments: Payment[]; onClose: () => void; onSave: (p: Record<string, unknown>) => void; onPay: () => void;
+  kaspi: { enabled: boolean; tole_connection_id: string | null } | null; kaspiConfigured: boolean; kaspiSandbox: boolean; onKaspi: (b: { enabled: boolean; connection_id: string | null }) => void;
 }) {
+  const [kOn, setKOn] = useState(!!kaspi?.enabled);
+  const [kConn, setKConn] = useState(kaspi?.tole_connection_id ?? '');
   const [f, setF] = useState({
     name: t.name, plan: t.plan, status: t.status, trial_ends_at: dateInput(t.trial_ends_at), paid_until: dateInput(t.paid_until),
     max_users: t.max_users ?? '', phone: t.phone ?? '', notes: t.notes ?? '',
@@ -406,6 +411,22 @@ function TenantModal({ t, plans, usage, payments, onClose, onSave, onPay }: {
         <Field label="Телефон для связи"><Input value={f.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
       </div>
       <div className="mt-3"><Field label="Заметки"><Textarea rows={3} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></Field></div>
+      <div className="mt-4 rounded-lg border p-3">
+        <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+          <span className="grid h-5 w-5 place-items-center rounded-md bg-[#F14635] text-[11px] font-black text-white">K</span>
+          Kaspi счета (Tole)
+          {kaspiSandbox && <span className="rounded bg-amber-100 px-1.5 text-[11px] font-normal text-amber-800">тестовый ключ</span>}
+        </div>
+        {!kaspiConfigured ? (
+          <div className="text-xs text-amo-muted">На сервере не задан TOLE_API_KEY — добавьте его в /etc/safa-crm.env.</div>
+        ) : (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={kOn} onChange={(e) => setKOn(e.target.checked)} className="accent-amo-blue" /> Включено</label>
+            <div className="min-w-[280px] flex-1"><Input value={kConn} onChange={(e) => setKConn(e.target.value.trim())} placeholder="Connection ID компании в Tole (UUID)" /></div>
+            <Button onClick={() => onKaspi({ enabled: kOn, connection_id: kConn || null })}>Сохранить</Button>
+          </div>
+        )}
+      </div>
       {payments.length > 0 && (
         <div className="mt-4">
           <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-amo-muted">Оплаты</div>

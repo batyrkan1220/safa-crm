@@ -18,7 +18,7 @@ export async function GET() {
   const me = await platformAdmin();
   if (!me) return json({ error: 'forbidden' }, 403);
   const db = sbAdmin();
-  const [tenants, plans, payments, usage, totals, requests, wa, pbx] = await Promise.all([
+  const [tenants, plans, payments, usage, totals, requests, wa, pbx, kaspi] = await Promise.all([
     db.from('tenants').select('*').order('created_at', { ascending: false }),
     db.from('plans').select('*').order('sort'),
     db.from('tenant_payments').select('*').order('paid_at', { ascending: false }).limit(500),
@@ -27,6 +27,7 @@ export async function GET() {
     db.from('plan_requests').select('*').order('created_at', { ascending: false }).limit(100),
     db.from('channels').select('tenant_id').eq('kind', 'green_api').eq('is_active', true),
     db.from('pbx_settings').select('tenant_id').eq('enabled', true),
+    db.from('payment_settings').select('tenant_id, enabled, tole_connection_id'),
   ]);
   // Ақылы арналар (әрқайсысы айына 5 000 ₸): WhatsApp нөмірлері және телефония желілері
   const extras: Record<number, { wa: number; lines: number }> = {};
@@ -45,6 +46,9 @@ export async function GET() {
     totals: totals.data ?? null,
     requests: requests.data ?? [],
     extras,
+    kaspi: kaspi.data ?? [],
+    kaspiConfigured: !!process.env.TOLE_API_KEY,
+    kaspiSandbox: (process.env.TOLE_API_KEY || '').startsWith('tole_sk_test'),
     disk,
     error: tenants.error?.message ?? usage.error?.message ?? null,
   });
@@ -87,6 +91,13 @@ export async function POST(req: Request) {
         if (users) patch.max_users = users; // төленген орын саны = қолданушы лимиті
         ok(await db.from('tenants').update(patch).eq('id', tid));
         await db.from('plan_requests').update({ status: 'done' }).eq('tenant_id', tid).eq('status', 'new');
+        return json({ ok: true });
+      }
+      case 'kaspi': {
+        // Компанияға Kaspi счёт қосу/өшіру: Tole-дағы сол компанияның Kaspi қосылымы (connection id)
+        const conn = str(b.connection_id);
+        if (conn && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conn)) return json({ error: 'Connection ID — UUID' }, 400);
+        ok(await db.from('payment_settings').upsert({ tenant_id: Number(b.id), enabled: !!b.enabled, tole_connection_id: conn, updated_at: new Date().toISOString() }, { onConflict: 'tenant_id' }));
         return json({ ok: true });
       }
       case 'request_status':

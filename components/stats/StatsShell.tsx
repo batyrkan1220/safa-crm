@@ -12,6 +12,7 @@ const ITEMS: [string, string][] = [
   ['/stats/events', 'Список событий'],
   ['/stats/calls', 'Звонки'],
   ['/stats/goals', 'Цели'],
+  ['/stats/invoices', 'Счета Kaspi'],
 ];
 
 export function StatsShell({ title, actions, children, filter, filterCount }: { title: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; filter?: React.ReactNode; filterCount?: number }) {
