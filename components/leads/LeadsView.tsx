@@ -106,40 +106,67 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
 
   const boardRef = useRef<HTMLDivElement>(null);
   // Канбанның айналдыру орны (көлденең + әр баған) — сделкаға кіріп «Назад» басқанда сол жерге қайтарамыз
+  // Канбанның айналдыру орны. Пиксельмен емес, «якорьмен» сақтаймыз: әр бағандағы көрініп тұрған бірінші карточка
+  // және оның бағанның жоғарғы шетінен арақашықтығы. Оралғанда дәл сол карточканы дәл сол орынға қоямыз —
+  // жаңа сделка қосылып не карточка биіктігі өзгерсе де ауытқымайды.
+  type Anchor = { id: number; off: number; top: number };
   const scrollKey = 'kscroll:' + cKey;
   const scrollT = useRef<number | null>(null);
+  /** Қалпына келтіру режимі: оралғаннан кейін деректер жаңарғанша (≤4 с) якорьді ұстап тұрамыз; қолданушы айналдырса — тоқтаймыз */
+  const restoring = useRef<{ key: string; until: number } | null>(null);
   const saveScroll = useCallback(() => {
-    // Қайтару аяқталмай тұрып сақтамаймыз (әйтпесе ескі орын өшіп қалады)
-    if (scrollT.current != null || restoredFor.current !== cKeyRef.current) return;
+    if (scrollT.current != null) return;
+    if (restoring.current && restoring.current.key === cKeyRef.current && Date.now() < restoring.current.until) return;
     scrollT.current = window.requestAnimationFrame(() => {
       scrollT.current = null;
       const b = boardRef.current;
       if (!b) return;
-      const cols: Record<string, number> = {};
-      b.querySelectorAll<HTMLElement>('[data-col]').forEach((el) => { if (el.scrollTop > 0) cols[el.dataset.col!] = el.scrollTop; });
-      try { sessionStorage.setItem(scrollKey, JSON.stringify({ x: b.scrollLeft, cols })); } catch {}
+      const anchors: Record<string, Anchor> = {};
+      b.querySelectorAll<HTMLElement>('[data-col]').forEach((col) => {
+        if (col.scrollTop <= 0) return;
+        const ct = col.getBoundingClientRect().top;
+        const card = [...col.querySelectorAll<HTMLElement>('[data-lead]')].find((c) => c.getBoundingClientRect().bottom > ct + 1);
+        anchors[col.dataset.col!] = { id: card ? Number(card.dataset.lead) : 0, off: card ? card.getBoundingClientRect().top - ct : 0, top: col.scrollTop };
+      });
+      try { sessionStorage.setItem(scrollKey, JSON.stringify({ x: b.scrollLeft, anchors })); } catch {}
     });
   }, [scrollKey]);
-  const restoredFor = useRef('');
-  const restoreTries = useRef(0);
-  useLayoutEffect(() => {
-    if (mode !== 'kanban' || restoredFor.current === cKey) return;
+  const applyScroll = useCallback(() => {
     const b = boardRef.current;
     if (!b) return;
-    let saved: { x: number; cols: Record<string, number> } | null = null;
+    let saved: { x: number; anchors?: Record<string, Anchor> } | null = null;
     try { saved = JSON.parse(sessionStorage.getItem(scrollKey) ?? 'null'); } catch {}
-    if (!saved) { restoredFor.current = cKey; return; }
+    if (!saved?.anchors) return;
     b.scrollLeft = saved.x;
-    let pending = 0;
-    b.querySelectorAll<HTMLElement>('[data-col]').forEach((el) => {
-      const want = saved!.cols[el.dataset.col!];
-      if (!want) return;
-      if (el.scrollHeight - el.clientHeight >= want - 2) el.scrollTop = want;
-      else { el.scrollTop = el.scrollHeight; pending++; }
+    b.querySelectorAll<HTMLElement>('[data-col]').forEach((col) => {
+      const a = saved!.anchors![col.dataset.col!];
+      if (!a) return;
+      const card = a.id ? col.querySelector<HTMLElement>(`[data-lead="${a.id}"]`) : null;
+      if (card) col.scrollTop += card.getBoundingClientRect().top - col.getBoundingClientRect().top - a.off;
+      else col.scrollTop = a.top; // карточка әлі жүктелмеген — шамамен орны (AutoMore келесісін жүктейді)
     });
-    // Карточкалар әлі толық келмесе — келесі жаңартуда қайта тырысамыз (шектеулі)
-    if (!pending || ++restoreTries.current > 6) { restoredFor.current = cKey; restoreTries.current = 0; }
-  }, [cols, mode, cKey, scrollKey]);
+  }, [scrollKey]);
+  // Бетке келгенде (не сүзгі ауысқанда) — қалпына келтіруді бастаймыз
+  useLayoutEffect(() => {
+    if (mode !== 'kanban') return;
+    restoring.current = { key: cKey, until: Date.now() + 4000 };
+    const stop = () => { restoring.current = null; };
+    const b = boardRef.current;
+    b?.addEventListener('wheel', stop, { passive: true });
+    b?.addEventListener('touchstart', stop, { passive: true });
+    b?.addEventListener('pointerdown', stop, { passive: true });
+    return () => {
+      b?.removeEventListener('wheel', stop);
+      b?.removeEventListener('touchstart', stop);
+      b?.removeEventListener('pointerdown', stop);
+    };
+  }, [mode, cKey]);
+  // Деректер келген/жаңарған сайын (қалпына келтіру уақытында) якорьге қайта қоямыз
+  useLayoutEffect(() => {
+    const r = restoring.current;
+    if (mode !== 'kanban' || !r || r.key !== cKey || Date.now() > r.until) return;
+    applyScroll();
+  }, [cols, mode, cKey, applyScroll]);
   const dragFrom = dragId === null ? null : Number(Object.entries(cols).find(([, v]) => v.some((l) => l.id === dragId))?.[0] ?? NaN);
   const kSeq = useRef(0);
   /** Live жаңартуда бұрын айналдырып жүктелген карточкалар жоғалмауы үшін: ең ұзын бағанның көлемі */
@@ -747,6 +774,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                 {(cols[s.id] ?? []).map((l) => (
                   <div
                     key={l.id}
+                    data-lead={l.id}
                     draggable
                     onDragStart={(e) => {
                       cancelPress();
