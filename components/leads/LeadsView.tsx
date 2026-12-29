@@ -64,6 +64,8 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   }, [cKey]);
   const cKeyRef = useRef(cKey);
   cKeyRef.current = cKey;
+  const statsRef = useRef(stats);
+  statsRef.current = stats;
   const [listPage, setListPage] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);
   const [dragId, setDragId] = useState<number | null>(null);
@@ -103,6 +105,41 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
   );
 
   const boardRef = useRef<HTMLDivElement>(null);
+  // Канбанның айналдыру орны (көлденең + әр баған) — сделкаға кіріп «Назад» басқанда сол жерге қайтарамыз
+  const scrollKey = 'kscroll:' + cKey;
+  const scrollT = useRef<number | null>(null);
+  const saveScroll = useCallback(() => {
+    // Қайтару аяқталмай тұрып сақтамаймыз (әйтпесе ескі орын өшіп қалады)
+    if (scrollT.current != null || restoredFor.current !== cKeyRef.current) return;
+    scrollT.current = window.requestAnimationFrame(() => {
+      scrollT.current = null;
+      const b = boardRef.current;
+      if (!b) return;
+      const cols: Record<string, number> = {};
+      b.querySelectorAll<HTMLElement>('[data-col]').forEach((el) => { if (el.scrollTop > 0) cols[el.dataset.col!] = el.scrollTop; });
+      try { sessionStorage.setItem(scrollKey, JSON.stringify({ x: b.scrollLeft, cols })); } catch {}
+    });
+  }, [scrollKey]);
+  const restoredFor = useRef('');
+  const restoreTries = useRef(0);
+  useLayoutEffect(() => {
+    if (mode !== 'kanban' || restoredFor.current === cKey) return;
+    const b = boardRef.current;
+    if (!b) return;
+    let saved: { x: number; cols: Record<string, number> } | null = null;
+    try { saved = JSON.parse(sessionStorage.getItem(scrollKey) ?? 'null'); } catch {}
+    if (!saved) { restoredFor.current = cKey; return; }
+    b.scrollLeft = saved.x;
+    let pending = 0;
+    b.querySelectorAll<HTMLElement>('[data-col]').forEach((el) => {
+      const want = saved!.cols[el.dataset.col!];
+      if (!want) return;
+      if (el.scrollHeight - el.clientHeight >= want - 2) el.scrollTop = want;
+      else { el.scrollTop = el.scrollHeight; pending++; }
+    });
+    // Карточкалар әлі толық келмесе — келесі жаңартуда қайта тырысамыз (шектеулі)
+    if (!pending || ++restoreTries.current > 6) { restoredFor.current = cKey; restoreTries.current = 0; }
+  }, [cols, mode, cKey, scrollKey]);
   const dragFrom = dragId === null ? null : Number(Object.entries(cols).find(([, v]) => v.some((l) => l.id === dragId))?.[0] ?? NaN);
   const kSeq = useRef(0);
   /** Live жаңартуда бұрын айналдырып жүктелген карточкалар жоғалмауы үшін: ең ұзын бағанның көлемі */
@@ -113,7 +150,9 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
     const my = ++kSeq.current;
     const supabase = sb();
     // Осы сүзгінің деректері экранда тұрса — сол көлемде жаңартамыз, әйтпесе алғашқы бет
-    const lim = loadedKey.current === cKey ? Math.min(200, Math.max(PAGE, ...Object.values(colsRef.current).map((v) => v.length))) : PAGE;
+    // Сделкадан «Назад» басып оралғанда — экрандағы (не кэштегі) тереңдікте жаңартамыз, басына лақтырмаймыз
+    const have = Object.values(colsRef.current).some((v) => v.length) ? colsRef.current : (cacheGet<Snap>(cKey)?.cols ?? {});
+    const lim = loadedKey.current === cKey || cacheGet<Snap>(cKey) ? Math.min(300, Math.max(PAGE, ...Object.values(have).map((v) => v.length))) : PAGE;
     const empty = isFilterEmpty(filter) && (filter.preset === 'open' || !filter.preset);
     const targets = stages.filter((s) => s.kind === 'open' || s.kind === 'unsorted' || s.kind === 'won' || s.kind === 'lost');
     const closed = stages.filter((s) => s.kind === 'won' || s.kind === 'lost');
@@ -491,7 +530,10 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
       const got = rows;
       setCols((c) => {
         const have = new Set((c[stage.id] ?? []).map((r) => r.id));
-        return { ...c, [stage.id]: [...(c[stage.id] ?? []), ...got.filter((r) => !have.has(r.id))] };
+        const next = { ...c, [stage.id]: [...(c[stage.id] ?? []), ...got.filter((r) => !have.has(r.id))] };
+        // Айналдырып жүктелгені де кэшке — сделкадан қайтқанда сол көлем бірден шығады
+        cacheSet(cKeyRef.current, { cols: next, stats: statsRef.current });
+        return next;
       });
       if (got.length < PAGE) setDoneStages((d) => ({ ...d, [stage.id]: true }));
     } catch {
@@ -625,6 +667,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
         <div
           ref={boardRef}
           className="no-scrollbar flex flex-1 gap-2.5 overflow-x-auto overflow-y-hidden px-3 pb-2 pt-2"
+          onScrollCapture={saveScroll}
           onDragOver={(e) => {
             // Карточканы шетке апарғанда тақта өзі жылжиды
             const el = boardRef.current;
@@ -680,7 +723,7 @@ export function LeadsView({ pipelineId, mode }: { pipelineId: number; mode: 'kan
                   </div>
                 )}
               </div>
-              <div className="flex-1 space-y-2 overflow-y-auto pb-24 pt-1">
+              <div data-col={s.id} className="flex-1 space-y-2 overflow-y-auto pb-24 pt-1">
                 {dragId !== null && overStage === s.id && dragFrom !== s.id && (
                   <div className="flex h-16 items-center justify-center rounded-sm border-2 border-dashed border-amo-blue bg-amo-blue/5 text-[13px] font-semibold text-amo-link">
                     Переместить в «{s.name}»
